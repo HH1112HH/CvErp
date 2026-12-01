@@ -20,21 +20,24 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 ## Giai đoạn 2 — Nghiệp vụ sâu (1–2 tháng)
 
-- [x] Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
-- [x] Barcode/QR vật tư: dùng `Item.Code` làm payload `CVERP:ITEM:<Code>`, in nhãn QR A4, quét bằng súng USB hoặc camera để thêm dòng trong phiếu nhập/xuất/điều chuyển và cấp phát.
-- [x] Nhập liệu Excel hàng loạt: nhập danh mục vật tư (tùy chọn cập nhật mã đã có) và tạo phiếu nhập Nháp từ file `.xlsx`; kiểm tra toàn bộ dòng, báo lỗi theo số dòng Excel.
-- [x] Giá vốn bình quân di động theo kho thay cho đơn giá chuẩn khi xuất kho/điều chuyển/cấp phát; `StandardCost` còn là giá tham chiếu/BOM.
-- [ ] Quản lý lô/serial và hạn sử dụng (lô bông, lô sợi, hóa chất).
-- [ ] Giá thành đầy đủ: nguyên vật liệu + khấu hao + nhân công + chi phí sản xuất chung.
-- [ ] Tách bắt buộc người tạo và người duyệt; phê duyệt theo hạn mức giá trị.
+> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6.** 2.7 nhẹ nhất và đang vá lỗ hổng internal control thật (người tạo có thể tự duyệt); 2.5 nặng nhất nên làm khi nền đã chắc; 2.6 cần bổ sung dữ liệu chi phí trước.
+
+- [x] 2.1 Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
+- [x] 2.2 Barcode/QR vật tư: dùng `Item.Code` làm payload `CVERP:ITEM:<Code>`, in nhãn QR A4, quét bằng súng USB hoặc camera để thêm dòng trong phiếu nhập/xuất/điều chuyển và cấp phát.
+- [x] 2.3 Nhập liệu Excel hàng loạt: nhập danh mục vật tư (tùy chọn cập nhật mã đã có) và tạo phiếu nhập Nháp từ file `.xlsx`; kiểm tra toàn bộ dòng, báo lỗi theo số dòng Excel.
+- [x] 2.4 Giá vốn bình quân di động theo kho thay cho đơn giá chuẩn khi xuất kho/điều chuyển/cấp phát; `StandardCost` còn là giá tham chiếu/BOM.
+- [ ] **2.7 (làm trước) Tách bắt buộc người tạo và người duyệt; phê duyệt theo hạn mức giá trị:** kiểm tra `SubmittedById ≠ ApprovedById`, hạn mức theo vai trò, bọc Submit/Approve trong transaction và chống double-click.
+- [ ] **2.5 Quản lý lô/serial và hạn sử dụng (6–8 ngày):** `Item.IsLotTracked`, bảng `ItemLots`, `LotId` trên dòng chứng từ và sổ cái; xuất gợi ý FEFO; lô quá hạn **cảnh báo nhưng vẫn cho xuất**; **giá vốn giữ bình quân theo kho** (D028) — lô chỉ phục vụ truy xuất nguồn gốc và hạn dùng.
+- [ ] **2.6 Giá thành đầy đủ:** nguyên vật liệu + khấu hao + nhân công + chi phí sản xuất chung; cần sinh thêm dữ liệu chi phí seed.
 
 ## Giai đoạn 3 — Dữ liệu & AI (2–3 tháng)
 
-- [ ] Dự báo sản lượng bằng Python (SARIMA/Prophet), đánh giá MAE/MAPE, ghi kết quả vào bảng để Power BI đọc.
-- [ ] Phân tích ABC-XYZ tồn kho, đề xuất reorder point/EOQ.
-- [ ] SPC chất lượng: tỷ lệ lỗi theo lô/ca/máy, biểu đồ kiểm soát.
-- [ ] OEE thiết bị (nếu có dữ liệu vận hành máy).
-- [ ] Chatbot hỏi dữ liệu nội bộ (RAG trên báo cáo/view).
+- [ ] **3.0 (tiền đề cho 3.1) Sinh dữ liệu lịch sử 18–24 tháng:** backfill giao dịch và lệnh sản xuất theo mùa vụ; seed 60 lệnh hiện tại quá mỏng để dự báo.
+- [ ] 3.1 Dự báo sản lượng bằng Python (SARIMA/Prophet), đánh giá MAE/MAPE, ghi kết quả vào bảng để Power BI đọc.
+- [ ] 3.2 Phân tích ABC-XYZ tồn kho, đề xuất reorder point/EOQ — có thể làm song song với 2.6 vì chỉ dùng sổ cái và view hiện có.
+- [ ] 3.3 SPC chất lượng: tỷ lệ lỗi theo lô/ca/máy, biểu đồ kiểm soát (**phụ thuộc 2.5** — cần lô để tính lỗi theo lô).
+- [ ] 3.4 OEE thiết bị (nếu có dữ liệu vận hành máy).
+- [ ] 3.5 Chatbot hỏi dữ liệu nội bộ (RAG trên báo cáo/view).
 
 > Không dùng built-in Forecast của Power BI: PBIR không serialize được cấu hình forecast. Mô hình dự báo riêng chạy ngoài và ghi kết quả vào database là hướng thay thế.
 
