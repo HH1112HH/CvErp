@@ -542,6 +542,8 @@ src/CvErp.Web/
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
+Kế hoạch chi tiết khung chứng từ in ký & hóa đơn (2.8/2.9): [`docs/PLAN-2.8-ChungTuInKy.md`](docs/PLAN-2.8-ChungTuInKy.md) — mẫu chứng từ tham chiếu [`docs/references/hoadonmau.png`](docs/references/hoadonmau.png).
+
 ## Ghi chú
 
 - Đây là dự án demo độc lập, không sao chép mã nguồn hay tài sản của BRAVO. Tên **Vinatex Phú Hưng** được dùng để mô phỏng bối cảnh ứng tuyển; dự án không phải hệ thống chính thức, không sử dụng logo/nhãn hiệu chính thức và không đại diện cho công ty.
