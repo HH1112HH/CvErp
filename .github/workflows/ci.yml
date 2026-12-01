@@ -69,6 +69,22 @@ jobs:
             Write-Host "$view = $countText rows"
           }
 
+          # vw_InventoryOnHand phải cảnh báo theo TỔNG tồn toàn hệ thống
+          # (giống dashboard, báo cáo LowStock và job thông báo), không theo từng kho.
+          $viewLow = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(DISTINCT ItemCode) FROM dbo.vw_InventoryOnHand WHERE IsBelowMinStock = 1;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $directLow = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Items i WHERE i.IsActive = 1 AND i.MinStock > 0 AND ISNULL((SELECT SUM(t.Quantity) FROM dbo.InventoryTransactions t WHERE t.ItemId = i.Id), 0) < i.MinStock;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $inconsistent = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM (SELECT ItemCode FROM dbo.vw_InventoryOnHand GROUP BY ItemCode HAVING MIN(IsBelowMinStock) <> MAX(IsBelowMinStock)) x;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $viewLow -or -not $directLow -or [int]$viewLow -ne [int]$directLow) {
+            throw "IsBelowMinStock mismatch: view=$viewLow direct=$directLow."
+          }
+          if (-not $inconsistent -or [int]$inconsistent -ne 0) {
+            throw "IsBelowMinStock is not consistent across warehouses for $inconsistent items."
+          }
+          Write-Host "Low-stock rule consistent: $viewLow items below MinStock on total on-hand."
+
       - name: Validate PBIP structure
         shell: powershell
         working-directory: database/powerbi/CvErp_Dashboard

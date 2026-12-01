@@ -73,6 +73,7 @@ try {
     Write-Host ''
     Write-Host "Demo đang chạy tại: $Url"
     Write-Host 'Tài khoản: admin/Admin@123 · manager/Manager@123 · kho/Kho@123 · sanxuat/Sanxuat@123 · muahang/Muahang@123'
+    Write-Host 'Cảnh báo tồn kho tự động sẽ xuất hiện ở chuông góc phải sau khoảng 8 giây.'
     Write-Host 'Nhấn Ctrl+C để dừng ứng dụng.'
     Wait-Process -Id $process.Id
 }

@@ -36,6 +36,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 
 - **Kho vận:** danh mục vật tư, kho, nhà cung cấp; phiếu nhập – xuất – điều chuyển; sổ cái kho; thẻ kho; cảnh báo tồn thấp.
 - **Sản xuất:** định mức BOM có phiên bản; lệnh sản xuất; nhu cầu vật tư được chốt theo BOM tại thời điểm tạo lệnh; cấp phát vật tư; ghi nhận thành phẩm; phân tích chênh lệch chi phí.
+- **Cảnh báo vận hành:** job nền quét tồn kho định kỳ, lưu thông báo in-app; chuông ở góc phải giúp đọc lại cảnh báo đã lỡ tắt.
 
 Điểm cốt lõi của dự án là **tính đúng đắn của luồng chứng từ**: trạng thái rõ ràng, phân quyền theo vai trò, ghi sổ một lần, chống ghi trùng, chặn xuất vượt tồn và lưu vết kiểm toán.
 
@@ -102,6 +103,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Responsive trên mobile; sidebar dạng drawer</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/14-notifications.png" alt="Chuông thông báo cảnh báo tồn kho" />
+      <br /><sub>Chuông ở góc phải: cảnh báo tồn kho còn đọc lại được sau khi tắt</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/15-notification-center.png" alt="Trung tâm thông báo" />
+      <br /><sub>Trung tâm thông báo: lọc chưa đọc, đánh dấu đã đọc, quét lại thủ công</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -113,7 +124,8 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - Kiểm tra **tồn khả dụng** theo kho trước khi ghi sổ; chặn xuất vượt tồn.
 - Sổ cái kho là nguồn dữ liệu tồn kho duy nhất; mọi báo cáo đều đọc từ đây.
 - Bảng tồn kho theo vật tư/kho/nhóm, thẻ kho có số dư đầu kỳ và tồn lũy kế.
-- Cảnh báo vật tư dưới định mức tối thiểu, xuất CSV cho các danh sách và báo cáo.
+- Cảnh báo vật tư dưới định mức tối thiểu **theo tổng tồn toàn hệ thống**, xuất CSV cho các danh sách và báo cáo.
+- Cảnh báo tồn kho tự động: job nền quét định kỳ, lưu thông báo in-app; chuông góc phải và trang `/Notifications` để đọc lại.
 
 ### Sản xuất
 
@@ -123,6 +135,14 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - Phiếu cấp phát vật tư gắn với lệnh; ghi sổ sẽ trừ tồn và chuyển lệnh sang **Đang sản xuất**.
 - Ghi nhận hoàn thành: sản lượng tốt nhập kho thành phẩm, sản lượng lỗi chỉ ghi nhận; đơn giá thành phẩm tính từ chi phí vật tư thực tế.
 - Báo cáo chênh lệch chi phí theo lệnh và theo tháng, top vật tư vượt định mức.
+
+### Thông báo & cảnh báo tồn kho
+
+- **Job nền:** `LowStockAlertHostedService` (IHostedService) quét toàn bộ vật tư đang hoạt động sau khi khởi động và lặp lại mỗi 15 phút. Có thể đổi `LowStockAlerts:IntervalMinutes`, `StartupDelaySeconds` hoặc tắt bằng `Enabled=false`.
+- **Quy tắc:** cảnh báo khi **tổng tồn trên tất cả kho** của vật tư nhỏ hơn `MinStock`; mỗi vật tư chỉ có một cảnh báo đang mở. Khi tồn đủ, cảnh báo tự đóng nhưng vẫn giữ trong lịch sử.
+- **Lưu trữ:** bảng `Notifications` lưu nội dung cảnh báo; bảng `NotificationReads` lưu trạng thái đọc **riêng theo từng người dùng**.
+- **Giao diện:** chuông ở góc phải hiển thị số chưa đọc và tự làm mới mỗi phút; trang `/Notifications` lọc Tất cả/Chưa đọc, đánh dấu đã đọc và cho phép quét lại thủ công.
+- **Nhất quán báo cáo:** `vw_InventoryOnHand.IsBelowMinStock` dùng cùng quy tắc tổng tồn, khớp dashboard và báo cáo "Vật tư dưới định mức".
 
 ### Phi chức năng
 
@@ -140,7 +160,7 @@ CV_ERP/
 ├─ src/
 │  ├─ CvErp.Domain/          # Entity, enum, quy tắc miền
 │  ├─ CvErp.Infrastructure/  # EF Core, Identity stores, seeding, services, reporting
-│  └─ CvErp.Web/             # MVC controllers, Razor views, view models, wwwroot, PWA
+│  └─ CvErp.Web/             # MVC controllers, Razor views, view models, hosting, wwwroot, PWA
 ├─ docs/screenshots/         # Ảnh giao diện dùng trong README
 ├─ tests/CvErp.Web.Tests/    # Integration tests (xUnit + WebApplicationFactory)
 ├─ tools/Generate-PwaIcons.ps1
@@ -154,6 +174,8 @@ CV_ERP/
 - **Số thập phân:** tất cả số lượng/đơn giá/giá trị dùng `decimal(18,4)` để tránh sai số dấu phẩy động.
 - **Văn hóa dữ liệu:** input số/ngày dùng `InvariantCulture` (dấu chấm thập phân), hiển thị tiếng Việt định dạng thủ công qua `UiText`; tránh lỗi `37,08` bị hiểu thành `3708` trên máy có locale vi-VN.
 - **Transaction:** ghi sổ kho, cấp phát vật tư và hoàn thành sản xuất chạy trong transaction SQL Server với isolation `Serializable`.
+- **Cảnh báo tồn kho theo tổng:** job nền, dashboard và `vw_InventoryOnHand` cùng dùng quy tắc tổng tồn toàn hệ thống; tránh một vật tư nằm nhiều kho bị đánh giá sai.
+- **Thông báo bền vững:** cảnh báo lưu trong database với khóa chống trùng theo vật tư; trạng thái đọc theo từng user nên tắt trình duyệt hay đổi máy vẫn đọc lại được.
 - **PWA an toàn:** service worker chỉ precache `offline.html`, icon và manifest; tài nguyên tĩnh dùng cache-first; navigation luôn ưu tiên mạng và trả trang offline khi mất kết nối.
 
 ## Luồng nghiệp vụ
@@ -288,7 +310,7 @@ Hoặc dùng EF CLI (nếu đã cài `dotnet-ef`):
 dotnet ef database drop --project src/CvErp.Infrastructure --startup-project src/CvErp.Web
 ```
 
-Migration có sẵn:
+Migration có sẵn: `InitialCreate`, `AddNotifications` (bảng thông báo in-app).
 
 ```powershell
 dotnet ef database update --project src/CvErp.Infrastructure --startup-project src/CvErp.Web
@@ -322,7 +344,7 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 - 30 chứng từ kho (26 phiếu nhập đã ghi sổ, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ).
 - 58 phiếu cấp phát vật tư (57 đã ghi sổ, 1 chờ duyệt), 56 phiếu ghi nhận sản lượng.
 - 527 giao dịch sổ cái kho, tổng sản lượng tốt 12 tháng khoảng 10.973 tấn.
-- Một số dòng tồn kho theo kho nằm dưới định mức tối thiểu (35 dòng tại thời điểm seed) — hiển thị trên trang Kho & NVL.
+- 1 vật tư dưới định mức theo tổng tồn (dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
 - Audit log mẫu cho các thao tác chính.
 
 > Số liệu trên là của lần seed gần nhất; seeder dùng ngày chạy làm mốc nên một vài con số (giao dịch, cảnh báo tồn) có thể lệch nhẹ giữa các lần tạo database.
@@ -336,18 +358,19 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 | `GET /Stock/ItemInfo?itemId=1` | Mã, tên, ĐVT, đơn giá chuẩn của vật tư |
 | `GET /Stock/Availability?warehouseId=1&itemId=1` | Tồn khả dụng theo kho |
 | `GET /ProductionOrders/BomPreview?productId=18&quantity=10` | Nhu cầu vật tư theo BOM cho số lượng kế hoạch |
+| `GET /Notifications/Latest` | Số thông báo chưa đọc và 6 thông báo mới nhất cho chuông |
 
 ## Kiểm thử tự động
 
-12 integration test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+17 integration test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho (chống trùng, tự đóng khi đủ tồn, quy tắc tổng tồn nhiều kho), trạng thái đọc theo người dùng và chuông/trang thông báo.
 
-Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 6 view và cấu trúc PBIP.
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 6 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 
@@ -362,6 +385,8 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Kiểm tra BOM preview: đổi thành phẩm/số lượng, bảng nhu cầu cập nhật.
 - Kiểm tra Chart.js trên 3 dashboard và 2 báo cáo.
 - Kiểm tra audit log: lọc theo hành động/đối tượng/người dùng/ngày, xuất CSV.
+- Cảnh báo tồn kho: chờ job nền tạo thông báo OIL-SP, chuông hiển thị badge 1; mở thông báo chuyển tới danh sách tồn thấp; trạng thái đọc lưu theo tài khoản.
+- Quét lại thủ công trên trang Thông báo; đánh dấu tất cả đã đọc và kiểm tra badge biến mất.
 - Kiểm tra PWA: manifest, service worker active, icon; dừng server và điều hướng trang nghiệp vụ → hiển thị trang offline, không lộ nội dung cũ.
 - Kiểm tra responsive ở 390×844: topbar, KPI, bảng cuộn ngang, sidebar drawer.
 
@@ -375,15 +400,19 @@ src/CvErp.Domain/
 
 src/CvErp.Infrastructure/
   Data/                # AppDbContext, AppDbContextFactory, DbSeeder
-  Migrations/          # InitialCreate
+  Migrations/          # InitialCreate, AddNotifications
   Services/            # InventoryService, ProductionService, WorkflowService,
-                       # NumberSequenceService, AuditService, ReportingService
+                       # NumberSequenceService, AuditService, ReportingService,
+                       # NotificationService
   Reporting/           # Report models
   Common/              # BusinessRuleException, UserContext
 
 src/CvErp.Web/
   Controllers/         # Account, Dashboard, Items, StockDocuments, Stock,
-                       # ProductionOrders, MaterialIssues, Reports, AuditLogs, Users
+                       # ProductionOrders, MaterialIssues, Reports, AuditLogs,
+                       # Notifications, Users
+  Hosting/             # LowStockAlertHostedService (IHostedService)
+  ViewComponents/      # NotificationBellViewComponent
   ViewModels/
   Views/
   Helpers/             # UiText, ErpLookups, Csv
@@ -403,8 +432,8 @@ src/CvErp.Web/
 - Chưa quản lý lô/serial, hạn sử dụng, giá vốn theo phương pháp FIFO/bình quân.
 - Chưa có đa tiền tệ, đa ngôn ngữ và phân quyền theo phòng ban/chi nhánh.
 - Chưa tách người tạo và người duyệt bắt buộc (hiện dựa trên vai trò).
-- Kiểm thử tự động phủ 12 kịch bản chính; chưa có test cho giao diện Razor và tải lớn.
-- Có thể bổ sung: barcode/QR, nhập liệu hàng loạt Excel, thông báo email, job cảnh báo tồn kho, báo cáo giá thành đầy đủ.
+- Kiểm thử tự động phủ 17 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
+- Có thể bổ sung: barcode/QR, nhập liệu hàng loạt Excel, thông báo email/push, báo cáo giá thành đầy đủ.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

@@ -31,7 +31,16 @@ SELECT
             THEN SUM(t.Amount) / SUM(t.Quantity)
         ELSE i.StandardCost
     END                                 AS AvgUnitCost,
-    CASE WHEN ISNULL(SUM(t.Quantity), 0) < i.MinStock THEN 1 ELSE 0 END AS IsBelowMinStock
+    CASE
+        -- Cảnh báo theo TỔNG tồn toàn hệ thống (khớp dashboard và báo cáo LowStock),
+        -- không so từng kho: một vật tư có thể nằm rải ở nhiều kho.
+        WHEN ISNULL((
+            SELECT SUM(t2.Quantity)
+            FROM dbo.InventoryTransactions t2
+            WHERE t2.ItemId = i.Id
+        ), 0) < i.MinStock THEN 1
+        ELSE 0
+    END                                 AS IsBelowMinStock
 FROM dbo.Items i
 CROSS JOIN dbo.Warehouses w
 LEFT JOIN dbo.InventoryTransactions t

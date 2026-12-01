@@ -1,0 +1,162 @@
+@model NotificationListViewModel
+@{
+    ViewData["Title"] = "Thông báo";
+    ViewData["Subtitle"] = "Cảnh báo tồn kho và thông báo vận hành, đọc lại được bất cứ lúc nào.";
+    var data = Model.Data;
+    var start = Math.Max(1, data.Page - 2);
+    var end = Math.Min(data.TotalPages, start + 4);
+    start = Math.Max(1, end - 4);
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Trung tâm thông báo</h2>
+        <p class="page-subtitle">
+            @Model.Counts.UnreadCount chưa đọc · @Model.Counts.ActiveCount cảnh báo đang mở ·
+            @Model.Counts.TotalCount thông báo trong lịch sử
+        </p>
+    </div>
+    <div class="toolbar">
+        @if (Model.CanScan)
+        {
+            <form asp-action="Scan" method="post"
+                  data-confirm="Quét toàn bộ vật tư đang hoạt động và tạo cảnh báo cho các mã dưới định mức?">
+                @Html.AntiForgeryToken()
+                <button class="btn btn-primary" type="submit">
+                    <i class="bi bi-radar me-1"></i>Quét cảnh báo ngay
+                </button>
+            </form>
+        }
+        @if (Model.Counts.UnreadCount > 0)
+        {
+            <form asp-action="MarkAllRead" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
+                <button class="btn btn-outline-primary" type="submit">
+                    <i class="bi bi-check2-all me-1"></i>Đọc tất cả
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="notification-toolbar">
+    <div class="notification-tabs">
+        <a class="notification-tab @(Model.UnreadOnly ? "" : "active")" asp-action="Index">
+            Tất cả <span>@Model.Counts.TotalCount</span>
+        </a>
+        <a class="notification-tab @(Model.UnreadOnly ? "active" : "")" asp-action="Index" asp-route-unreadOnly="true">
+            Chưa đọc <span>@Model.Counts.UnreadCount</span>
+        </a>
+    </div>
+    <div class="text-muted-sm">
+        <i class="bi bi-info-circle me-1"></i>
+        Cảnh báo được đánh dấu đã xử lý khi tổng tồn toàn hệ thống đạt định mức tối thiểu.
+    </div>
+</div>
+
+@if (data.Items.Count == 0)
+{
+    <div class="table-wrap">
+        <div class="empty-state py-5">
+            <i class="bi bi-bell-slash"></i>
+            <strong>@(Model.UnreadOnly ? "Không còn thông báo chưa đọc" : "Chưa có thông báo nào")</strong>
+            <p>@(Model.CanScan ? "Bấm \"Quét cảnh báo ngay\" để kiểm tra tồn kho hiện tại." : "Cảnh báo tồn kho sẽ xuất hiện ở đây khi được tạo.")</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="notification-feed">
+        @foreach (var item in data.Items)
+        {
+            var (icon, css, severityLabel) = item.Severity switch
+            {
+                NotificationSeverity.Critical => ("bi-exclamation-octagon-fill", "critical", "Nghiêm trọng"),
+                NotificationSeverity.Warning => ("bi-exclamation-triangle-fill", "warning", "Cảnh báo"),
+                _ => ("bi-info-circle-fill", "info", "Thông tin")
+            };
+
+            <article class="notification-card @(item.IsRead ? "" : "unread") @(item.IsActive ? "" : "resolved")">
+                <span class="notification-icon @css"><i class="bi @icon"></i></span>
+                <div class="notification-card-body">
+                    <div class="notification-card-head">
+                        <a class="notification-card-title" asp-action="Open" asp-route-id="@item.Id">@item.Title</a>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge severity-@css">@severityLabel</span>
+                            @if (item.IsActive)
+                            {
+                                <span class="badge text-bg-warning">Đang mở</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-success">Đã xử lý</span>
+                            }
+                            @if (!item.IsRead)
+                            {
+                                <span class="badge text-bg-primary">Chưa đọc</span>
+                            }
+                        </div>
+                    </div>
+                    <p class="notification-card-message">@item.Message</p>
+                    <div class="notification-card-meta">
+                        <span><i class="bi bi-clock me-1"></i>@UiText.DateTimeLocal(item.CreatedAt)</span>
+                        @if (item.ResolvedAt is not null)
+                        {
+                            <span><i class="bi bi-check2-circle me-1"></i>Đã xử lý @UiText.DateTimeLocal(item.ResolvedAt)</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(item.LinkUrl))
+                        {
+                            <a asp-action="Open" asp-route-id="@item.Id">
+                                Mở đối tượng liên quan <i class="bi bi-arrow-right-short"></i>
+                            </a>
+                        }
+                    </div>
+                </div>
+                @if (!item.IsRead)
+                {
+                    <form asp-action="MarkRead" method="post" class="notification-card-action">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@item.Id" />
+                        <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
+                        <button class="btn btn-light btn-sm" type="submit" title="Đánh dấu đã đọc">
+                            <i class="bi bi-check2"></i>
+                        </button>
+                    </form>
+                }
+            </article>
+        }
+    </div>
+
+    @if (data.TotalPages > 1)
+    {
+        <div class="pagination-erp">
+            <div>
+                Hiển thị <strong>@(((data.Page - 1) * data.PageSize) + 1)–@(Math.Min(data.Page * data.PageSize, data.TotalCount))</strong>
+                trong <strong>@data.TotalCount</strong> thông báo
+            </div>
+            <nav aria-label="Phân trang thông báo">
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item @(data.Page > 1 ? "" : "disabled")">
+                        <a class="page-link" asp-action="Index" asp-route-page="@(data.Page - 1)"
+                           asp-route-unreadOnly="@(Model.UnreadOnly ? "true" : null)" aria-label="Trang trước">
+                            <i class="bi bi-chevron-left"></i>
+                        </a>
+                    </li>
+                    @for (var pageNumber = start; pageNumber <= end; pageNumber++)
+                    {
+                        <li class="page-item @(pageNumber == data.Page ? "active" : "")">
+                            <a class="page-link" asp-action="Index" asp-route-page="@pageNumber"
+                               asp-route-unreadOnly="@(Model.UnreadOnly ? "true" : null)">@pageNumber</a>
+                        </li>
+                    }
+                    <li class="page-item @(data.Page < data.TotalPages ? "" : "disabled")">
+                        <a class="page-link" asp-action="Index" asp-route-page="@(data.Page + 1)"
+                           asp-route-unreadOnly="@(Model.UnreadOnly ? "true" : null)" aria-label="Trang sau">
+                            <i class="bi bi-chevron-right"></i>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    }
+}

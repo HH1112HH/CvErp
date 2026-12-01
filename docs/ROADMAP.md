@@ -20,7 +20,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 ## Giai đoạn 2 — Nghiệp vụ sâu (1–2 tháng)
 
-- [ ] Cảnh báo tồn kho tự động: background job quét vật tư dưới định mức, thông báo in-app/email.
+- [x] Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
 - [ ] Barcode/QR vật tư: in nhãn, quét khi nhập/xuất/cấp phát.
 - [ ] Nhập liệu Excel hàng loạt: danh mục, phiếu nhập, kiểm tra lỗi theo dòng.
 - [ ] Giá vốn FIFO / bình quân di động thay cho đơn giá chuẩn.

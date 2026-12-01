@@ -1,0 +1,65 @@
+@model NotificationBellViewModel
+@{
+    var unreadLabel = Model.UnreadCount > 99 ? "99+" : Model.UnreadCount.ToString();
+}
+<div class="dropdown notification-bell">
+    <button class="btn btn-light btn-icon notification-trigger" type="button"
+            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+            aria-label="Thông báo (@Model.UnreadCount chưa đọc)">
+        <i class="bi bi-bell"></i>
+        <span class="notification-badge @(Model.UnreadCount == 0 ? "d-none" : "")" data-notification-badge>@unreadLabel</span>
+    </button>
+    <div class="dropdown-menu dropdown-menu-end notification-menu shadow">
+        <div class="notification-menu-head">
+            <div>
+                <strong>Thông báo</strong>
+                <small data-notification-summary>@Model.UnreadCount chưa đọc · @Model.ActiveCount đang mở</small>
+            </div>
+            <a class="icon-link" asp-controller="Notifications" asp-action="Index" title="Mở trang thông báo">
+                <i class="bi bi-arrow-right-circle"></i>
+            </a>
+        </div>
+        <div class="notification-list" data-notification-list
+             data-endpoint="@Url.Action("Latest", "Notifications")">
+            @if (Model.Items.Count == 0)
+            {
+                <div class="notification-empty">
+                    <i class="bi bi-bell-slash"></i>
+                    <strong>Chưa có thông báo</strong>
+                    <span>Cảnh báo tồn kho sẽ xuất hiện ở đây.</span>
+                </div>
+            }
+            else
+            {
+                foreach (var item in Model.Items)
+                {
+                    var (icon, css) = item.Severity switch
+                    {
+                        NotificationSeverity.Critical => ("bi-exclamation-octagon-fill", "critical"),
+                        NotificationSeverity.Warning => ("bi-exclamation-triangle-fill", "warning"),
+                        _ => ("bi-info-circle-fill", "info")
+                    };
+                    <a class="notification-item @(item.IsRead ? "" : "unread")"
+                       asp-controller="Notifications" asp-action="Open" asp-route-id="@item.Id">
+                        <span class="notification-icon @css"><i class="bi @icon"></i></span>
+                        <span class="notification-copy">
+                            <span class="notification-title">@item.Title</span>
+                            <span class="notification-message">@item.Message</span>
+                            <span class="notification-time">@UiText.DateTimeLocal(item.CreatedAt)</span>
+                        </span>
+                    </a>
+                }
+            }
+        </div>
+        <div class="notification-menu-foot">
+            <form asp-controller="Notifications" asp-action="MarkAllRead" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
+                <button class="btn btn-link btn-sm" type="submit">
+                    <i class="bi bi-check2-all me-1"></i>Đánh dấu tất cả đã đọc
+                </button>
+            </form>
+            <a class="btn btn-link btn-sm" asp-controller="Notifications" asp-action="Index">Xem tất cả</a>
+        </div>
+    </div>
+</div>

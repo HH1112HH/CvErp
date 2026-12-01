@@ -150,6 +150,7 @@
                 <button class="btn btn-outline-primary btn-sm install-btn d-none" id="btnInstallPwa" type="button">
                     <i class="bi bi-download me-1"></i>Cài đặt app
                 </button>
+                @await Component.InvokeAsync("NotificationBell")
                 <div class="topbar-date d-none d-xl-flex">
                     <i class="bi bi-calendar3"></i>
                     <span>@DateTime.Now.ToString("dd/MM/yyyy")</span>

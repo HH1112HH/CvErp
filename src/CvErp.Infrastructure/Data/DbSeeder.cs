@@ -114,7 +114,7 @@ public class DbSeeder
         AddItem("PES-12", "Xơ polyester 1.2D", "kg", "Xơ polyester", ItemType.RawMaterial, 30_000, 32_000);
         AddItem("RECY-F", "Xơ tái chế", "kg", "Xơ tái chế", ItemType.RawMaterial, 20_000, 24_000);
         // Phụ liệu và bao bì
-        AddItem("OIL-SP", "Dầu bôi trơn cọc sợi", "kg", "Hóa chất", ItemType.RawMaterial, 2_000, 85_000);
+        AddItem("OIL-SP", "Dầu bôi trơn cọc sợi", "kg", "Hóa chất", ItemType.RawMaterial, 12_000, 85_000);
         AddItem("CONE", "Ống giấy cone", "cái", "Phụ liệu", ItemType.RawMaterial, 20_000, 7_500);
         AddItem("BAG-PP", "Bao PP đóng kiện", "cái", "Bao bì", ItemType.RawMaterial, 10_000, 12_000);
         AddItem("LABEL", "Nhãn kiện sợi", "cái", "Bao bì", ItemType.RawMaterial, 20_000, 1_500);

@@ -3,6 +3,7 @@ using CvErp.Domain.Entities;
 using CvErp.Infrastructure;
 using CvErp.Infrastructure.Data;
 using CvErp.Web.Filters;
+using CvErp.Web.Hosting;
 using CvErp.Web.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
@@ -16,6 +17,10 @@ CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("vi-VN");
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddInfrastructure(builder.Configuration);
+
+builder.Services.Configure<LowStockAlertOptions>(
+    builder.Configuration.GetSection(LowStockAlertOptions.SectionName));
+builder.Services.AddHostedService<LowStockAlertHostedService>();
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     {

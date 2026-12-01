@@ -477,6 +477,78 @@ namespace CvErp.Infrastructure.Migrations
                     b.ToTable("MaterialIssueLines");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.Notification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Category")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DedupKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LinkUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Severity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DedupKey")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
+
+                    b.HasIndex("IsActive", "Category", "CreatedAt");
+
+                    b.ToTable("Notifications");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.NotificationRead", b =>
+                {
+                    b.Property<int>("NotificationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("NotificationId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("NotificationReads");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.NumberSequence", b =>
                 {
                     b.Property<int>("Id")
@@ -1141,6 +1213,17 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("MaterialIssue");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.NotificationRead", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.Notification", "Notification")
+                        .WithMany("Reads")
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Notification");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.ProductionOrder", b =>
                 {
                     b.HasOne("CvErp.Domain.Entities.Bom", "Bom")
@@ -1308,6 +1391,11 @@ namespace CvErp.Infrastructure.Migrations
             modelBuilder.Entity("CvErp.Domain.Entities.MaterialIssue", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.Notification", b =>
+                {
+                    b.Navigation("Reads");
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.ProductionOrder", b =>

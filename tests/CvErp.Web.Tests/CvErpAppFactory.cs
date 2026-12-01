@@ -23,6 +23,10 @@ public sealed class CvErpAppFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("ConnectionStrings__Default", ConnectionString);
         Environment.SetEnvironmentVariable("Logging__LogLevel__Default", "Warning");
         Environment.SetEnvironmentVariable("Logging__LogLevel__Microsoft.EntityFrameworkCore", "Warning");
+
+        // Test chủ động gọi NotificationService thay vì để job nền quét,
+        // tránh thông báo xuất hiện lệch thời điểm giữa các test.
+        Environment.SetEnvironmentVariable("LowStockAlerts__Enabled", "false");
     }
 
     public static string SqlServer =>

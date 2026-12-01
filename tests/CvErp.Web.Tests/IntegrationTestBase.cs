@@ -179,4 +179,44 @@ public abstract class IntegrationTestBase
         var service = scope.ServiceProvider.GetRequiredService<InventoryService>();
         await service.PostMaterialIssueAsync(issueId, TestUser);
     }
+
+    protected async Task<HttpClient> CreateLoggedInClientAsync(string username, string password)
+    {
+        var client = Factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        var loginPage = await client.GetAsync("/Account/Login");
+        loginPage.EnsureSuccessStatusCode();
+        var token = ExtractAntiforgeryToken(await loginPage.Content.ReadAsStringAsync());
+
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Username"] = username,
+            ["Password"] = password,
+            ["RememberMe"] = "false",
+            ["__RequestVerificationToken"] = token
+        });
+
+        var response = await client.PostAsync("/Account/Login", form);
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith("/Dashboard", response.Headers.Location!.OriginalString);
+
+        return client;
+    }
+
+    protected static string ExtractAntiforgeryToken(string html)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(
+            html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
+        if (!match.Success)
+        {
+            match = System.Text.RegularExpressions.Regex.Match(
+                html, "value=\"([^\"]+)\"[^>]*name=\"__RequestVerificationToken\"");
+        }
+
+        Assert.True(match.Success, "Không tìm thấy antiforgery token trên trang.");
+        return System.Net.WebUtility.HtmlDecode(match.Groups[1].Value);
+    }
 }

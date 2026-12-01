@@ -25,6 +25,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ProductionOutput> ProductionOutputs => Set<ProductionOutput>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -195,6 +197,28 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         {
             e.HasIndex(x => new { x.Prefix, x.Year }).IsUnique();
             e.Property(x => x.Prefix).HasMaxLength(10);
+        });
+
+        builder.Entity<Notification>(e =>
+        {
+            // Chỉ một cảnh báo đang mở cho mỗi DedupKey; cảnh báo đã xử lý
+            // được giữ lại làm lịch sử nên không tham gia ràng buộc unique.
+            e.HasIndex(x => x.DedupKey).IsUnique().HasFilter("[IsActive] = 1");
+            e.HasIndex(x => new { x.IsActive, x.Category, x.CreatedAt });
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Message).HasMaxLength(1000);
+            e.Property(x => x.LinkUrl).HasMaxLength(300);
+            e.Property(x => x.DedupKey).HasMaxLength(100);
+
+            e.HasMany(x => x.Reads).WithOne(x => x.Notification!)
+                .HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<NotificationRead>(e =>
+        {
+            e.HasKey(x => new { x.NotificationId, x.UserId });
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.UserId).HasMaxLength(450);
         });
 
         // Tất cả số lượng/tiền tệ dùng DECIMAL(18,4), không dùng float.

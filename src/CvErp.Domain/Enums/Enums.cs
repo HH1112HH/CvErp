@@ -54,3 +54,17 @@ public enum ReferenceType
     ProductionOrder = 4,
     Adjustment = 5
 }
+
+public enum NotificationCategory
+{
+    System = 0,
+    LowStock = 1,
+    Production = 2
+}
+
+public enum NotificationSeverity
+{
+    Info = 0,
+    Warning = 1,
+    Critical = 2
+}
