@@ -11,6 +11,8 @@
     var canEdit = order.Status == ProductionOrderStatus.Draft && canManage;
     var canSubmit = order.Status == ProductionOrderStatus.Draft && canManage;
     var canApproveNow = order.Status == ProductionOrderStatus.Submitted && canApprove;
+    var isSelfSubmitted = order.SubmittedById is not null
+        && order.SubmittedById == User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
     var canIssue = order.Status is ProductionOrderStatus.Approved or ProductionOrderStatus.InProgress && canManage;
     var canComplete = order.Status is ProductionOrderStatus.Approved or ProductionOrderStatus.InProgress && canManage;
     var canCancel = order.Status is ProductionOrderStatus.Draft or ProductionOrderStatus.Submitted or ProductionOrderStatus.Approved && (canManage || isManager);
@@ -273,6 +275,16 @@
                         }
                         @if (canApproveNow)
                         {
+                            @if (isSelfSubmitted)
+                            {
+                                <div class="alert alert-warning d-flex gap-2 align-items-start">
+                                    <i class="bi bi-shield-exclamation"></i>
+                                    <div class="small">
+                                        <strong>Bạn là người trình duyệt lệnh này.</strong>
+                                        Cần người khác phê duyệt (tách bạch người tạo và người duyệt).
+                                    </div>
+                                </div>
+                            }
                             <form asp-action="Approve" asp-route-id="@order.Id" method="post" data-confirm="Phê duyệt lệnh sản xuất @order.OrderNo?">
                                 @Html.AntiForgeryToken()
                                 <button class="btn btn-success w-100" type="submit"><i class="bi bi-check2-circle me-1"></i>Phê duyệt lệnh</button>

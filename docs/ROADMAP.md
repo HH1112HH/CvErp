@@ -20,13 +20,13 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 ## Giai đoạn 2 — Nghiệp vụ sâu (1–2 tháng)
 
-> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6.** 2.7 nhẹ nhất và đang vá lỗ hổng internal control thật (người tạo có thể tự duyệt); 2.5 nặng nhất nên làm khi nền đã chắc; 2.6 cần bổ sung dữ liệu chi phí trước.
+> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6.** 2.7 nhẹ nhất và đang vá lỗ hổng internal control thật (người tạo có thể tự duyệt) — **đã hoàn thành**; 2.5 nặng nhất nên làm khi nền đã chắc; 2.6 cần bổ sung dữ liệu chi phí trước.
 
 - [x] 2.1 Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
 - [x] 2.2 Barcode/QR vật tư: dùng `Item.Code` làm payload `CVERP:ITEM:<Code>`, in nhãn QR A4, quét bằng súng USB hoặc camera để thêm dòng trong phiếu nhập/xuất/điều chuyển và cấp phát.
 - [x] 2.3 Nhập liệu Excel hàng loạt: nhập danh mục vật tư (tùy chọn cập nhật mã đã có) và tạo phiếu nhập Nháp từ file `.xlsx`; kiểm tra toàn bộ dòng, báo lỗi theo số dòng Excel.
 - [x] 2.4 Giá vốn bình quân di động theo kho thay cho đơn giá chuẩn khi xuất kho/điều chuyển/cấp phát; `StandardCost` còn là giá tham chiếu/BOM.
-- [ ] **2.7 (làm trước) Tách bắt buộc người tạo và người duyệt; phê duyệt theo hạn mức giá trị:** kiểm tra `SubmittedById ≠ ApprovedById`, hạn mức theo vai trò, bọc Submit/Approve trong transaction và chống double-click.
+- [x] **2.7 (làm trước) Tách bắt buộc người tạo và người duyệt; phê duyệt theo hạn mức giá trị:** kiểm tra `SubmittedById ≠ ApprovedById`, hạn mức theo vai trò (bảng `ApprovalLimits`, Admin = 0 = không giới hạn), bọc Submit/Approve trong transaction và chống double-click bằng RowVersion; trang quản trị hạn mức tại `/Users/ApprovalLimits`.
 - [ ] **2.5 Quản lý lô/serial và hạn sử dụng (6–8 ngày):** `Item.IsLotTracked`, bảng `ItemLots`, `LotId` trên dòng chứng từ và sổ cái; xuất gợi ý FEFO; lô quá hạn **cảnh báo nhưng vẫn cho xuất**; **giá vốn giữ bình quân theo kho** (D028) — lô chỉ phục vụ truy xuất nguồn gốc và hạn dùng.
 - [ ] **2.6 Giá thành đầy đủ:** nguyên vật liệu + khấu hao + nhân công + chi phí sản xuất chung; cần sinh thêm dữ liệu chi phí seed.
 

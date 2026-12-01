@@ -12,6 +12,8 @@
     var canEdit = document.Status == DocumentStatus.Draft && canCreate;
     var canSubmit = document.Status == DocumentStatus.Draft && canCreate;
     var canApproveNow = document.Status == DocumentStatus.Submitted && canApprove;
+    var isSelfSubmitted = document.SubmittedById is not null
+        && document.SubmittedById == User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
     var canPostNow = document.Status == DocumentStatus.Approved && canPost;
     var canCancelNow = document.Status is DocumentStatus.Draft or DocumentStatus.Submitted or DocumentStatus.Approved && canCancel;
     var totalQuantity = document.Lines.Sum(x => x.Quantity);
@@ -165,6 +167,16 @@
                         }
                         @if (canApproveNow)
                         {
+                            @if (isSelfSubmitted)
+                            {
+                                <div class="alert alert-warning d-flex gap-2 align-items-start">
+                                    <i class="bi bi-shield-exclamation"></i>
+                                    <div class="small">
+                                        <strong>Bạn là người trình duyệt chứng từ này.</strong>
+                                        Cần người khác phê duyệt (tách bạch người tạo và người duyệt).
+                                    </div>
+                                </div>
+                            }
                             <form asp-action="Approve" asp-route-id="@document.Id" method="post" data-confirm="Phê duyệt chứng từ @document.DocumentNo?">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn btn-success w-100">
@@ -241,6 +253,8 @@
                 <div class="form-section-title mb-2"><i class="bi bi-lightbulb"></i>Quy tắc nghiệp vụ</div>
                 <ul class="text-muted-sm mb-0 ps-3">
                     <li>Chỉ Quản trị viên hoặc Quản lý mới được phê duyệt chứng từ.</li>
+                    <li>Người duyệt phải khác người trình duyệt (maker ≠ checker).</li>
+                    <li>Phê duyệt theo hạn mức giá trị của vai trò; vượt hạn mức phải chuyển cấp cao hơn.</li>
                     <li>Chỉ chứng từ đã duyệt mới được ghi sổ.</li>
                     <li>Xuất kho vượt tồn sẽ bị chặn tại bước ghi sổ.</li>
                     <li>Chứng từ đã ghi sổ không thể sửa hoặc hủy.</li>

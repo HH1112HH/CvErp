@@ -99,3 +99,17 @@ public class UserEditViewModel
     public string CurrentRole { get; set; } = string.Empty;
     public List<SelectListItem> RoleOptions { get; set; } = new();
 }
+
+public class ApprovalLimitEditModel
+{
+    public string RoleName { get; set; } = string.Empty;
+
+    [Range(0, 9_999_999_999_999, ErrorMessage = "Hạn mức phải là số không âm.")]
+    [Display(Name = "Hạn mức (đ)")]
+    public decimal MaxAmount { get; set; }
+}
+
+public class ApprovalLimitListViewModel
+{
+    public List<ApprovalLimitEditModel> Limits { get; set; } = new();
+}

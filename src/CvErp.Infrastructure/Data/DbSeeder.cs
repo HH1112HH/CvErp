@@ -38,6 +38,10 @@ public class DbSeeder
 
     public async Task SeedAsync()
     {
+        // Hạn mức duyệt phải tồn tại cả khi cơ sở dữ liệu đã có dữ liệu demo
+        // (SeedAsync bên dưới sẽ early-return nếu Items đã có).
+        await SeedApprovalLimitsAsync();
+
         if (await _db.Items.AnyAsync())
         {
             return;
@@ -50,6 +54,23 @@ public class DbSeeder
         await SeedProductionAsync();
         await SeedNumberSequencesAsync();
         await SeedAuditLogsAsync();
+    }
+
+    private async Task SeedApprovalLimitsAsync()
+    {
+        if (await _db.ApprovalLimits.AnyAsync())
+        {
+            return;
+        }
+
+        // MaxAmount = 0 nghĩa là không giới hạn (Administrator).
+        _db.ApprovalLimits.AddRange(
+            new ApprovalLimit { RoleName = AppRoles.Administrator, MaxAmount = 0m },
+            new ApprovalLimit { RoleName = AppRoles.Manager, MaxAmount = 500_000_000m },
+            new ApprovalLimit { RoleName = AppRoles.Warehouse, MaxAmount = 100_000_000m },
+            new ApprovalLimit { RoleName = AppRoles.Production, MaxAmount = 100_000_000m },
+            new ApprovalLimit { RoleName = AppRoles.Purchasing, MaxAmount = 200_000_000m });
+        await _db.SaveChangesAsync();
     }
 
     private async Task SeedIdentityAsync()

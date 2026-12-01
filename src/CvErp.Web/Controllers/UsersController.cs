@@ -1,5 +1,6 @@
 using CvErp.Domain.Constants;
 using CvErp.Domain.Entities;
+using CvErp.Infrastructure.Data;
 using CvErp.Infrastructure.Services;
 using CvErp.Web.Helpers;
 using CvErp.Web.ViewModels.Admin;
@@ -16,13 +17,15 @@ public class UsersController : BaseController
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
     private readonly AuditService _audit;
+    private readonly AppDbContext _db;
 
     public UsersController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager,
-        AuditService audit)
+        AuditService audit, AppDbContext db)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _audit = audit;
+        _db = db;
     }
 
     public async Task<IActionResult> Index(string? search, string? role)
@@ -232,6 +235,52 @@ public class UsersController : BaseController
 
         Success($"Đã cập nhật người dùng {user.UserName}.");
         return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ApprovalLimits()
+    {
+        var limits = await _db.ApprovalLimits.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
+        return View(new ApprovalLimitListViewModel
+        {
+            Limits = limits.Select(x => new ApprovalLimitEditModel
+            {
+                RoleName = x.RoleName,
+                MaxAmount = x.MaxAmount
+            }).ToList()
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApprovalLimits(List<ApprovalLimitEditModel> limits)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(new ApprovalLimitListViewModel { Limits = limits ?? new() });
+        }
+
+        var stored = await _db.ApprovalLimits.ToListAsync();
+        foreach (var model in limits ?? new List<ApprovalLimitEditModel>())
+        {
+            var row = stored.FirstOrDefault(x =>
+                string.Equals(x.RoleName, model.RoleName, StringComparison.OrdinalIgnoreCase));
+            if (row is null)
+            {
+                continue;
+            }
+
+            // 0 nghĩa là không giới hạn (dành cho Administrator).
+            row.MaxAmount = Math.Max(0m, model.MaxAmount);
+            row.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await _db.SaveChangesAsync();
+        await _audit.LogAsync(CurrentUser, "UPDATE", nameof(ApprovalLimit), null,
+            "Cập nhật hạn mức phê duyệt theo vai trò");
+
+        Success("Đã cập nhật hạn mức phê duyệt theo vai trò.");
+        return RedirectToAction(nameof(ApprovalLimits));
     }
 
     private static string TranslateIdentityError(IdentityError error) => error.Code switch

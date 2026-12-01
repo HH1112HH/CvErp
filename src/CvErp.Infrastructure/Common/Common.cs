@@ -1,6 +1,7 @@
 namespace CvErp.Infrastructure.Common;
 
-public sealed record UserContext(string UserId, string UserName, string? IpAddress = null);
+public sealed record UserContext(string UserId, string UserName, string? IpAddress = null,
+    IReadOnlyList<string>? Roles = null);
 
 public class BusinessRuleException : Exception
 {

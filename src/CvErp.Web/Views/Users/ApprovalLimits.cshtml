@@ -1,0 +1,88 @@
+@model ApprovalLimitListViewModel
+@{
+    ViewData["Title"] = "Hạn mức phê duyệt";
+    ViewData["Subtitle"] = "Quy định giá trị tối đa mỗi vai trò được phê duyệt. 0 = không giới hạn.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Hạn mức phê duyệt</h2>
+        <p class="page-subtitle">Người phê duyệt phải khác người trình duyệt · vượt hạn mức phải chuyển cấp cao hơn</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Người dùng</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header">Hạn mức theo vai trò</div>
+            <form asp-action="ApprovalLimits" method="post">
+                @Html.AntiForgeryToken()
+                <div class="table-responsive">
+                    <table class="table-erp">
+                        <thead>
+                            <tr>
+                                <th>Vai trò</th>
+                                <th class="text-end" style="width: 240px;">Hạn mức duyệt (đ)</th>
+                                <th>Ghi chú</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (var i = 0; i < Model.Limits.Count; i++)
+                            {
+                                var limit = Model.Limits[i];
+                                <tr>
+                                    <td class="fw-semibold">@UiText.RoleLabel(limit.RoleName)</td>
+                                    <td>
+                                        <input type="hidden" asp-for="Limits[i].RoleName" />
+                                        <input type="number" min="0" step="1" class="form-control text-end"
+                                               asp-for="Limits[i].MaxAmount" />
+                                        <span asp-validation-for="Limits[i].MaxAmount" class="text-danger small"></span>
+                                    </td>
+                                    <td class="text-muted-sm">
+                                        @if (limit.RoleName == AppRoles.Administrator)
+                                        {
+                                            <span>0 = không giới hạn</span>
+                                        }
+                                        else
+                                        {
+                                            <span>Vượt hạn mức phải chuyển cấp cao hơn</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-body border-top d-flex justify-content-between align-items-center">
+                    <span class="text-muted-sm"><i class="bi bi-shield-lock me-1"></i>Thay đổi được ghi vào nhật ký thao tác.</span>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Lưu hạn mức</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header">Cách hệ thống áp dụng</div>
+            <div class="card-body">
+                <ul class="text-muted-sm mb-0 ps-3">
+                    <li class="mb-2"><strong>Người duyệt ≠ người trình:</strong> không ai được duyệt chứng từ do chính mình trình.</li>
+                    <li class="mb-2"><strong>Hạn mức theo vai trò:</strong> giá trị chứng từ được so với hạn mức lớn nhất trong các vai trò của người duyệt.</li>
+                    <li class="mb-2"><strong>0 = không giới hạn:</strong> dành cho vai trò quản trị hệ thống.</li>
+                    <li><strong>Kiểm tra lúc bấm "Phê duyệt":</strong> chứng từ vượt hạn mức bị chặn kèm thông báo cần chuyển cấp cao hơn.</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="card mt-3">
+            <div class="card-header">Áp dụng cho</div>
+            <div class="card-body text-muted-sm mb-0">
+                <i class="bi bi-check2-square me-1"></i>Phiếu nhập / xuất / điều chuyển kho<br />
+                <i class="bi bi-check2-square me-1"></i>Phiếu cấp phát vật tư sản xuất<br />
+                <i class="bi bi-check2-square me-1"></i>Lệnh sản xuất (theo chi phí định mức NVL)
+            </div>
+        </div>
+    </div>
+</div>

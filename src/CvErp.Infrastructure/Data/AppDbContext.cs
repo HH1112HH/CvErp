@@ -27,6 +27,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
+    public DbSet<ApprovalLimit> ApprovalLimits => Set<ApprovalLimit>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -219,6 +220,12 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.HasKey(x => new { x.NotificationId, x.UserId });
             e.HasIndex(x => x.UserId);
             e.Property(x => x.UserId).HasMaxLength(450);
+        });
+
+        builder.Entity<ApprovalLimit>(e =>
+        {
+            e.HasIndex(x => x.RoleName).IsUnique();
+            e.Property(x => x.RoleName).HasMaxLength(50);
         });
 
         // Tất cả số lượng/tiền tệ dùng DECIMAL(18,4), không dùng float.

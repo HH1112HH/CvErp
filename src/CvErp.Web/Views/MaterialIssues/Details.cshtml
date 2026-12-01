@@ -14,6 +14,8 @@
     var canEdit = issue.Status == DocumentStatus.Draft && canCreate;
     var canSubmit = issue.Status == DocumentStatus.Draft && canCreate;
     var canApproveNow = issue.Status == DocumentStatus.Submitted && canApprove;
+    var isSelfSubmitted = issue.SubmittedById is not null
+        && issue.SubmittedById == User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
     var canPostNow = issue.Status == DocumentStatus.Approved && canPost;
     var canCancelNow = issue.Status is DocumentStatus.Draft or DocumentStatus.Submitted or DocumentStatus.Approved && canCancel;
     var totalQuantity = issue.Lines.Sum(x => x.Quantity);
@@ -212,6 +214,16 @@
                         }
                         @if (canApproveNow)
                         {
+                            @if (isSelfSubmitted)
+                            {
+                                <div class="alert alert-warning d-flex gap-2 align-items-start">
+                                    <i class="bi bi-shield-exclamation"></i>
+                                    <div class="small">
+                                        <strong>Bạn là người trình duyệt phiếu này.</strong>
+                                        Cần người khác phê duyệt (tách bạch người tạo và người duyệt).
+                                    </div>
+                                </div>
+                            }
                             <form asp-action="Approve" asp-route-id="@issue.Id" method="post" data-confirm="Phê duyệt phiếu cấp phát @issue.IssueNo?">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn btn-success w-100"><i class="bi bi-check2-circle me-1"></i>Phê duyệt</button>

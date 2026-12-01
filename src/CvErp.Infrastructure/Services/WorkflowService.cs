@@ -3,10 +3,17 @@ using CvErp.Domain.Enums;
 using CvErp.Infrastructure.Common;
 using CvErp.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace CvErp.Infrastructure.Services;
 
-/// <summary>Điều khiển luồng duyệt chứng từ: Nháp → Chờ duyệt → Đã duyệt → Ghi sổ.</summary>
+/// <summary>
+/// Điều khiển luồng duyệt chứng từ: Nháp → Chờ duyệt → Đã duyệt → Ghi sổ.
+/// Quy tắc (D029):
+/// - Người phê duyệt phải khác người trình duyệt (maker ≠ checker).
+/// - Phê duyệt theo hạn mức giá trị của vai trò (bảng <c>ApprovalLimits</c>).
+/// - Submit/Approve chạy trong transaction; xử lý trùng được chặn bằng RowVersion.
+/// </summary>
 public class WorkflowService
 {
     private readonly AppDbContext _db;
@@ -20,6 +27,8 @@ public class WorkflowService
 
     public async Task SubmitStockDocumentAsync(int id, UserContext user)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
         var document = await _db.StockDocuments.FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new BusinessRuleException("Không tìm thấy chứng từ kho.");
 
@@ -32,13 +41,14 @@ public class WorkflowService
         document.SubmittedById = user.UserId;
         document.SubmittedAt = DateTime.UtcNow;
 
-        await SaveAsync();
-        await _audit.LogAsync(user, "SUBMIT", nameof(StockDocument), document.Id.ToString(),
+        await CommitWorkflowAsync(transaction, user, "SUBMIT", nameof(StockDocument), document.Id.ToString(),
             $"Trình duyệt chứng từ {document.DocumentNo}");
     }
 
     public async Task ApproveStockDocumentAsync(int id, UserContext user)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
         var document = await _db.StockDocuments.FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new BusinessRuleException("Không tìm thấy chứng từ kho.");
 
@@ -47,12 +57,14 @@ public class WorkflowService
             throw new BusinessRuleException("Chỉ chứng từ đang chờ duyệt mới được phê duyệt.");
         }
 
+        EnsureDifferentApprover(document.SubmittedById, user, $"chứng từ {document.DocumentNo}");
+        await EnsureWithinApprovalLimitAsync(user, document.TotalAmount, $"chứng từ {document.DocumentNo}");
+
         document.Status = DocumentStatus.Approved;
         document.ApprovedById = user.UserId;
         document.ApprovedAt = DateTime.UtcNow;
 
-        await SaveAsync();
-        await _audit.LogAsync(user, "APPROVE", nameof(StockDocument), document.Id.ToString(),
+        await CommitWorkflowAsync(transaction, user, "APPROVE", nameof(StockDocument), document.Id.ToString(),
             $"Phê duyệt chứng từ {document.DocumentNo}");
     }
 
@@ -83,6 +95,8 @@ public class WorkflowService
 
     public async Task SubmitMaterialIssueAsync(int id, UserContext user)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
         var issue = await _db.MaterialIssues.FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new BusinessRuleException("Không tìm thấy phiếu cấp phát.");
 
@@ -95,13 +109,14 @@ public class WorkflowService
         issue.SubmittedById = user.UserId;
         issue.SubmittedAt = DateTime.UtcNow;
 
-        await SaveAsync();
-        await _audit.LogAsync(user, "SUBMIT", nameof(MaterialIssue), issue.Id.ToString(),
+        await CommitWorkflowAsync(transaction, user, "SUBMIT", nameof(MaterialIssue), issue.Id.ToString(),
             $"Trình duyệt phiếu cấp phát {issue.IssueNo}");
     }
 
     public async Task ApproveMaterialIssueAsync(int id, UserContext user)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
         var issue = await _db.MaterialIssues.FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new BusinessRuleException("Không tìm thấy phiếu cấp phát.");
 
@@ -110,12 +125,14 @@ public class WorkflowService
             throw new BusinessRuleException("Chỉ phiếu đang chờ duyệt mới được phê duyệt.");
         }
 
+        EnsureDifferentApprover(issue.SubmittedById, user, $"phiếu cấp phát {issue.IssueNo}");
+        await EnsureWithinApprovalLimitAsync(user, issue.TotalAmount, $"phiếu cấp phát {issue.IssueNo}");
+
         issue.Status = DocumentStatus.Approved;
         issue.ApprovedById = user.UserId;
         issue.ApprovedAt = DateTime.UtcNow;
 
-        await SaveAsync();
-        await _audit.LogAsync(user, "APPROVE", nameof(MaterialIssue), issue.Id.ToString(),
+        await CommitWorkflowAsync(transaction, user, "APPROVE", nameof(MaterialIssue), issue.Id.ToString(),
             $"Phê duyệt phiếu cấp phát {issue.IssueNo}");
     }
 
@@ -146,6 +163,8 @@ public class WorkflowService
 
     public async Task SubmitProductionOrderAsync(int id, UserContext user)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
         var order = await _db.ProductionOrders.FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new BusinessRuleException("Không tìm thấy lệnh sản xuất.");
 
@@ -158,13 +177,14 @@ public class WorkflowService
         order.SubmittedById = user.UserId;
         order.SubmittedAt = DateTime.UtcNow;
 
-        await SaveAsync();
-        await _audit.LogAsync(user, "SUBMIT", nameof(ProductionOrder), order.Id.ToString(),
+        await CommitWorkflowAsync(transaction, user, "SUBMIT", nameof(ProductionOrder), order.Id.ToString(),
             $"Trình duyệt lệnh sản xuất {order.OrderNo}");
     }
 
     public async Task ApproveProductionOrderAsync(int id, UserContext user)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
         var order = await _db.ProductionOrders.FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new BusinessRuleException("Không tìm thấy lệnh sản xuất.");
 
@@ -173,12 +193,14 @@ public class WorkflowService
             throw new BusinessRuleException("Chỉ lệnh đang chờ duyệt mới được phê duyệt.");
         }
 
+        EnsureDifferentApprover(order.SubmittedById, user, $"lệnh sản xuất {order.OrderNo}");
+        await EnsureWithinApprovalLimitAsync(user, order.StandardMaterialCost, $"lệnh sản xuất {order.OrderNo}");
+
         order.Status = ProductionOrderStatus.Approved;
         order.ApprovedById = user.UserId;
         order.ApprovedAt = DateTime.UtcNow;
 
-        await SaveAsync();
-        await _audit.LogAsync(user, "APPROVE", nameof(ProductionOrder), order.Id.ToString(),
+        await CommitWorkflowAsync(transaction, user, "APPROVE", nameof(ProductionOrder), order.Id.ToString(),
             $"Phê duyệt lệnh sản xuất {order.OrderNo}");
     }
 
@@ -205,6 +227,83 @@ public class WorkflowService
         await SaveAsync();
         await _audit.LogAsync(user, "CANCEL", nameof(ProductionOrder), order.Id.ToString(),
             $"Hủy lệnh sản xuất {order.OrderNo}: {order.CancelReason}");
+    }
+
+    /// <summary>Ghi thay đổi + audit log trong transaction; chặn xử lý trùng bằng RowVersion.</summary>
+    private async Task CommitWorkflowAsync(IDbContextTransaction transaction, UserContext user,
+        string action, string entityName, string entityId, string description)
+    {
+        try
+        {
+            await _audit.LogAsync(user, action, entityName, entityId, description);
+            await transaction.CommitAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new BusinessRuleException("Chứng từ vừa được người khác xử lý. Vui lòng tải lại trang.");
+        }
+    }
+
+    /// <summary>Quy tắc maker ≠ checker: người phê duyệt không được là người trình duyệt.</summary>
+    private static void EnsureDifferentApprover(string? submittedById, UserContext approver, string reference)
+    {
+        if (!string.IsNullOrEmpty(submittedById)
+            && string.Equals(submittedById, approver.UserId, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessRuleException(
+                $"Không thể phê duyệt {reference}: người phê duyệt phải khác người trình duyệt (tách bạch người tạo và người duyệt).");
+        }
+    }
+
+    /// <summary>
+    /// Kiểm tra hạn mức duyệt: lấy hạn mức lớn nhất trong các vai trò của người dùng.
+    /// <c>MaxAmount &lt;= 0</c> nghĩa là không giới hạn; vai trò chưa cấu hình sẽ bị chặn.
+    /// </summary>
+    private async Task EnsureWithinApprovalLimitAsync(UserContext user, decimal amount, string reference)
+    {
+        var limits = await _db.ApprovalLimits.AsNoTracking()
+            .Where(x => x.IsActive)
+            .ToListAsync();
+
+        if (limits.Count == 0)
+        {
+            return; // Chưa cấu hình chính sách hạn mức → không chặn.
+        }
+
+        var roles = user.Roles ?? Array.Empty<string>();
+        var matched = false;
+        var unlimited = false;
+        var effective = 0m;
+        foreach (var role in roles)
+        {
+            var limit = limits.FirstOrDefault(x =>
+                string.Equals(x.RoleName, role, StringComparison.OrdinalIgnoreCase));
+            if (limit is null)
+            {
+                continue;
+            }
+
+            matched = true;
+            if (limit.MaxAmount <= 0)
+            {
+                unlimited = true;
+                break;
+            }
+
+            effective = Math.Max(effective, limit.MaxAmount);
+        }
+
+        if (!matched)
+        {
+            throw new BusinessRuleException(
+                $"Không thể phê duyệt {reference}: vai trò hiện tại chưa được cấu hình hạn mức duyệt.");
+        }
+
+        if (!unlimited && amount > effective)
+        {
+            throw new BusinessRuleException(
+                $"Không thể phê duyệt {reference}: giá trị {amount:N0} đ vượt hạn mức duyệt của vai trò hiện tại ({effective:N0} đ). Cần chuyển người có thẩm quyền cao hơn.");
+        }
     }
 
     private async Task SaveAsync()

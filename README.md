@@ -143,6 +143,26 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Thẻ kho lưu đơn giá/giá trị thực tế của từng giao dịch</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/22-approval-limits.png" alt="Trang quản trị hạn mức duyệt" />
+      <br /><sub>Hạn mức phê duyệt theo vai trò; 0 = không giới hạn</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/23-maker-checker-warning.png" alt="Cảnh báo maker-checker trên phiếu chờ duyệt" />
+      <br /><sub>UI cảnh báo khi người trình duyệt tự mở trang phê duyệt</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/24-self-approval-blocked.png" alt="Server chặn tự phê duyệt" />
+      <br /><sub>Server chặn người trình tự duyệt, trạng thái giữ nguyên Chờ duyệt</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/25-approval-limit-exceeded.png" alt="Chặn phê duyệt vượt hạn mức" />
+      <br /><sub>Phiếu vượt hạn mức vai trò bị chặn và yêu cầu chuyển cấp cao hơn</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -157,6 +177,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **In nhãn QR** cho vật tư và **quét QR/mã vạch** để thêm dòng khi lập phiếu nhập/xuất/điều chuyển hoặc cấp phát.
 - **Nhập Excel** danh mục vật tư và phiếu nhập kho; kiểm tra lỗi từng dòng, file lỗi không ghi gì.
 - **Giá vốn bình quân di động từng kho:** nhập kho cập nhật giá vốn; xuất kho, điều chuyển và cấp phát sử dụng giá vốn thực tế tại thời điểm ghi sổ.
+- **Phân quyền duyệt:** người duyệt phải khác người trình; phê duyệt theo hạn mức giá trị của vai trò.
 - Cảnh báo vật tư dưới định mức tối thiểu **theo tổng tồn toàn hệ thống**, xuất CSV cho các danh sách và báo cáo.
 - Cảnh báo tồn kho tự động: job nền quét định kỳ, lưu thông báo in-app; chuông góc phải và trang `/Notifications` để đọc lại.
 
@@ -203,9 +224,17 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Báo cáo:** thẻ kho, tồn kho và Power BI đọc `UnitCost`/`Amount` thực tế trong sổ cái; `StandardCost` chỉ còn là giá tham chiếu cho BOM/định mức và giá nhập mặc định.
 - **Không migration:** giá vốn suy ra từ sổ cái và được chốt vào từng giao dịch khi ghi sổ.
 
+### Phân quyền duyệt: maker ≠ checker + hạn mức giá trị
+
+- **Maker ≠ checker:** người phê duyệt phải khác người trình duyệt — áp dụng cho phiếu nhập/xuất/điều chuyển, phiếu cấp phát và lệnh sản xuất. UI hiện cảnh báo khi người trình duyệt tự bấm "Phê duyệt"; server luôn chặn kèm lý do.
+- **Hạn mức theo vai trò:** bảng `ApprovalLimits` quy định giá trị tối đa mỗi vai trò được duyệt; `0` = không giới hạn (Administrator). Chứng từ vượt hạn mức bị chặn và yêu cầu chuyển cấp cao hơn.
+- **Quản trị:** trang `/Users/ApprovalLimits` (chỉ Administrator) cho phép sửa hạn mức từng vai trò, có ghi nhật ký thao tác.
+- **An toàn:** Submit/Approve chạy trong transaction; xử lý trùng (double-click, hai người duyệt cùng lúc) bị chặn bằng `rowversion`.
+- **Kiểm tra giá trị cho lệnh sản xuất:** dùng `StandardMaterialCost` (chi phí định mức NVL); phiếu kho và cấp phát dùng `TotalAmount`.
+
 ### Phi chức năng
 
-- **Workflow:** Nháp → Chờ duyệt → Đã duyệt → Ghi sổ; hủy trước khi ghi sổ.
+- **Workflow:** Nháp → Chờ duyệt → Đã duyệt → Ghi sổ; hủy trước khi ghi sổ; **người duyệt phải khác người trình và nằm trong hạn mức duyệt của vai trò**.
 - **Chống ghi trùng:** kiểm tra trạng thái trong transaction SQL Server `Serializable`; rowversion trên chứng từ.
 - **Phân quyền:** ASP.NET Core Identity, vai trò Administrator / Manager / Warehouse / Production / Purchasing.
 - **Audit log:** ghi nhận CREATE, UPDATE, SUBMIT, APPROVE, POST, CANCEL, COMPLETE, IMPORT, LOGIN; lọc theo hành động, đối tượng, người dùng, khoảng ngày và xuất CSV.
@@ -374,7 +403,7 @@ Hoặc dùng EF CLI (nếu đã cài `dotnet-ef`):
 dotnet ef database drop --project src/CvErp.Infrastructure --startup-project src/CvErp.Web
 ```
 
-Migration có sẵn: `InitialCreate`, `AddNotifications` (bảng thông báo in-app).
+Migration có sẵn: `InitialCreate`, `AddNotifications` (bảng thông báo in-app), `AddApprovalLimits` (hạn mức duyệt theo vai trò).
 
 ```powershell
 dotnet ef database update --project src/CvErp.Infrastructure --startup-project src/CvErp.Web
@@ -427,13 +456,13 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-39 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+48 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy.
 
 Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 6 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
@@ -459,6 +488,7 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Import 2 vật tư hợp lệ → danh sách có đủ; import lại với *Cập nhật vật tư đã tồn tại* → cập nhật đúng trường.
 - Import phiếu nhập 2 dòng → tạo phiếu Nháp, đúng kho/NCC/tổng tiền; kiểm tra role kho chỉ thấy luồng phiếu nhập.
 - Giá vốn bình quân: nhập 10 kg @ 10.000 và 10 kg @ 20.000; xuất 5 kg → ghi sổ dùng 15.000 đ/kg, thẻ kho và tổng tiền đúng; điều chuyển giữ nguyên giá vốn nguồn.
+- Phân quyền duyệt: admin lập phiếu → trình duyệt → tự duyệt bị chặn với cảnh báo trên UI và thông báo server; manager duyệt hộ thành công; phiếu vượt hạn mức của manager bị chặn; sửa hạn mức tại `/Users/ApprovalLimits` và kiểm tra audit log.
 - Kiểm tra PWA: manifest, service worker active, icon; dừng server và điều hướng trang nghiệp vụ → hiển thị trang offline, không lộ nội dung cũ.
 - Kiểm tra responsive ở 390×844: topbar, KPI, bảng cuộn ngang, sidebar drawer.
 
@@ -472,7 +502,7 @@ src/CvErp.Domain/
 
 src/CvErp.Infrastructure/
   Data/                # AppDbContext, AppDbContextFactory, DbSeeder
-  Migrations/          # InitialCreate, AddNotifications
+  Migrations/          # InitialCreate, AddNotifications, AddApprovalLimits
   Services/            # InventoryService, ProductionService, WorkflowService,
                        # NumberSequenceService, AuditService, ReportingService,
                        # NotificationService, ExcelImportService,
@@ -504,10 +534,10 @@ src/CvErp.Web/
 
 - Chưa quản lý lô/serial, hạn sử dụng; giá vốn đang dùng **bình quân di động theo kho**, chưa hỗ trợ FIFO.
 - Chưa có đa tiền tệ, đa ngôn ngữ và phân quyền theo phòng ban/chi nhánh.
-- Chưa tách người tạo và người duyệt bắt buộc (hiện dựa trên vai trò).
+- Hạn mức duyệt hiện cấu hình **theo vai trò** (chưa theo từng người dùng, chi nhánh hoặc loại chứng từ).
 - Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
 - Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
-- Kiểm thử tự động phủ 39 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
+- Kiểm thử tự động phủ 48 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

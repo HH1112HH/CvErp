@@ -14,7 +14,8 @@ public abstract class BaseController : Controller
     protected UserContext CurrentUser => new(
         UserId,
         UserName,
-        HttpContext.Connection.RemoteIpAddress?.ToString());
+        HttpContext.Connection.RemoteIpAddress?.ToString(),
+        AppRoles.All.Where(User.IsInRole).ToArray());
 
     protected bool IsAdmin => User.IsInRole(AppRoles.Administrator);
     protected bool IsManager => User.IsInRole(AppRoles.Manager);

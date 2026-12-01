@@ -1,3 +1,4 @@
+using CvErp.Domain.Constants;
 using CvErp.Domain.Enums;
 using CvErp.Infrastructure.Common;
 using CvErp.Infrastructure.Data;
@@ -102,7 +103,10 @@ public sealed class InventoryWorkflowTests : IntegrationTestBase
         {
             var workflow = scope.ServiceProvider.GetRequiredService<WorkflowService>();
             await workflow.SubmitStockDocumentAsync(document.Id, TestUser);
-            await workflow.ApproveStockDocumentAsync(document.Id, TestUser);
+
+            // Người duyệt phải khác người trình (maker ≠ checker).
+            var approver = new UserContext("approver-user", "Người duyệt", Roles: new[] { AppRoles.Manager });
+            await workflow.ApproveStockDocumentAsync(document.Id, approver);
         }
 
         await PostStockDocumentAsync(document.Id);
