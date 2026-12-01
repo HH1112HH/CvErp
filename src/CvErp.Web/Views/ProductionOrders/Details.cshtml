@@ -15,6 +15,7 @@
         && order.SubmittedById == User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
     var canIssue = order.Status is ProductionOrderStatus.Approved or ProductionOrderStatus.InProgress && canManage;
     var canComplete = order.Status is ProductionOrderStatus.Approved or ProductionOrderStatus.InProgress && canManage;
+    var canAddCost = order.Status is ProductionOrderStatus.Approved or ProductionOrderStatus.InProgress && canManage;
     var canCancel = order.Status is ProductionOrderStatus.Draft or ProductionOrderStatus.Submitted or ProductionOrderStatus.Approved && (canManage || isManager);
     var steps = new[] { "Nháp", "Chờ duyệt", "Đã duyệt", "Đang sản xuất", "Hoàn thành" };
     var currentStep = order.Status switch
@@ -65,10 +66,11 @@
         </div>
     </div>
     <div class="text-end">
-        <div class="text-muted-sm">Chi phí vật tư thực tế / định mức</div>
-        <div class="doc-amount">@UiText.Money(Model.ActualCost) <small class="fs-6 text-muted">/ @UiText.Money(Model.StandardCost) đ</small></div>
+        <div class="text-muted-sm">Giá thành thực tế (NVL + vận hành)</div>
+        <div class="doc-amount">@UiText.Money(Model.TotalCost) <small class="fs-6 text-muted">đ</small></div>
+        <div class="text-muted-sm">NVL @UiText.Money(Model.ActualCost) đ · vận hành @UiText.Money(Model.NonMaterialCost) đ</div>
         <div class="text-muted-sm @(variance > 0 ? "stock-zero" : "stock-positive")">
-            Chênh lệch @(variance > 0 ? "+" : "")@UiText.Money(variance) đ (@UiText.Percent(variancePercent))
+            Chênh lệch NVL so định mức @(variance > 0 ? "+" : "")@UiText.Money(variance) đ (@UiText.Percent(variancePercent))
         </div>
     </div>
 </div>
@@ -168,6 +170,90 @@
                         </tr>
                     </tfoot>
                 </table>
+            </div>
+        </div>
+
+        <div class="card mb-3" id="costs">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Cơ cấu giá thành thực tế</span>
+                @if (canAddCost)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addCostModal">
+                        <i class="bi bi-plus-lg me-1"></i>Ghi nhận chi phí
+                    </button>
+                }
+            </div>
+            <div class="card-body">
+                <div class="summary-row"><span>Nguyên vật liệu trực tiếp</span><strong>@UiText.Money(Model.ActualCost) đ</strong></div>
+                <div class="summary-row"><span>Nhân công trực tiếp</span><strong>@UiText.Money(Model.LaborCost) đ</strong></div>
+                <div class="summary-row"><span>Khấu hao máy</span><strong>@UiText.Money(Model.DepreciationCost) đ</strong></div>
+                <div class="summary-row"><span>Chi phí sản xuất chung</span><strong>@UiText.Money(Model.OverheadCost) đ</strong></div>
+                <div class="summary-row total"><span>Tổng giá thành thực tế</span><span class="text-brand">@UiText.Money(Model.TotalCost) đ</span></div>
+                <div class="summary-row"><span>Giá thành / đơn vị</span><strong>@(order.ActualQuantity > 0 ? $"{UiText.Money(Model.UnitCost)} đ" : "Chưa có sản lượng")</strong></div>
+            </div>
+            @if (Model.Costs.Count > 0)
+            {
+                <div class="table-responsive border-top">
+                    <table class="table-erp">
+                        <thead>
+                            <tr>
+                                <th>Ngày</th>
+                                <th>Loại chi phí</th>
+                                <th class="text-end">Số tiền</th>
+                                <th>Ghi chú</th>
+                                <th>Người ghi nhận</th>
+                                @if (canAddCost)
+                                {
+                                    <th></th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var cost in Model.Costs)
+                            {
+                                <tr>
+                                    <td class="nowrap">@UiText.Date(cost.CostDate)</td>
+                                    <td>@(cost.Category switch
+                                        {
+                                            ProductionCostCategory.Labor => "Nhân công",
+                                            ProductionCostCategory.Depreciation => "Khấu hao",
+                                            _ => "Chi phí chung"
+                                        })</td>
+                                    <td class="num fw-semibold">@UiText.Money(cost.Amount)</td>
+                                    <td class="text-muted-sm">@cost.Note</td>
+                                    <td>@UserName(cost.CreatedById)</td>
+                                    @if (canAddCost)
+                                    {
+                                        <td class="text-end">
+                                            <form asp-action="DeleteCost" method="post" data-confirm="Xóa khoản chi phí này?">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@cost.Id" />
+                                                <input type="hidden" name="orderId" value="@order.Id" />
+                                                <button class="icon-link text-danger" type="submit" title="Xóa chi phí">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <div class="card-body border-top text-muted-sm">
+                <i class="bi bi-info-circle me-1"></i>Định mức gợi ý:
+                @foreach (var rate in Model.CostRates)
+                {
+                    var label = rate.Category switch
+                    {
+                        ProductionCostCategory.Labor => "nhân công",
+                        ProductionCostCategory.Depreciation => "khấu hao",
+                        _ => "chi phí chung"
+                    };
+                    <span class="me-3">@label @UiText.Money(rate.RatePerUnit) đ/@order.FinishedGoodItem?.Unit
+                        → @UiText.Money(rate.RatePerUnit * order.PlannedQuantity) đ</span>
+                }
             </div>
         </div>
 
@@ -333,7 +419,11 @@
                 <div class="summary-row"><span>Sản lượng lỗi</span><strong class="stock-zero">@UiText.Qty(order.DefectQuantity)</strong></div>
                 <div class="summary-row"><span>Định mức NVL</span><strong>@UiText.Money(Model.StandardCost) đ</strong></div>
                 <div class="summary-row"><span>Thực tế NVL</span><strong>@UiText.Money(Model.ActualCost) đ</strong></div>
-                <div class="summary-row total"><span>Chênh lệch</span><span class="@(variance > 0 ? "stock-zero" : "stock-positive")">@UiText.Money(variance) đ</span></div>
+                <div class="summary-row"><span>Nhân công</span><strong>@UiText.Money(Model.LaborCost) đ</strong></div>
+                <div class="summary-row"><span>Khấu hao</span><strong>@UiText.Money(Model.DepreciationCost) đ</strong></div>
+                <div class="summary-row"><span>Chi phí chung</span><strong>@UiText.Money(Model.OverheadCost) đ</strong></div>
+                <div class="summary-row total"><span>Tổng giá thành</span><span>@UiText.Money(Model.TotalCost) đ</span></div>
+                <div class="summary-row total"><span>Chênh lệch NVL</span><span class="@(variance > 0 ? "stock-zero" : "stock-positive")">@UiText.Money(variance) đ</span></div>
             </div>
         </div>
 
@@ -379,6 +469,63 @@
         </div>
     </div>
 </div>
+
+@if (canAddCost)
+{
+    <div class="modal fade" id="addCostModal" tabindex="-1" aria-labelledby="addCostLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form asp-action="AddCost" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ProductionOrderId" value="@order.Id" />
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="addCostLabel">Ghi nhận chi phí sản xuất</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label required" for="costCategory">Loại chi phí</label>
+                            <select id="costCategory" name="Category" class="form-select">
+                                <option value="@((int)ProductionCostCategory.Labor)">Nhân công trực tiếp</option>
+                                <option value="@((int)ProductionCostCategory.Depreciation)">Khấu hao máy</option>
+                                <option value="@((int)ProductionCostCategory.Overhead)">Chi phí sản xuất chung</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label required" for="costAmount">Số tiền (đ)</label>
+                            <input id="costAmount" name="Amount" type="number" step="0.01" min="0.01" class="form-control" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label required" for="costDate">Ngày phát sinh</label>
+                            <input id="costDate" name="CostDate" type="date" class="form-control" value="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="costNote">Ghi chú</label>
+                            <input id="costNote" name="Note" class="form-control" maxlength="300" placeholder="VD: Lương ca 1, khấu hao máy dệt..." />
+                        </div>
+                        <div class="text-muted-sm">
+                            <i class="bi bi-lightbulb me-1"></i>Gợi ý theo định mức:
+                            @foreach (var rate in Model.CostRates)
+                            {
+                                var label = rate.Category switch
+                                {
+                                    ProductionCostCategory.Labor => "nhân công",
+                                    ProductionCostCategory.Depreciation => "khấu hao",
+                                    _ => "chi phí chung"
+                                };
+                                <span class="me-2">@label @UiText.Money(rate.RatePerUnit * order.PlannedQuantity) đ</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Ghi nhận</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
 
 @if (canCancel)
 {

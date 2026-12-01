@@ -29,6 +29,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
     public DbSet<ApprovalLimit> ApprovalLimits => Set<ApprovalLimit>();
+    public DbSet<ProductionCost> ProductionCosts => Set<ProductionCost>();
+    public DbSet<ProductionCostRate> ProductionCostRates => Set<ProductionCostRate>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -164,6 +166,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(x => x.ProductionOrderId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Outputs).WithOne(x => x.ProductionOrder!)
                 .HasForeignKey(x => x.ProductionOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Costs).WithOne(x => x.ProductionOrder!)
+                .HasForeignKey(x => x.ProductionOrderId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<ProductionOrderMaterial>(e =>
@@ -251,6 +255,20 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         {
             e.HasIndex(x => x.RoleName).IsUnique();
             e.Property(x => x.RoleName).HasMaxLength(50);
+        });
+
+        builder.Entity<ProductionCost>(e =>
+        {
+            e.HasIndex(x => new { x.ProductionOrderId, x.Category });
+            e.HasIndex(x => x.CostDate);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.CreatedById).HasMaxLength(450);
+        });
+
+        builder.Entity<ProductionCostRate>(e =>
+        {
+            e.HasIndex(x => x.Category).IsUnique();
+            e.Property(x => x.Description).HasMaxLength(200);
         });
 
         // Tất cả số lượng/tiền tệ dùng DECIMAL(18,4), không dùng float.

@@ -40,6 +40,7 @@ powershell -File database\run-views.ps1 -Server '.\SQLEXPRESS' -Database 'CvErp'
 | `vw_StockMovement` | Nhập–xuất–tồn theo tháng, có tồn cuối kỳ lũy kế | InventoryTransactions |
 | `vw_OutputMonthly` | Sản lượng tốt/lỗi theo tháng và sản phẩm, đơn giá thành | ProductionOutputs, ProductionOrders, Items |
 | `vw_LotExpiry` | Tồn theo lô, hạn sử dụng, cờ quá hạn/sắp hết hạn phục vụ FEFO | ItemLots, Items, Warehouses, InventoryTransactions |
+| `vw_ProductionCost` | Giá thành đầy đủ theo lệnh: NVL + nhân công + khấu hao + chi phí chung, đơn giá thành | ProductionOrders, ProductionCosts, Items |
 
 ## Kiểm tra nhanh
 
@@ -52,6 +53,7 @@ SELECT COUNT(*) FROM dbo.vw_ProductionOrderProgress;
 SELECT COUNT(*) FROM dbo.vw_StockMovement;
 SELECT COUNT(*) FROM dbo.vw_OutputMonthly;
 SELECT COUNT(*) FROM dbo.vw_LotExpiry;
+SELECT COUNT(*) FROM dbo.vw_ProductionCost;
 ```
 
 ## Kết nối Power BI
@@ -59,7 +61,7 @@ SELECT COUNT(*) FROM dbo.vw_LotExpiry;
 - Server: `localhost\SQLEXPRESS` (hoặc `localhost,1433` nếu đã bật TCP cổ định)
 - Database: `CvErp`
 - Authentication: Windows (hoặc SQL Server với tài khoản `sa` trên môi trường dev)
-- Import 7 view ở trên; không cần import bảng gốc.
+- Import 8 view ở trên; không cần import bảng gốc.
 
 Dashboard đã dựng sẵn: `database/powerbi/CvErp_Dashboard/CvErp_Dashboard.pbip` (PBIP: TMDL + PBIR).
 Ảnh 3 trang: `database/powerbi/screenshots/01-san-xuat.png`, `02-kho-nvl.png`, `03-chi-phi-xu-huong.png`.

@@ -1,0 +1,61 @@
+@model ProductionCostRatesViewModel
+@{
+    ViewData["Title"] = "Định mức chi phí sản xuất";
+    ViewData["Subtitle"] = "Chi phí bình quân trên một đơn vị sản lượng dùng để gợi ý khi ghi nhận giá thành.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Định mức chi phí sản xuất</h2>
+        <p class="page-subtitle">Nhân công, khấu hao máy và chi phí sản xuất chung trên mỗi đơn vị sản phẩm.</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Danh sách lệnh</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">Định mức hiện hành</div>
+    <form asp-action="CostRates" method="post">
+        @Html.AntiForgeryToken()
+        <div class="table-responsive">
+            <table class="table-erp">
+                <thead>
+                    <tr>
+                        <th>Loại chi phí</th>
+                        <th class="text-end" style="width:220px;">Định mức / đơn vị</th>
+                        <th>Diễn giải</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var index = 0; index < Model.Rates.Count; index++)
+                    {
+                        <tr>
+                            <td class="fw-semibold">
+                                @Model.Rates[index].CategoryName
+                                <input type="hidden" name="Rates[@index].Category" value="@((int)Model.Rates[index].Category)" />
+                                <input type="hidden" name="Rates[@index].CategoryName" value="@Model.Rates[index].CategoryName" />
+                            </td>
+                            <td>
+                                <div class="input-group">
+                                    <input name="Rates[@index].RatePerUnit" value="@Model.Rates[index].RatePerUnit.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                           type="number" step="1" min="0" class="form-control text-end" />
+                                    <span class="input-group-text">đ</span>
+                                </div>
+                            </td>
+                            <td>
+                                <input name="Rates[@index].Description" value="@Model.Rates[index].Description"
+                                       class="form-control" maxlength="200" placeholder="Diễn giải cách tính" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="card-body border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="text-muted-sm">
+                <i class="bi bi-info-circle me-1"></i>Định mức chỉ dùng để gợi ý; chi phí thực tế vẫn do người dùng nhập trên từng lệnh.
+            </div>
+            <button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i>Lưu định mức</button>
+        </div>
+    </form>
+</div>

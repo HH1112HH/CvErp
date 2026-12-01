@@ -20,6 +20,148 @@ public class ProductionService
         _audit = audit;
     }
 
+    /// <summary>Tổng hợp chi phí NVL + vận hành của một lệnh sản xuất.</summary>
+    public async Task<ProductionCostSummary> GetCostSummaryAsync(int orderId,
+        CancellationToken cancellationToken = default)
+    {
+        var materialCost = await _db.ProductionOrders.AsNoTracking()
+            .Where(x => x.Id == orderId)
+            .Select(x => (decimal?)x.ActualMaterialCost)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new BusinessRuleException("Không tìm thấy lệnh sản xuất.");
+
+        var rows = await _db.ProductionCosts.AsNoTracking()
+            .Where(x => x.ProductionOrderId == orderId)
+            .GroupBy(x => x.Category)
+            .Select(g => new { Category = g.Key, Amount = g.Sum(x => x.Amount) })
+            .ToListAsync(cancellationToken);
+
+        return new ProductionCostSummary(
+            materialCost,
+            rows.Where(x => x.Category == ProductionCostCategory.Labor).Sum(x => x.Amount),
+            rows.Where(x => x.Category == ProductionCostCategory.Depreciation).Sum(x => x.Amount),
+            rows.Where(x => x.Category == ProductionCostCategory.Overhead).Sum(x => x.Amount));
+    }
+
+    /// <summary>
+    /// Ghi nhận chi phí vận hành (nhân công / khấu hao / chi phí chung) cho lệnh
+    /// đã duyệt hoặc đang sản xuất. Lệnh đã hoàn thành/hủy thì khóa chi phí.
+    /// </summary>
+    public async Task AddCostAsync(int orderId, ProductionCostCategory category, decimal amount,
+        DateOnly costDate, string? note, UserContext user)
+    {
+        if (category is not (ProductionCostCategory.Labor or ProductionCostCategory.Depreciation
+            or ProductionCostCategory.Overhead))
+        {
+            throw new BusinessRuleException("Loại chi phí không hợp lệ.");
+        }
+
+        if (amount <= 0)
+        {
+            throw new BusinessRuleException("Số tiền chi phí phải lớn hơn 0.");
+        }
+
+        if (costDate > DateOnly.FromDateTime(DateTime.Today))
+        {
+            throw new BusinessRuleException("Ngày phát sinh chi phí không được ở tương lai.");
+        }
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+        var order = await _db.ProductionOrders.FirstOrDefaultAsync(x => x.Id == orderId)
+            ?? throw new BusinessRuleException("Không tìm thấy lệnh sản xuất.");
+
+        if (order.Status is not (ProductionOrderStatus.Approved or ProductionOrderStatus.InProgress))
+        {
+            throw new BusinessRuleException(
+                "Chỉ ghi nhận chi phí cho lệnh đã duyệt hoặc đang sản xuất (lệnh đã hoàn thành/hủy bị khóa).");
+        }
+
+        _db.ProductionCosts.Add(new ProductionCost
+        {
+            ProductionOrderId = order.Id,
+            Category = category,
+            Amount = decimal.Round(amount, 4),
+            CostDate = costDate,
+            Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            CreatedById = user.UserId,
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        await _audit.LogAsync(user, "COST", nameof(ProductionOrder), order.Id.ToString(),
+            $"Ghi nhận chi phí {CategoryName(category)} {amount.ToString("N0", Vi)} đ cho lệnh {order.OrderNo}");
+    }
+
+    public async Task DeleteCostAsync(int costId, UserContext user)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+        var cost = await _db.ProductionCosts
+            .Include(x => x.ProductionOrder)
+            .FirstOrDefaultAsync(x => x.Id == costId)
+            ?? throw new BusinessRuleException("Không tìm thấy khoản chi phí.");
+
+        var order = cost.ProductionOrder!;
+        if (order.Status is not (ProductionOrderStatus.Approved or ProductionOrderStatus.InProgress))
+        {
+            throw new BusinessRuleException(
+                "Chỉ xóa chi phí của lệnh đã duyệt hoặc đang sản xuất (lệnh đã hoàn thành/hủy bị khóa).");
+        }
+
+        _db.ProductionCosts.Remove(cost);
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        await _audit.LogAsync(user, "COST_DELETE", nameof(ProductionOrder), order.Id.ToString(),
+            $"Xóa chi phí {CategoryName(cost.Category)} {cost.Amount.ToString("N0", Vi)} đ của lệnh {order.OrderNo}");
+    }
+
+    public async Task SaveCostRatesAsync(IReadOnlyList<ProductionCostRateUpdate> updates, UserContext user)
+    {
+        var allowed = new[]
+        {
+            ProductionCostCategory.Labor, ProductionCostCategory.Depreciation, ProductionCostCategory.Overhead
+        };
+
+        if (updates.Any(x => !allowed.Contains(x.Category)))
+        {
+            throw new BusinessRuleException("Loại định mức chi phí không hợp lệ.");
+        }
+
+        if (updates.Any(x => x.RatePerUnit < 0))
+        {
+            throw new BusinessRuleException("Định mức chi phí không được âm.");
+        }
+
+        var existing = await _db.ProductionCostRates.ToListAsync();
+        foreach (var category in allowed)
+        {
+            var update = updates.FirstOrDefault(x => x.Category == category);
+            if (update is null)
+            {
+                continue;
+            }
+
+            var rate = existing.FirstOrDefault(x => x.Category == category);
+            if (rate is null)
+            {
+                rate = new ProductionCostRate { Category = category };
+                _db.ProductionCostRates.Add(rate);
+            }
+
+            rate.RatePerUnit = decimal.Round(update.RatePerUnit, 4);
+            rate.Description = string.IsNullOrWhiteSpace(update.Description) ? null : update.Description.Trim();
+            rate.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await _db.SaveChangesAsync();
+        await _audit.LogAsync(user, "COST_RATE", nameof(ProductionCostRate), null,
+            "Cập nhật định mức chi phí sản xuất");
+    }
+
     public async Task CompleteProductionOrderAsync(int orderId, decimal goodQuantity, decimal defectQuantity,
         string? note, UserContext user)
     {
@@ -55,7 +197,18 @@ public class ProductionService
         }
 
         var actualCost = postedIssues.Sum(x => x.TotalAmount);
-        var unitCost = goodQuantity > 0 ? decimal.Round(actualCost / goodQuantity, 4) : 0m;
+        var costRows = await _db.ProductionCosts.AsNoTracking()
+            .Where(x => x.ProductionOrderId == orderId)
+            .GroupBy(x => x.Category)
+            .Select(g => new { Category = g.Key, Amount = g.Sum(x => x.Amount) })
+            .ToListAsync();
+        var laborCost = costRows.Where(x => x.Category == ProductionCostCategory.Labor).Sum(x => x.Amount);
+        var depreciationCost = costRows.Where(x => x.Category == ProductionCostCategory.Depreciation)
+            .Sum(x => x.Amount);
+        var overheadCost = costRows.Where(x => x.Category == ProductionCostCategory.Overhead).Sum(x => x.Amount);
+        var nonMaterialCost = laborCost + depreciationCost + overheadCost;
+        var totalCost = actualCost + nonMaterialCost;
+        var unitCost = goodQuantity > 0 ? decimal.Round(totalCost / goodQuantity, 4) : 0m;
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(DateTime.Today);
 
@@ -83,7 +236,7 @@ public class ProductionService
             GoodQuantity = goodQuantity,
             DefectQuantity = defectQuantity,
             UnitCost = unitCost,
-            TotalCost = actualCost,
+            TotalCost = totalCost,
             Lot = outputLot,
             Note = note,
             CreatedById = user.UserId,
@@ -100,7 +253,7 @@ public class ProductionService
                 Type = InventoryTransactionType.ProductionReceipt,
                 Quantity = goodQuantity,
                 UnitCost = unitCost,
-                Amount = actualCost,
+                Amount = totalCost,
                 Lot = outputLot,
                 ReferenceType = ReferenceType.ProductionOrder,
                 ReferenceId = order.Id,
@@ -114,6 +267,7 @@ public class ProductionService
         order.ActualQuantity = goodQuantity;
         order.DefectQuantity = defectQuantity;
         order.ActualMaterialCost = actualCost;
+        order.ActualTotalCost = totalCost;
         order.Status = ProductionOrderStatus.Completed;
         order.CompletedAt = now;
 
@@ -128,6 +282,27 @@ public class ProductionService
         }
 
         await _audit.LogAsync(user, "COMPLETE", nameof(ProductionOrder), order.Id.ToString(),
-            $"Hoàn thành lệnh {order.OrderNo}: {goodQuantity.ToString("N4", Vi)} tốt, {defectQuantity.ToString("N4", Vi)} lỗi, chi phí {actualCost.ToString("N0", Vi)} đ");
+            $"Hoàn thành lệnh {order.OrderNo}: {goodQuantity.ToString("N4", Vi)} tốt, {defectQuantity.ToString("N4", Vi)} lỗi, " +
+            $"tổng giá thành {totalCost.ToString("N0", Vi)} đ (NVL {actualCost.ToString("N0", Vi)} đ, " +
+            $"nhân công {laborCost.ToString("N0", Vi)} đ, khấu hao {depreciationCost.ToString("N0", Vi)} đ, " +
+            $"chi phí chung {overheadCost.ToString("N0", Vi)} đ)");
     }
+
+    private static string CategoryName(ProductionCostCategory category) => category switch
+    {
+        ProductionCostCategory.Labor => "nhân công",
+        ProductionCostCategory.Depreciation => "khấu hao",
+        ProductionCostCategory.Overhead => "chi phí sản xuất chung",
+        _ => category.ToString()
+    };
 }
+
+public sealed record ProductionCostSummary(decimal MaterialCost, decimal LaborCost, decimal DepreciationCost,
+    decimal OverheadCost)
+{
+    public decimal NonMaterialCost => LaborCost + DepreciationCost + OverheadCost;
+    public decimal TotalCost => MaterialCost + NonMaterialCost;
+}
+
+public sealed record ProductionCostRateUpdate(ProductionCostCategory Category, decimal RatePerUnit,
+    string? Description);

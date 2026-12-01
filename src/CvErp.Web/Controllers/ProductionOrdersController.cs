@@ -80,6 +80,7 @@ public class ProductionOrdersController : BaseController
             .Include(x => x.MaterialIssues).ThenInclude(x => x.Lines).ThenInclude(x => x.Item)
             .Include(x => x.MaterialIssues).ThenInclude(x => x.Warehouse)
             .Include(x => x.Outputs)
+            .Include(x => x.Costs)
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (order is null)
@@ -110,7 +111,11 @@ public class ProductionOrdersController : BaseController
         var users = await ErpLookups.UserNamesAsync(_db, new[]
         {
             order.CreatedById, order.SubmittedById, order.ApprovedById, order.CancelledById
-        });
+        }.Concat(order.Costs.Select(x => x.CreatedById)));
+
+        var costRates = await _db.ProductionCostRates.AsNoTracking()
+            .OrderBy(x => x.Category)
+            .ToListAsync();
 
         return View(new ProductionOrderDetailsViewModel
         {
@@ -121,7 +126,13 @@ public class ProductionOrdersController : BaseController
             StandardCost = order.Materials.Sum(x => x.StandardAmount),
             ActualCost = postedLines.Sum(x => x.Amount),
             IssuedStandardQuantity = order.Materials.Sum(x => x.StandardQuantity),
-            IssuedActualQuantity = postedLines.Sum(x => x.Quantity)
+            IssuedActualQuantity = postedLines.Sum(x => x.Quantity),
+            Costs = order.Costs.OrderByDescending(x => x.CostDate).ThenByDescending(x => x.Id).ToList(),
+            CostRates = costRates,
+            LaborCost = order.Costs.Where(x => x.Category == ProductionCostCategory.Labor).Sum(x => x.Amount),
+            DepreciationCost = order.Costs.Where(x => x.Category == ProductionCostCategory.Depreciation)
+                .Sum(x => x.Amount),
+            OverheadCost = order.Costs.Where(x => x.Category == ProductionCostCategory.Overhead).Sum(x => x.Amount)
         });
     }
 
@@ -338,6 +349,79 @@ public class ProductionOrdersController : BaseController
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    [Authorize(Roles = "Administrator,Production")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddCost(ProductionCostCreateModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            Error("Dữ liệu chi phí không hợp lệ. Vui lòng kiểm tra số tiền và ngày phát sinh.");
+            return RedirectToAction(nameof(Details), new { id = model.ProductionOrderId });
+        }
+
+        await _production.AddCostAsync(model.ProductionOrderId, model.Category, model.Amount,
+            model.CostDate, model.Note, CurrentUser);
+
+        Success($"Đã ghi nhận chi phí {CostCategoryName(model.Category)}.");
+        return RedirectToAction(nameof(Details), new { id = model.ProductionOrderId });
+    }
+
+    [Authorize(Roles = "Administrator,Production")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteCost(int id, int orderId)
+    {
+        await _production.DeleteCostAsync(id, CurrentUser);
+        Success("Đã xóa khoản chi phí.");
+        return RedirectToAction(nameof(Details), new { id = orderId });
+    }
+
+    [Authorize(Roles = "Administrator,Manager")]
+    [HttpGet]
+    public async Task<IActionResult> CostRates()
+    {
+        var rates = await _db.ProductionCostRates.AsNoTracking().ToDictionaryAsync(x => x.Category);
+        var model = new ProductionCostRatesViewModel
+        {
+            Rates = new[]
+            {
+                ProductionCostCategory.Labor,
+                ProductionCostCategory.Depreciation,
+                ProductionCostCategory.Overhead
+            }.Select(category =>
+            {
+                rates.TryGetValue(category, out var rate);
+                return new ProductionCostRateEditModel
+                {
+                    Category = category,
+                    CategoryName = CostCategoryName(category),
+                    RatePerUnit = rate?.RatePerUnit ?? 0m,
+                    Description = rate?.Description
+                };
+            }).ToList()
+        };
+
+        return View(model);
+    }
+
+    [Authorize(Roles = "Administrator,Manager")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CostRates(ProductionCostRatesViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(model);
+        }
+
+        await _production.SaveCostRatesAsync(
+            model.Rates.Select(x => new ProductionCostRateUpdate(x.Category, x.RatePerUnit, x.Description)).ToList(),
+            CurrentUser);
+        Success("Đã cập nhật định mức chi phí sản xuất.");
+        return RedirectToAction(nameof(CostRates));
+    }
+
     [HttpGet]
     public async Task<IActionResult> BomPreview(int productId, decimal quantity)
     {
@@ -429,6 +513,14 @@ public class ProductionOrdersController : BaseController
             order.StandardMaterialCost += decimal.Round(standardQuantity * unitCost, 4);
         }
     }
+
+    private static string CostCategoryName(ProductionCostCategory category) => category switch
+    {
+        ProductionCostCategory.Labor => "nhân công",
+        ProductionCostCategory.Depreciation => "khấu hao",
+        ProductionCostCategory.Overhead => "chi phí sản xuất chung",
+        _ => category.ToString()
+    };
 
     private async Task FillOptionsAsync(ProductionOrderCreateViewModel model)
     {

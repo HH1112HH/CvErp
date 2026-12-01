@@ -38,9 +38,10 @@ public class DbSeeder
 
     public async Task SeedAsync()
     {
-        // Hạn mức duyệt phải tồn tại cả khi cơ sở dữ liệu đã có dữ liệu demo
-        // (SeedAsync bên dưới sẽ early-return nếu Items đã có).
+        // Định mức chi phí và hạn mức duyệt phải tồn tại cả khi cơ sở dữ liệu
+        // đã có dữ liệu demo (SeedAsync bên dưới sẽ early-return nếu Items đã có).
         await SeedApprovalLimitsAsync();
+        await SeedProductionCostRatesAsync();
 
         if (await _db.Items.AnyAsync())
         {
@@ -55,6 +56,38 @@ public class DbSeeder
         await SeedExpiredLotDemoAsync();
         await SeedNumberSequencesAsync();
         await SeedAuditLogsAsync();
+    }
+
+    private async Task SeedProductionCostRatesAsync()
+    {
+        if (await _db.ProductionCostRates.AnyAsync())
+        {
+            return;
+        }
+
+        _db.ProductionCostRates.AddRange(
+            new ProductionCostRate
+            {
+                Category = ProductionCostCategory.Labor,
+                RatePerUnit = 4_500m,
+                Description = "Lương công nhân trực tiếp trên mỗi kg sợi",
+                UpdatedAt = DateTime.UtcNow
+            },
+            new ProductionCostRate
+            {
+                Category = ProductionCostCategory.Depreciation,
+                RatePerUnit = 2_000m,
+                Description = "Khấu hao máy dệt/se trên mỗi kg sợi",
+                UpdatedAt = DateTime.UtcNow
+            },
+            new ProductionCostRate
+            {
+                Category = ProductionCostCategory.Overhead,
+                RatePerUnit = 1_800m,
+                Description = "Điện, nước, bảo trì và chi phí chung trên mỗi kg sợi",
+                UpdatedAt = DateTime.UtcNow
+            });
+        await _db.SaveChangesAsync();
     }
 
     private async Task SeedApprovalLimitsAsync()
@@ -560,6 +593,8 @@ public class DbSeeder
 
     private async Task SeedProductionAsync()
     {
+        var costRates = await _db.ProductionCostRates.AsNoTracking()
+            .ToDictionaryAsync(x => x.Category, x => x.RatePerUnit);
         var definitions = new List<OrderSeed>();
         var products = new[] { "CVCM-30", "CVCD-30", "TCCM-30", "TCCD-30", "RECY-30" };
 
@@ -691,6 +726,17 @@ public class DbSeeder
                 var postedCost = await AddMaterialIssueAsync(order, issueDate, issueLines, DocumentStatus.Posted,
                     $"Cấp phát vật tư cho {order.OrderNo}");
 
+                var nonMaterialCost = 0m;
+                if (definition.Status is ProductionOrderStatus.InProgress or ProductionOrderStatus.Completed)
+                {
+                    var factor = definition.Status == ProductionOrderStatus.Completed
+                        ? 0.96m + (decimal)_random.NextDouble() * 0.10m
+                        : 0.55m;
+                    nonMaterialCost = await AddProductionCostsAsync(order, costRates, factor, issueDate);
+                    order.ActualTotalCost = postedCost + nonMaterialCost;
+                    await _db.SaveChangesAsync();
+                }
+
                 if (definition.Status == ProductionOrderStatus.Completed)
                 {
                     var goodQty = decimal.Round(definition.PlannedQuantity * (0.94m + (decimal)_random.NextDouble() * 0.07m),
@@ -702,7 +748,8 @@ public class DbSeeder
                         goodQty = definition.PlannedQuantity;
                     }
 
-                    var unitCost = goodQty > 0 ? decimal.Round(postedCost / goodQty, 4) : 0;
+                    var totalCost = postedCost + nonMaterialCost;
+                    var unitCost = goodQty > 0 ? decimal.Round(totalCost / goodQty, 4) : 0;
                     var outputDate = definition.DueDate > _today ? _today : definition.DueDate;
                     var outputLot = CreateLot(product, order.OrderNo, outputDate, null,
                         $"Thành phẩm lệnh {order.OrderNo}");
@@ -713,7 +760,7 @@ public class DbSeeder
                         GoodQuantity = goodQty,
                         DefectQuantity = defectQty,
                         UnitCost = unitCost,
-                        TotalCost = postedCost,
+                        TotalCost = totalCost,
                         Lot = outputLot,
                         Note = "Nhập thành phẩm hoàn thành lệnh sản xuất",
                         CreatedById = _production.Id,
@@ -723,11 +770,12 @@ public class DbSeeder
                     AddLedgerTransaction(outputDate, product.Id, _warehouses["TP"].Id,
                         InventoryTransactionType.ProductionReceipt, goodQty, unitCost,
                         ReferenceType.ProductionOrder, order.Id, order.OrderNo,
-                        "Nhập thành phẩm từ lệnh sản xuất", _production.Id, postedCost, outputLot);
+                        "Nhập thành phẩm từ lệnh sản xuất", _production.Id, totalCost, outputLot);
 
                     order.ActualQuantity = goodQty;
                     order.DefectQuantity = defectQty;
                     order.ActualMaterialCost = postedCost;
+                    order.ActualTotalCost = totalCost;
                     order.Status = ProductionOrderStatus.Completed;
                     order.CompletedAt = Stamp(outputDate, 16);
                     await _db.SaveChangesAsync();
@@ -887,6 +935,43 @@ public class DbSeeder
             .OrderBy(x => x.Lot.ExpiryDate ?? DateOnly.MaxValue)
             .ThenBy(x => x.Lot.LotNumber)
             .ToList();
+    }
+
+    private async Task<decimal> AddProductionCostsAsync(ProductionOrder order,
+        Dictionary<ProductionCostCategory, decimal> rates, decimal factor, DateOnly date)
+    {
+        var lines = new[]
+        {
+            (Category: ProductionCostCategory.Labor, Label: "Lương công nhân trực tiếp"),
+            (Category: ProductionCostCategory.Depreciation, Label: "Khấu hao máy"),
+            (Category: ProductionCostCategory.Overhead, Label: "Chi phí sản xuất chung")
+        };
+
+        decimal total = 0;
+        foreach (var line in lines)
+        {
+            rates.TryGetValue(line.Category, out var rate);
+            var amount = decimal.Round(order.PlannedQuantity * rate * factor, 0, MidpointRounding.AwayFromZero);
+            if (amount <= 0)
+            {
+                continue;
+            }
+
+            _db.ProductionCosts.Add(new ProductionCost
+            {
+                ProductionOrderId = order.Id,
+                Category = line.Category,
+                Amount = amount,
+                CostDate = date,
+                Note = $"{line.Label} phân bổ theo định mức",
+                CreatedById = _production.Id,
+                CreatedAt = Stamp(date, 15)
+            });
+            total += amount;
+        }
+
+        await _db.SaveChangesAsync();
+        return total;
     }
 
     private void AddLedgerTransaction(DateOnly date, int itemId, int warehouseId, InventoryTransactionType type,

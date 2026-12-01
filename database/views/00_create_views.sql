@@ -316,5 +316,65 @@ GROUP BY
 HAVING SUM(t.Quantity) <> 0;
 GO
 
-PRINT N'Đã tạo 7 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry';
+/* ============================================================
+   8. Giá thành đầy đủ: NVL + nhân công + khấu hao + chi phí chung
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_ProductionCost
+AS
+WITH CostByOrder AS (
+    SELECT
+        ProductionOrderId,
+        SUM(CASE WHEN Category = 1 THEN Amount ELSE 0 END) AS LaborCost,
+        SUM(CASE WHEN Category = 2 THEN Amount ELSE 0 END) AS DepreciationCost,
+        SUM(CASE WHEN Category = 3 THEN Amount ELSE 0 END) AS OverheadCost
+    FROM dbo.ProductionCosts
+    GROUP BY ProductionOrderId
+)
+SELECT
+    po.Id                               AS ProductionOrderId,
+    po.OrderNo,
+    po.Status                           AS StatusCode,
+    CASE po.Status
+        WHEN 0 THEN N'Nháp'
+        WHEN 1 THEN N'Chờ duyệt'
+        WHEN 2 THEN N'Đã duyệt'
+        WHEN 3 THEN N'Đang sản xuất'
+        WHEN 4 THEN N'Hoàn thành'
+        WHEN 5 THEN N'Đã hủy'
+        ELSE N'Không xác định'
+    END                                 AS StatusName,
+    i.Code                              AS ProductCode,
+    i.Name                              AS ProductName,
+    i.Unit,
+    po.PlannedQuantity,
+    po.ActualQuantity,
+    po.DefectQuantity,
+    po.StandardMaterialCost,
+    po.ActualMaterialCost,
+    ISNULL(c.LaborCost, 0)              AS ActualLaborCost,
+    ISNULL(c.DepreciationCost, 0)       AS ActualDepreciationCost,
+    ISNULL(c.OverheadCost, 0)           AS ActualOverheadCost,
+    po.ActualMaterialCost
+        + ISNULL(c.LaborCost, 0)
+        + ISNULL(c.DepreciationCost, 0)
+        + ISNULL(c.OverheadCost, 0)     AS ActualTotalCost,
+    CAST(
+        CASE WHEN po.ActualQuantity > 0
+             THEN (po.ActualMaterialCost
+                   + ISNULL(c.LaborCost, 0)
+                   + ISNULL(c.DepreciationCost, 0)
+                   + ISNULL(c.OverheadCost, 0)) / po.ActualQuantity
+             ELSE 0 END
+        AS decimal(18,4))               AS ActualUnitCost,
+    po.StartDate,
+    po.DueDate,
+    CONVERT(varchar(7), po.DueDate, 126) AS DueMonth,
+    po.CompletedAt
+FROM dbo.ProductionOrders po
+JOIN dbo.Items i ON i.Id = po.FinishedGoodItemId
+LEFT JOIN CostByOrder c ON c.ProductionOrderId = po.Id
+WHERE po.Status <> 5;
+GO
+
+PRINT N'Đã tạo 8 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost';
 GO

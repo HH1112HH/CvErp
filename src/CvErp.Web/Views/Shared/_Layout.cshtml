@@ -93,6 +93,12 @@
                 <a class="@NavClass("MaterialIssues")" asp-controller="MaterialIssues" asp-action="Index">
                     <i class="bi bi-arrow-down-square"></i><span>Cấp phát vật tư</span>
                 </a>
+                @if (canApprove)
+                {
+                    <a class="@NavClass("ProductionOrders", "CostRates")" asp-controller="ProductionOrders" asp-action="CostRates">
+                        <i class="bi bi-cash-stack"></i><span>Định mức chi phí</span>
+                    </a>
+                }
             </div>
             <div class="nav-group">
                 <div class="nav-heading">Phân tích</div>

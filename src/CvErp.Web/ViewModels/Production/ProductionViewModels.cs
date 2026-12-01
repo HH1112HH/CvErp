@@ -60,6 +60,54 @@ public class ProductionOrderDetailsViewModel
     public decimal ActualCost { get; set; }
     public decimal IssuedStandardQuantity { get; set; }
     public decimal IssuedActualQuantity { get; set; }
+
+    public List<ProductionCost> Costs { get; set; } = new();
+    public List<ProductionCostRate> CostRates { get; set; } = new();
+    public decimal LaborCost { get; set; }
+    public decimal DepreciationCost { get; set; }
+    public decimal OverheadCost { get; set; }
+    public decimal NonMaterialCost => LaborCost + DepreciationCost + OverheadCost;
+    public decimal TotalCost => ActualCost + NonMaterialCost;
+    public decimal UnitCost => Order.ActualQuantity > 0 ? TotalCost / Order.ActualQuantity : 0;
+}
+
+public class ProductionCostCreateModel
+{
+    public int ProductionOrderId { get; set; }
+
+    [Display(Name = "Loại chi phí")]
+    public ProductionCostCategory Category { get; set; } = ProductionCostCategory.Labor;
+
+    [Range(0.01, 999999999999, ErrorMessage = "Số tiền phải lớn hơn 0.")]
+    [Display(Name = "Số tiền")]
+    public decimal Amount { get; set; }
+
+    [Required(ErrorMessage = "Vui lòng chọn ngày phát sinh.")]
+    [Display(Name = "Ngày phát sinh")]
+    public DateOnly CostDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+
+    [StringLength(300)]
+    [Display(Name = "Ghi chú")]
+    public string? Note { get; set; }
+}
+
+public class ProductionCostRateEditModel
+{
+    public ProductionCostCategory Category { get; set; }
+    public string CategoryName { get; set; } = string.Empty;
+
+    [Range(0, 999999999, ErrorMessage = "Định mức không được âm.")]
+    [Display(Name = "Định mức / đơn vị")]
+    public decimal RatePerUnit { get; set; }
+
+    [StringLength(200)]
+    [Display(Name = "Diễn giải")]
+    public string? Description { get; set; }
+}
+
+public class ProductionCostRatesViewModel
+{
+    public List<ProductionCostRateEditModel> Rates { get; set; } = new();
 }
 
 public class MaterialRequirementRow

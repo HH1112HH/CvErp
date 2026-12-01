@@ -24,6 +24,9 @@ public class ProductionOrder
     public decimal StandardMaterialCost { get; set; }
     public decimal ActualMaterialCost { get; set; }
 
+    /// <summary>Tổng giá thành thực tế tại thời điểm hoàn thành (NVL + vận hành).</summary>
+    public decimal ActualTotalCost { get; set; }
+
     public string CreatedById { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string? SubmittedById { get; set; }
@@ -38,6 +41,7 @@ public class ProductionOrder
     public List<ProductionOrderMaterial> Materials { get; set; } = new();
     public List<MaterialIssue> MaterialIssues { get; set; } = new();
     public List<ProductionOutput> Outputs { get; set; } = new();
+    public List<ProductionCost> Costs { get; set; } = new();
 }
 
 /// <summary>Ảnh chụp nhu cầu nguyên vật liệu tại thời điểm tạo lệnh sản xuất.</summary>

@@ -667,6 +667,78 @@ namespace CvErp.Infrastructure.Migrations
                     b.ToTable("NumberSequences");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.ProductionCost", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("CostDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedById")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("ProductionOrderId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CostDate");
+
+                    b.HasIndex("ProductionOrderId", "Category");
+
+                    b.ToTable("ProductionCosts");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.ProductionCostRate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Category")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("RatePerUnit")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Category")
+                        .IsUnique();
+
+                    b.ToTable("ProductionCostRates");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.ProductionOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -680,6 +752,10 @@ namespace CvErp.Infrastructure.Migrations
                         .HasColumnType("decimal(18,4)");
 
                     b.Property<decimal>("ActualQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("ActualTotalCost")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
@@ -1357,6 +1433,17 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("Notification");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.ProductionCost", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.ProductionOrder", "ProductionOrder")
+                        .WithMany("Costs")
+                        .HasForeignKey("ProductionOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProductionOrder");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.ProductionOrder", b =>
                 {
                     b.HasOne("CvErp.Domain.Entities.Bom", "Bom")
@@ -1549,6 +1636,8 @@ namespace CvErp.Infrastructure.Migrations
 
             modelBuilder.Entity("CvErp.Domain.Entities.ProductionOrder", b =>
                 {
+                    b.Navigation("Costs");
+
                     b.Navigation("MaterialIssues");
 
                     b.Navigation("Materials");
