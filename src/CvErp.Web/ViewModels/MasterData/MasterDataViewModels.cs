@@ -16,6 +16,26 @@ public class ItemListViewModel
     public PagedResult<Item> Items { get; set; } = PagedResult<Item>.Empty();
 }
 
+public sealed record ItemLabelRow(
+    int ItemId,
+    string Code,
+    string Name,
+    string Unit,
+    string Category,
+    string Payload,
+    string QrSvg);
+
+public sealed class ItemLabelsViewModel
+{
+    public string? Ids { get; init; }
+    public string? Search { get; init; }
+    public ItemType? Type { get; init; }
+    public string? Category { get; init; }
+    public int Copies { get; init; } = 1;
+    public IReadOnlyList<ItemLabelRow> Labels { get; init; } = Array.Empty<ItemLabelRow>();
+    public int ItemCount => Labels.Select(x => x.ItemId).Distinct().Count();
+}
+
 public class ItemEditViewModel
 {
     public int Id { get; set; }

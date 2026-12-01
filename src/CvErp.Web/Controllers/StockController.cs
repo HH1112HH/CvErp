@@ -270,4 +270,58 @@ public class StockController : BaseController
 
         return Json(new { quantity });
     }
+
+    /// <summary>Tra mã QR/mã vạch (hoặc mã gõ tay) thành vật tư và tồn hiện tại.</summary>
+    [HttpGet]
+    public async Task<IActionResult> ResolveBarcode(string? code)
+    {
+        var normalized = ItemQr.NormalizeScannedCode(code);
+        if (normalized.Length == 0)
+        {
+            return Json(new { found = false });
+        }
+
+        var upperCode = normalized.ToUpperInvariant();
+        var item = await _db.Items.AsNoTracking()
+            .Where(x => x.IsActive && x.Code.ToUpper() == upperCode)
+            .Select(x => new { x.Id, x.Code, x.Name, x.Unit, x.StandardCost })
+            .FirstOrDefaultAsync();
+
+        if (item is null)
+        {
+            return Json(new { found = false, code = normalized });
+        }
+
+        var balances = await _db.InventoryTransactions.AsNoTracking()
+            .Where(x => x.ItemId == item.Id)
+            .GroupBy(x => x.WarehouseId)
+            .Select(g => new { WarehouseId = g.Key, Quantity = g.Sum(x => x.Quantity) })
+            .ToListAsync();
+
+        var balanceByWarehouse = balances.ToDictionary(x => x.WarehouseId, x => x.Quantity);
+        var warehouseIds = balanceByWarehouse.Keys.ToList();
+        var warehouses = await _db.Warehouses.AsNoTracking()
+            .Where(x => warehouseIds.Contains(x.Id))
+            .OrderBy(x => x.Code)
+            .Select(x => new { x.Id, x.Code, x.Name })
+            .ToListAsync();
+
+        return Json(new
+        {
+            found = true,
+            itemId = item.Id,
+            code = item.Code,
+            name = item.Name,
+            unit = item.Unit,
+            standardCost = item.StandardCost,
+            totalQuantity = balances.Sum(x => x.Quantity),
+            warehouses = warehouses.Select(x => new
+            {
+                warehouseId = x.Id,
+                warehouseCode = x.Code,
+                warehouseName = x.Name,
+                quantity = balanceByWarehouse[x.Id]
+            })
+        });
+    }
 }

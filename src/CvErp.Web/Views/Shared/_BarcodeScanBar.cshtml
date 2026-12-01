@@ -1,0 +1,17 @@
+@{
+    var resolveUrl = Url.Action("ResolveBarcode", "Stock");
+}
+<div class="scan-bar no-print" data-scan-bar data-scan-url="@resolveUrl">
+    <div class="scan-bar-main">
+        <span class="scan-bar-icon"><i class="bi bi-upc-scan"></i></span>
+        <label class="visually-hidden" for="barcodeScanInput">Quét mã vật tư</label>
+        <input id="barcodeScanInput" type="text" class="form-control" data-scan-input autocomplete="off"
+               placeholder="Quét QR hoặc nhập mã vật tư (VD: COT-VN) rồi Enter" />
+        <button type="button" class="btn btn-outline-primary" data-scan-camera title="Quét bằng camera">
+            <i class="bi bi-camera"></i><span class="d-none d-md-inline ms-1">Camera</span>
+        </button>
+    </div>
+    <div class="scan-feedback" data-scan-feedback aria-live="polite">
+        <i class="bi bi-info-circle me-1"></i>Dùng súng quét mã hoặc nhập mã vật tư để thêm nhanh dòng.
+    </div>
+</div>

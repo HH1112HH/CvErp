@@ -14,6 +14,10 @@
         <a class="btn btn-outline-primary" asp-controller="Stock" asp-action="Index">
             <i class="bi bi-boxes me-1"></i>Xem tồn kho
         </a>
+        <a class="btn btn-outline-primary" asp-action="Labels"
+           asp-route-search="@Model.Search" asp-route-type="@Model.Type" asp-route-category="@Model.Category">
+            <i class="bi bi-qr-code me-1"></i>In nhãn QR
+        </a>
         @if (canEdit)
         {
             <a class="btn btn-primary" asp-action="Create">
@@ -111,6 +115,10 @@
                         </td>
                         <td>
                             <div class="table-actions">
+                                <a class="icon-link" title="In nhãn QR" asp-action="Labels" asp-route-ids="@item.Id"
+                                   target="_blank" rel="noopener">
+                                    <i class="bi bi-qr-code"></i>
+                                </a>
                                 <a class="icon-link" title="Thẻ kho" asp-controller="Stock" asp-action="Card" asp-route-itemId="@item.Id">
                                     <i class="bi bi-card-list"></i>
                                 </a>

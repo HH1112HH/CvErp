@@ -2,6 +2,7 @@ using CvErp.Domain.Entities;
 using CvErp.Domain.Enums;
 using CvErp.Infrastructure.Data;
 using CvErp.Infrastructure.Services;
+using CvErp.Web.Helpers;
 using CvErp.Web.ViewModels.MasterData;
 using CvErp.Web.ViewModels.Common;
 using Microsoft.AspNetCore.Authorization;
@@ -62,6 +63,71 @@ public class ItemsController : BaseController
         };
 
         return View(model);
+    }
+
+    /// <summary>Phiếu nhãn QR để in dán lên vật tư / kệ kho.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Labels(string? ids, string? search, ItemType? type, string? category, int copies = 1)
+    {
+        copies = Math.Clamp(copies, 1, 10);
+        var idList = (ids ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(value => int.TryParse(value, out var id) ? id : 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .Take(100)
+            .ToList();
+
+        var query = _db.Items.AsNoTracking().AsQueryable();
+        if (idList.Count > 0)
+        {
+            query = query.Where(x => idList.Contains(x.Id));
+        }
+        else
+        {
+            query = query.Where(x => x.IsActive);
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var keyword = search.Trim();
+                query = query.Where(x => x.Code.Contains(keyword) || x.Name.Contains(keyword));
+            }
+
+            if (type is not null)
+            {
+                query = query.Where(x => x.Type == type);
+            }
+
+            if (!string.IsNullOrWhiteSpace(category))
+            {
+                query = query.Where(x => x.Category == category);
+            }
+        }
+
+        var items = await query.OrderBy(x => x.Code).Take(100).ToListAsync();
+        var labels = items
+            .SelectMany(item =>
+            {
+                var qrSvg = ItemQr.BuildSvg(item.Code);
+                return Enumerable.Range(0, copies).Select(_ => new ItemLabelRow(
+                    item.Id,
+                    item.Code,
+                    item.Name,
+                    item.Unit,
+                    item.Category,
+                    ItemQr.BuildPayload(item.Code),
+                    qrSvg));
+            })
+            .ToList();
+
+        return View(new ItemLabelsViewModel
+        {
+            Ids = ids,
+            Search = search,
+            Type = type,
+            Category = category,
+            Copies = copies,
+            Labels = labels
+        });
     }
 
     [Authorize(Roles = "Administrator,Manager")]

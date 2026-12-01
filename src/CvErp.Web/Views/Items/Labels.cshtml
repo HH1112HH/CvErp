@@ -1,0 +1,71 @@
+@model ItemLabelsViewModel
+@{
+    ViewData["Title"] = "Nhãn QR vật tư";
+    ViewData["Subtitle"] = "In nhãn dán lên vật tư, kệ kho hoặc bao bì để quét khi nhập, xuất và cấp phát.";
+}
+<div class="page-header no-print">
+    <div>
+        <h2 class="page-title">Nhãn QR vật tư</h2>
+        <p class="page-subtitle">@Model.ItemCount mã · @Model.Labels.Count nhãn · mỗi mã @Model.Copies nhãn</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index">
+            <i class="bi bi-arrow-left me-1"></i>Danh mục
+        </a>
+        <button class="btn btn-primary" type="button" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>In nhãn
+        </button>
+    </div>
+</div>
+
+<div class="alert alert-info no-print d-flex gap-2 align-items-start">
+    <i class="bi bi-upc-scan mt-1"></i>
+    <div>
+        <strong>Quét mã ở đâu?</strong>
+        Mở form <em>lập phiếu nhập/xuất/điều chuyển</em> hoặc <em>cấp phát vật tư</em>, dùng ô
+        <strong>Quét mã vật tư</strong> ở đầu bảng dòng. Có thể dùng súng quét USB hoặc camera điện thoại.
+    </div>
+</div>
+
+<form method="get" class="filter-bar no-print">
+    <input type="hidden" name="ids" value="@Model.Ids" />
+    <input type="hidden" name="search" value="@Model.Search" />
+    <input type="hidden" name="type" value="@Model.Type" />
+    <input type="hidden" name="category" value="@Model.Category" />
+    <div class="d-flex align-items-end gap-2 flex-wrap">
+        <div>
+            <label class="form-label" for="copies">Số nhãn mỗi mã</label>
+            <input id="copies" name="copies" type="number" min="1" max="10" value="@Model.Copies" class="form-control" style="width:110px;" />
+        </div>
+        <button class="btn btn-light" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Cập nhật</button>
+        <span class="text-muted-sm">Tối đa 10 nhãn/mã, 100 mã mỗi lần in.</span>
+    </div>
+</form>
+
+@if (Model.Labels.Count == 0)
+{
+    <div class="table-wrap">
+        <div class="empty-state py-5">
+            <i class="bi bi-qr-code"></i>
+            <strong>Không có vật tư để in nhãn</strong>
+            <p>Thử bỏ bộ lọc hoặc chọn ít nhất một vật tư.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="qr-sheet">
+        @foreach (var label in Model.Labels)
+        {
+            <article class="qr-label" data-label-item="@label.ItemId">
+                <div class="qr-label-image">@Html.Raw(label.QrSvg)</div>
+                <div class="qr-label-info">
+                    <div class="qr-label-brand">VINATEX PHÚ HƯNG · CVERP</div>
+                    <div class="qr-label-code">@label.Code</div>
+                    <div class="qr-label-name">@label.Name</div>
+                    <div class="qr-label-meta">@label.Unit · @label.Category</div>
+                </div>
+            </article>
+        }
+    </div>
+}

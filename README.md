@@ -113,6 +113,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Trung tâm thông báo: lọc chưa đọc, đánh dấu đã đọc, quét lại thủ công</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/16-qr-labels.png" alt="Nhãn QR vật tư" />
+      <br /><sub>In nhãn QR theo mã vật tư, sẵn sàng dán lên kệ kho</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/17-barcode-scan.png" alt="Quét mã vật tư trong phiếu nhập kho" />
+      <br /><sub>Quét QR/mã vạch để thêm dòng ngay trong phiếu nhập/xuất/cấp phát</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -124,6 +134,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - Kiểm tra **tồn khả dụng** theo kho trước khi ghi sổ; chặn xuất vượt tồn.
 - Sổ cái kho là nguồn dữ liệu tồn kho duy nhất; mọi báo cáo đều đọc từ đây.
 - Bảng tồn kho theo vật tư/kho/nhóm, thẻ kho có số dư đầu kỳ và tồn lũy kế.
+- **In nhãn QR** cho vật tư và **quét QR/mã vạch** để thêm dòng khi lập phiếu nhập/xuất/điều chuyển hoặc cấp phát.
 - Cảnh báo vật tư dưới định mức tối thiểu **theo tổng tồn toàn hệ thống**, xuất CSV cho các danh sách và báo cáo.
 - Cảnh báo tồn kho tự động: job nền quét định kỳ, lưu thông báo in-app; chuông góc phải và trang `/Notifications` để đọc lại.
 
@@ -143,6 +154,14 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Lưu trữ:** bảng `Notifications` lưu nội dung cảnh báo; bảng `NotificationReads` lưu trạng thái đọc **riêng theo từng người dùng**.
 - **Giao diện:** chuông ở góc phải hiển thị số chưa đọc và tự làm mới mỗi phút; trang `/Notifications` lọc Tất cả/Chưa đọc, đánh dấu đã đọc và cho phép quét lại thủ công.
 - **Nhất quán báo cáo:** `vw_InventoryOnHand.IsBelowMinStock` dùng cùng quy tắc tổng tồn, khớp dashboard và báo cáo "Vật tư dưới định mức".
+
+### Nhãn QR & quét mã vật tư
+
+- **Định danh:** dùng chính `Item.Code` làm mã; QR chứa payload `CVERP:ITEM:<Mã vật tư>`. Endpoint tra mã chấp nhận cả payload QR lẫn mã gõ tay.
+- **In nhãn:** trang `/Items/Labels` in theo một mã hoặc theo bộ lọc hiện tại, 1–10 nhãn/mã, khổ A4 3 cột; mỗi nhãn có QR, mã, tên, ĐVT và nhóm.
+- **Quét khi lập chứng từ:** ô **Quét mã vật tư** ở đầu bảng dòng của phiếu nhập/xuất/điều chuyển và phiếu cấp phát. Súng quét USB hoạt động như bàn phím; camera dùng `BarcodeDetector` trên Chrome/Edge/Android (cần HTTPS hoặc localhost), có ô nhập mã dự phòng.
+- **Tra cứu:** `/Stock/ResolveBarcode` trả vật tư, tồn tổng và tồn theo từng kho; vật tư ngừng hoạt động sẽ không quét được.
+- **Không có schema mới:** dùng mã vật tư sẵn có để nhãn in ra luôn khớp chứng từ và sổ cái kho.
 
 ### Phi chức năng
 
@@ -234,6 +253,7 @@ Chênh lệch âm: thực tế thấp hơn định mức.
 ## Công nghệ
 
 - **Backend:** ASP.NET Core 10 MVC, C#, EF Core 10 (SQL Server), ASP.NET Core Identity.
+- **QR:** QRCoder 1.9 (sinh SVG phía server), `BarcodeDetector` API cho quét camera.
 - **Frontend:** Razor, Bootstrap 5.3.3, Bootstrap Icons 1.11.3, jQuery, Chart.js 4.4.7.
 - **PWA:** Web App Manifest, service worker, offline fallback, icon 192/512; tên cài đặt **VPH ERP**.
 - **Thư viện vendor** được lưu local trong `src/CvErp.Web/wwwroot/lib` để demo không phụ thuộc CDN.
@@ -357,18 +377,19 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 |---|---|
 | `GET /Stock/ItemInfo?itemId=1` | Mã, tên, ĐVT, đơn giá chuẩn của vật tư |
 | `GET /Stock/Availability?warehouseId=1&itemId=1` | Tồn khả dụng theo kho |
+| `GET /Stock/ResolveBarcode?code=CVERP:ITEM:OIL-SP` | Tra QR/mã vật tư, tồn tổng và tồn theo từng kho |
 | `GET /ProductionOrders/BomPreview?productId=18&quantity=10` | Nhu cầu vật tư theo BOM cho số lượng kế hoạch |
 | `GET /Notifications/Latest` | Số thông báo chưa đọc và 6 thông báo mới nhất cho chuông |
 
 ## Kiểm thử tự động
 
-17 integration test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+26 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho (chống trùng, tự đóng khi đủ tồn, quy tắc tổng tồn nhiều kho), trạng thái đọc theo người dùng và chuông/trang thông báo.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho (chống trùng, tự đóng khi đủ tồn, quy tắc tổng tồn nhiều kho), trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn nhiều bản và ô quét trong form chứng từ.
 
 Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 6 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
@@ -387,6 +408,9 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Kiểm tra audit log: lọc theo hành động/đối tượng/người dùng/ngày, xuất CSV.
 - Cảnh báo tồn kho: chờ job nền tạo thông báo OIL-SP, chuông hiển thị badge 1; mở thông báo chuyển tới danh sách tồn thấp; trạng thái đọc lưu theo tài khoản.
 - Quét lại thủ công trên trang Thông báo; đánh dấu tất cả đã đọc và kiểm tra badge biến mất.
+- In nhãn QR cho OIL-SP với 2 nhãn/mã; kiểm tra QR, mã, tên, ĐVT và bố cục A4 khi print preview.
+- Quét payload `CVERP:ITEM:OIL-SP` và mã gõ tay vào ô quét của phiếu nhập kho: dòng được chọn, đơn giá tự điền, số lượng được focus.
+- Quét mã không tồn tại: hiển thị lỗi, không thêm dòng; thử camera và ô nhập mã dự phòng trong modal.
 - Kiểm tra PWA: manifest, service worker active, icon; dừng server và điều hướng trang nghiệp vụ → hiển thị trang offline, không lộ nội dung cũ.
 - Kiểm tra responsive ở 390×844: topbar, KPI, bảng cuộn ngang, sidebar drawer.
 
@@ -415,7 +439,7 @@ src/CvErp.Web/
   ViewComponents/      # NotificationBellViewComponent
   ViewModels/
   Views/
-  Helpers/             # UiText, ErpLookups, Csv
+  Helpers/             # UiText, ErpLookups, Csv, ItemQr
   Filters/             # BusinessRuleExceptionFilter
   wwwroot/
     css/site.css
@@ -432,8 +456,9 @@ src/CvErp.Web/
 - Chưa quản lý lô/serial, hạn sử dụng, giá vốn theo phương pháp FIFO/bình quân.
 - Chưa có đa tiền tệ, đa ngôn ngữ và phân quyền theo phòng ban/chi nhánh.
 - Chưa tách người tạo và người duyệt bắt buộc (hiện dựa trên vai trò).
-- Kiểm thử tự động phủ 17 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
-- Có thể bổ sung: barcode/QR, nhập liệu hàng loạt Excel, thông báo email/push, báo cáo giá thành đầy đủ.
+- Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
+- Kiểm thử tự động phủ 26 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
+- Có thể bổ sung: nhập liệu hàng loạt Excel, thông báo email/push, báo cáo giá thành đầy đủ.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
