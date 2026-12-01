@@ -102,3 +102,8 @@ app.MapControllerRoute(
     .WithStaticAssets();
 
 app.Run();
+
+// Cần cho WebApplicationFactory trong project kiểm thử.
+public partial class Program
+{
+}

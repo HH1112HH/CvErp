@@ -6,6 +6,8 @@
 
 **ASP.NET Core 10 MVC · EF Core 10 · SQL Server · Bootstrap 5 · Chart.js · PWA**
 
+[![CI](https://github.com/HH1112HH/CvErp/actions/workflows/ci.yml/badge.svg)](https://github.com/HH1112HH/CvErp/actions/workflows/ci.yml)
+
 ![Dashboard điều hành](docs/screenshots/02-dashboard.png)
 
 *Ảnh chụp từ bản demo độc lập, không phải hệ thống chính thức của Công ty Cổ phần Vinatex Phú Hưng.*
@@ -140,6 +142,7 @@ CV_ERP/
 │  ├─ CvErp.Infrastructure/  # EF Core, Identity stores, seeding, services, reporting
 │  └─ CvErp.Web/             # MVC controllers, Razor views, view models, wwwroot, PWA
 ├─ docs/screenshots/         # Ảnh giao diện dùng trong README
+├─ tests/CvErp.Web.Tests/    # Integration tests (xUnit + WebApplicationFactory)
 ├─ tools/Generate-PwaIcons.ps1
 └─ CV_ERP.slnx
 ```
@@ -253,11 +256,30 @@ $env:ASPNETCORE_ENVIRONMENT = "Development"
 dotnet run --project src/CvErp.Web --urls http://localhost:5088
 ```
 
-### Tạo lại database sạch
+### Chạy demo một lệnh
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
+```
+
+Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 6 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+
+### Backup và reset dữ liệu demo
+
+```powershell
+# Sao lưu vào backups/ (đã gitignore)
+powershell -ExecutionPolicy Bypass -File tools\backup-db.ps1
+
+# Xóa database, tạo lại + seed + view (cần -Force để không hỏi lại)
+powershell -ExecutionPolicy Bypass -File tools\reset-db.ps1 -Force
+```
+
+### Tạo lại database sạch (thủ công)
 
 ```powershell
 sqlcmd -S .\SQLEXPRESS -E -C -Q "ALTER DATABASE CvErp SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE CvErp;"
 dotnet run --project src/CvErp.Web
+powershell -ExecutionPolicy Bypass -File database\run-views.ps1 -Server ".\SQLEXPRESS" -Database CvErp
 ```
 
 Hoặc dùng EF CLI (nếu đã cài `dotnet-ef`):
@@ -292,17 +314,18 @@ powershell -ExecutionPolicy Bypass -File tools/Generate-PwaIcons.ps1
 
 ## Dữ liệu mẫu
 
-Seeder tạo dữ liệu tương đối so với ngày chạy:
+Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản nhà máy sợi:
 
-- 20 vật tư / thành phẩm, 3 kho, 5 nhà cung cấp.
-- 3 định mức BOM cho bàn làm việc, kệ sách và tủ tài liệu.
-- 10 lệnh sản xuất ở các trạng thái khác nhau.
-- 8 phiếu cấp phát ở các trạng thái chờ duyệt, đã duyệt và đã ghi sổ.
-- 8 chứng từ kho ở các trạng thái chờ duyệt, đã duyệt và đã ghi sổ; 122 giao dịch sổ cái ban đầu.
-- Cảnh báo tồn thấp cho `RAY-TR`, `XOP`, `KEO-NH`.
+- 20 vật tư / thành phẩm: 12 nguyên vật liệu (xơ cotton, xơ polyester, hóa chất, bao bì) và 8 thành phẩm sợi (CVCM, CVCD, TCCM, TCCD, RECY — Ne 30 và Ne 26); 3 kho, 5 nhà cung cấp.
+- 5 định mức BOM cho 5 dòng sợi Ne 30.
+- 60 lệnh sản xuất = 12 tháng × 5 dòng sợi; tháng hiện tại có đủ 5 trạng thái (Nháp → Chờ duyệt → Đã duyệt → Đang sản xuất → Hoàn thành).
+- 30 chứng từ kho (26 phiếu nhập đã ghi sổ, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ).
+- 58 phiếu cấp phát vật tư (57 đã ghi sổ, 1 chờ duyệt), 56 phiếu ghi nhận sản lượng.
+- 527 giao dịch sổ cái kho, tổng sản lượng tốt 12 tháng khoảng 10.973 tấn.
+- Một số dòng tồn kho theo kho nằm dưới định mức tối thiểu (35 dòng tại thời điểm seed) — hiển thị trên trang Kho & NVL.
 - Audit log mẫu cho các thao tác chính.
 
-> Bộ seed hiện tại dùng kịch bản nội thất (MDF, bàn, tủ) để minh họa đầy đủ luồng nghiệp vụ; có thể thay bằng dữ liệu ngành sợi khi mở rộng demo.
+> Số liệu trên là của lần seed gần nhất; seeder dùng ngày chạy làm mốc nên một vài con số (giao dịch, cảnh báo tồn) có thể lệch nhẹ giữa các lần tạo database.
 
 ## API nội bộ phục vụ giao diện
 
@@ -313,6 +336,18 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 | `GET /Stock/ItemInfo?itemId=1` | Mã, tên, ĐVT, đơn giá chuẩn của vật tư |
 | `GET /Stock/Availability?warehouseId=1&itemId=1` | Tồn khả dụng theo kho |
 | `GET /ProductionOrders/BomPreview?productId=18&quantity=10` | Nhu cầu vật tư theo BOM cho số lượng kế hoạch |
+
+## Kiểm thử tự động
+
+12 integration test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+
+```powershell
+dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
+```
+
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV.
+
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 6 view và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 
@@ -368,8 +403,10 @@ src/CvErp.Web/
 - Chưa quản lý lô/serial, hạn sử dụng, giá vốn theo phương pháp FIFO/bình quân.
 - Chưa có đa tiền tệ, đa ngôn ngữ và phân quyền theo phòng ban/chi nhánh.
 - Chưa tách người tạo và người duyệt bắt buộc (hiện dựa trên vai trò).
-- Chưa có integration test tự động; kiểm thử hiện tại là smoke test thủ công qua HTTP/browser.
+- Kiểm thử tự động phủ 12 kịch bản chính; chưa có test cho giao diện Razor và tải lớn.
 - Có thể bổ sung: barcode/QR, nhập liệu hàng loạt Excel, thông báo email, job cảnh báo tồn kho, báo cáo giá thành đầy đủ.
+
+Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Ghi chú
 

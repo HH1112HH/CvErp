@@ -19,6 +19,13 @@ $batches = [regex]::Split($sql, '(?im)^\s*GO\s*$')
 $count = 0
 foreach ($batch in $batches) {
     if ($batch.Trim().Length -eq 0) { continue }
+
+    # Bỏ dòng USE ... vì kết nối đã trỏ tới -Database; nhờ vậy script dùng được
+    # cho cả CvErp, CvErp_Test và database tạm. Dòng USE có thể nằm chung batch
+    # với comment đầu file nên phải Replace thay vì bỏ cả batch.
+    $batch = [regex]::Replace($batch, '(?im)^\s*USE\s+[\[\]\w]+\s*;?\s*$', '')
+    if ($batch.Trim().Length -eq 0) { continue }
+
     $cmd = $conn.CreateCommand()
     $cmd.CommandText = $batch
     $cmd.CommandTimeout = 120

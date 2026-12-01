@@ -1,0 +1,182 @@
+using CvErp.Domain.Entities;
+using CvErp.Domain.Enums;
+using CvErp.Infrastructure.Common;
+using CvErp.Infrastructure.Data;
+using CvErp.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace CvErp.Web.Tests;
+
+/// <summary>
+/// Base cho các test tích hợp: dùng chung app + database CvErp_Test,
+/// nhưng mỗi test tạo vật tư/kho/chứng từ với mã riêng nên không giẫm dữ liệu của nhau.
+/// </summary>
+[Collection(IntegrationCollection.Name)]
+public abstract class IntegrationTestBase
+{
+    protected readonly CvErpAppFactory Factory;
+    protected static readonly UserContext TestUser = new("test-user", "tester");
+
+    protected IntegrationTestBase(CvErpAppFactory factory)
+    {
+        Factory = factory;
+    }
+
+    protected IServiceScope CreateScope() => Factory.Services.CreateScope();
+
+    protected static AppDbContext Db(IServiceScope scope) =>
+        scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+    protected static string Unique(string prefix) =>
+        $"{prefix}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+
+    protected async Task<Item> CreateItemAsync(ItemType type = ItemType.RawMaterial, decimal standardCost = 10m)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var item = new Item
+        {
+            Code = Unique("TST-I"),
+            Name = "Test item",
+            Unit = "kg",
+            Category = "Test",
+            Type = type,
+            MinStock = 0,
+            StandardCost = standardCost,
+            IsActive = true
+        };
+        db.Items.Add(item);
+        await db.SaveChangesAsync();
+        return item;
+    }
+
+    protected async Task<Warehouse> CreateWarehouseAsync()
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var warehouse = new Warehouse
+        {
+            Code = Unique("TST-W"),
+            Name = "Test warehouse",
+            Location = "Test",
+            IsActive = true
+        };
+        db.Warehouses.Add(warehouse);
+        await db.SaveChangesAsync();
+        return warehouse;
+    }
+
+    protected async Task AddOpeningStockAsync(int itemId, int warehouseId, decimal quantity, decimal unitCost = 10m)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        db.InventoryTransactions.Add(new InventoryTransaction
+        {
+            TransactionDate = DateOnly.FromDateTime(DateTime.Today),
+            ItemId = itemId,
+            WarehouseId = warehouseId,
+            Type = InventoryTransactionType.Opening,
+            Quantity = quantity,
+            UnitCost = unitCost,
+            Amount = quantity * unitCost,
+            ReferenceType = ReferenceType.Opening,
+            Note = "Test opening stock",
+            CreatedById = TestUser.UserId,
+            CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+    }
+
+    protected async Task<StockDocument> CreateStockDocumentAsync(StockDocumentType type, DocumentStatus status,
+        int warehouseId, int? destinationWarehouseId,
+        params (int ItemId, decimal Quantity, decimal UnitCost)[] lines)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var document = new StockDocument
+        {
+            DocumentNo = Unique("TST-CT"),
+            Type = type,
+            Status = status,
+            DocumentDate = DateOnly.FromDateTime(DateTime.Today),
+            WarehouseId = warehouseId,
+            DestinationWarehouseId = destinationWarehouseId,
+            Note = "Test document",
+            CreatedById = TestUser.UserId,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        foreach (var (itemId, quantity, unitCost) in lines)
+        {
+            document.Lines.Add(new StockDocumentLine
+            {
+                ItemId = itemId,
+                Quantity = quantity,
+                UnitCost = unitCost,
+                Amount = quantity * unitCost
+            });
+        }
+
+        db.StockDocuments.Add(document);
+        await db.SaveChangesAsync();
+        return document;
+    }
+
+    protected async Task<MaterialIssue> CreateMaterialIssueAsync(int productionOrderId, int warehouseId,
+        DocumentStatus status, params (int ItemId, decimal Quantity, decimal UnitCost)[] lines)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var issue = new MaterialIssue
+        {
+            IssueNo = Unique("TST-PC"),
+            ProductionOrderId = productionOrderId,
+            WarehouseId = warehouseId,
+            IssueDate = DateOnly.FromDateTime(DateTime.Today),
+            Status = status,
+            Note = "Test material issue",
+            CreatedById = TestUser.UserId,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        foreach (var (itemId, quantity, unitCost) in lines)
+        {
+            issue.Lines.Add(new MaterialIssueLine
+            {
+                ItemId = itemId,
+                Quantity = quantity,
+                UnitCost = unitCost,
+                Amount = quantity * unitCost
+            });
+        }
+
+        db.MaterialIssues.Add(issue);
+        await db.SaveChangesAsync();
+        return issue;
+    }
+
+    protected async Task<decimal> GetStockAsync(int itemId, int warehouseId)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        return await db.InventoryTransactions
+            .Where(x => x.ItemId == itemId && x.WarehouseId == warehouseId)
+            .SumAsync(x => (decimal?)x.Quantity) ?? 0m;
+    }
+
+    protected async Task PostStockDocumentAsync(int documentId)
+    {
+        using var scope = CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<InventoryService>();
+        await service.PostStockDocumentAsync(documentId, TestUser);
+    }
+
+    protected async Task PostMaterialIssueAsync(int issueId)
+    {
+        using var scope = CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<InventoryService>();
+        await service.PostMaterialIssueAsync(issueId, TestUser);
+    }
+}

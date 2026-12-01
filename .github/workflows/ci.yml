@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build, test, views, PBIP
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Start LocalDB
+        shell: powershell
+        run: |
+          sqllocaldb info MSSQLLocalDB
+          sqllocaldb start MSSQLLocalDB
+
+      - name: Restore
+        run: dotnet restore CV_ERP.slnx
+
+      - name: Build
+        run: dotnet build CV_ERP.slnx --no-restore --configuration Release
+
+      - name: Run integration tests
+        env:
+          CV_ERP_TEST_SERVER: (localdb)\MSSQLLocalDB
+        run: dotnet test tests/CvErp.Web.Tests/CvErp.Web.Tests.csproj --no-build --configuration Release --logger "console;verbosity=minimal"
+
+      - name: Create reporting views on test database
+        shell: powershell
+        run: ./database/run-views.ps1 -Server "(localdb)\MSSQLLocalDB" -Database CvErp_Test
+
+      - name: Smoke-check reporting views
+        shell: powershell
+        run: |
+          $views = @(
+            'vw_InventoryOnHand',
+            'vw_ProductionPerformance',
+            'vw_MaterialCostVariance',
+            'vw_ProductionOrderProgress',
+            'vw_StockMovement',
+            'vw_OutputMonthly'
+          )
+          foreach ($view in $views) {
+            $count = sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.$view;"
+            $countText = @($count) | Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+            if (-not $countText -or [int]$countText -le 0) {
+              throw "View $view is empty."
+            }
+            Write-Host "$view = $countText rows"
+          }
+
+      - name: Validate PBIP structure
+        shell: powershell
+        working-directory: database/powerbi/CvErp_Dashboard
+        run: |
+          ./scripts/validate-json.ps1 -Root .
+          ./scripts/validate-pbip.ps1 -Root . -Project CvErp_Dashboard.pbip

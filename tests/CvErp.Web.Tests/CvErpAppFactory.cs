@@ -1,0 +1,78 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Xunit;
+
+namespace CvErp.Web.Tests;
+
+/// <summary>
+/// Khởi động ứng dụng thật với database kiểm thử riêng (CvErp_Test).
+/// Database được xóa trước mỗi lần chạy để kết quả lặp lại được.
+/// </summary>
+public sealed class CvErpAppFactory : WebApplicationFactory<Program>
+{
+    public const string TestDatabase = "CvErp_Test";
+
+    public CvErpAppFactory()
+    {
+        // Program.cs đọc connection string ngay khi khởi động, trước khi
+        // ConfigureAppConfiguration của factory có hiệu lực; đặt biến môi trường
+        // để chắc chắn test không bao giờ chạm database CvErp thật.
+        Environment.SetEnvironmentVariable("ConnectionStrings__Default", ConnectionString);
+        Environment.SetEnvironmentVariable("Logging__LogLevel__Default", "Warning");
+        Environment.SetEnvironmentVariable("Logging__LogLevel__Microsoft.EntityFrameworkCore", "Warning");
+    }
+
+    public static string SqlServer =>
+        Environment.GetEnvironmentVariable("CV_ERP_TEST_SERVER") ?? @".\SQLEXPRESS";
+
+    public static string ConnectionString =>
+        $"Server={SqlServer};Database={TestDatabase};Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true";
+
+    private static string MasterConnectionString =>
+        $"Server={SqlServer};Database=master;Trusted_Connection=True;TrustServerCertificate=True";
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        builder.ConfigureAppConfiguration((_, configuration) =>
+        {
+            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Default"] = ConnectionString
+            });
+        });
+    }
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        DropTestDatabase();
+        return base.CreateHost(builder);
+    }
+
+    private static void DropTestDatabase()
+    {
+        SqlConnection.ClearAllPools();
+
+        using var connection = new SqlConnection(MasterConnectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            IF DB_ID('{TestDatabase}') IS NOT NULL
+            BEGIN
+                ALTER DATABASE [{TestDatabase}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                DROP DATABASE [{TestDatabase}];
+            END
+            """;
+        command.ExecuteNonQuery();
+    }
+}
+
+[CollectionDefinition(IntegrationCollection.Name, DisableParallelization = true)]
+public sealed class IntegrationCollection : ICollectionFixture<CvErpAppFactory>
+{
+    public const string Name = "integration";
+}

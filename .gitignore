@@ -24,6 +24,7 @@ appsettings.Local.json
 *.db
 *.db-shm
 *.db-wal
+backups/
 
 ## Personal application notes (do not publish)
 CV_ERP_VAULT/

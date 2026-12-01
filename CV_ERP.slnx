@@ -4,4 +4,7 @@
     <Project Path="src/CvErp.Infrastructure/CvErp.Infrastructure.csproj" />
     <Project Path="src/CvErp.Web/CvErp.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CvErp.Web.Tests/CvErp.Web.Tests.csproj" />
+  </Folder>
 </Solution>
