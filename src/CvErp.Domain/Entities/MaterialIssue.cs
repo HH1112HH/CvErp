@@ -42,5 +42,7 @@ public class MaterialIssueLine
     public decimal Quantity { get; set; }
     public decimal UnitCost { get; set; }
     public decimal Amount { get; set; }
+    public int? LotId { get; set; }
+    public ItemLot? Lot { get; set; }
     public string? Note { get; set; }
 }

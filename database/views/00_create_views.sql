@@ -270,5 +270,51 @@ GROUP BY
     i.Id, i.Code, i.Name, i.Category, i.Unit;
 GO
 
-PRINT N'Đã tạo 6 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly';
+/* ============================================================
+   7. Tồn theo lô và trạng thái hạn sử dụng (FEFO)
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_LotExpiry
+AS
+SELECT
+    l.Id                                AS LotId,
+    l.LotNumber,
+    i.Id                                AS ItemId,
+    i.Code                              AS ItemCode,
+    i.Name                              AS ItemName,
+    i.Unit,
+    w.Id                                AS WarehouseId,
+    w.Code                              AS WarehouseCode,
+    w.Name                              AS WarehouseName,
+    l.ManufacturingDate,
+    l.ReceivedDate,
+    l.ExpiryDate,
+    SUM(t.Quantity)                     AS OnHandQuantity,
+    CAST(SUM(t.Amount) AS decimal(18,4)) AS StockValue,
+    CASE
+        WHEN l.ExpiryDate IS NULL THEN NULL
+        ELSE DATEDIFF(day, CAST(GETDATE() AS date), l.ExpiryDate)
+    END                                 AS DaysToExpiry,
+    CASE
+        WHEN l.ExpiryDate IS NOT NULL AND l.ExpiryDate < CAST(GETDATE() AS date) THEN 1
+        ELSE 0
+    END                                 AS IsExpired,
+    CASE
+        WHEN l.ExpiryDate IS NOT NULL
+             AND l.ExpiryDate >= CAST(GETDATE() AS date)
+             AND DATEDIFF(day, CAST(GETDATE() AS date), l.ExpiryDate) <= 30 THEN 1
+        ELSE 0
+    END                                 AS IsExpiringSoon
+FROM dbo.ItemLots l
+JOIN dbo.Items i              ON i.Id = l.ItemId
+JOIN dbo.InventoryTransactions t ON t.LotId = l.Id
+JOIN dbo.Warehouses w         ON w.Id = t.WarehouseId
+GROUP BY
+    l.Id, l.LotNumber,
+    i.Id, i.Code, i.Name, i.Unit,
+    w.Id, w.Code, w.Name,
+    l.ManufacturingDate, l.ReceivedDate, l.ExpiryDate
+HAVING SUM(t.Quantity) <> 0;
+GO
+
+PRINT N'Đã tạo 7 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry';
 GO

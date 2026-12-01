@@ -50,7 +50,7 @@
 }
 
 <div class="form-section mt-1" data-line-editor data-calc="stock" data-availability="true"
-     data-use-average-cost="true"
+     data-use-average-cost="true" data-lot-mode="issue" data-lots-url="@Url.Action("Lots", "Stock")"
      data-item-info-url="@Url.Action("ItemInfo", "Stock")" data-availability-url="@Url.Action("Availability", "Stock")">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
         <div class="form-section-title mb-0"><i class="bi bi-list-ol"></i>Vật tư cấp phát</div>
@@ -65,6 +65,7 @@
                 <tr>
                     <th style="width:38px;">#</th>
                     <th style="min-width:270px;">Vật tư</th>
+                    <th style="min-width:200px;">Lô / Hạn dùng</th>
                     <th class="text-end" style="width:120px;">Số lượng</th>
                     <th class="text-end" style="width:130px;">Tồn khả dụng</th>
                     <th class="text-end" style="width:130px;">Giá vốn BQ</th>
@@ -77,6 +78,7 @@
                 @foreach (var line in Model.Lines)
                 {
                     var selectedId = line.ItemId.ToString();
+                    var tracked = Model.LotTrackedItemIds.Contains(line.ItemId);
                     <tr data-line>
                         <td class="line-index text-muted-sm">@(lineIndex + 1)</td>
                         <td>
@@ -84,9 +86,19 @@
                                 <option value="0">— Chọn vật tư —</option>
                                 @foreach (var option in Model.ItemOptions)
                                 {
-                                    <option value="@option.Value" selected="@(option.Value == selectedId ? "selected" : null)">@option.Text</option>
+                                    var optionTracked = int.TryParse(option.Value, out var optionId)
+                                        && Model.LotTrackedItemIds.Contains(optionId);
+                                    <option value="@option.Value" data-lot-tracked="@(optionTracked ? "true" : "false")"
+                                            selected="@(option.Value == selectedId ? "selected" : null)">@option.Text</option>
                                 }
                             </select>
+                        </td>
+                        <td class="@(tracked ? "" : "d-none")" data-lot-cell>
+                            <select name="Lines[@lineIndex].LotId" class="form-select form-select-sm"
+                                    data-lot-select data-selected-lot="@line.LotId">
+                                <option value="">— Chọn lô —</option>
+                            </select>
+                            <div class="lot-hint small" data-lot-hint></div>
                         </td>
                         <td>
                             <input name="Lines[@lineIndex].Quantity" value="@line.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
@@ -112,7 +124,7 @@
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="5" class="text-end">Tổng giá trị cấp phát</td>
+                    <td colspan="6" class="text-end">Tổng giá trị cấp phát</td>
                     <td class="num text-brand" data-line-total>0 đ</td>
                     <td colspan="2"></td>
                 </tr>
@@ -120,7 +132,7 @@
         </table>
     </div>
     <div class="form-text mt-2">
-        <i class="bi bi-info-circle me-1"></i>Tồn khả dụng theo kho xuất. Ghi sổ sẽ bị chặn nếu số lượng vượt tồn. Giá vốn cấp phát tính theo bình quân di động của kho tại thời điểm ghi sổ.
+        <i class="bi bi-info-circle me-1"></i>Tồn khả dụng theo kho xuất. Ghi sổ sẽ bị chặn nếu số lượng vượt tồn hoặc vượt tồn lô. Lô gợi ý theo FEFO — hạn sử dụng sớm nhất trước; lô quá hạn vẫn được xuất nhưng hiển thị cảnh báo.
     </div>
 
     <template data-line-template>
@@ -131,9 +143,17 @@
                     <option value="0">— Chọn vật tư —</option>
                     @foreach (var option in Model.ItemOptions)
                     {
-                        <option value="@option.Value">@option.Text</option>
+                        var optionTracked = int.TryParse(option.Value, out var optionId)
+                            && Model.LotTrackedItemIds.Contains(optionId);
+                        <option value="@option.Value" data-lot-tracked="@(optionTracked ? "true" : "false")">@option.Text</option>
                     }
                 </select>
+            </td>
+            <td class="d-none" data-lot-cell>
+                <select name="Lines[__index__].LotId" class="form-select form-select-sm" data-lot-select>
+                    <option value="">— Chọn lô —</option>
+                </select>
+                <div class="lot-hint small" data-lot-hint></div>
             </td>
             <td>
                 <input name="Lines[__index__].Quantity" value="1" type="number" step="0.0001" min="0.0001"

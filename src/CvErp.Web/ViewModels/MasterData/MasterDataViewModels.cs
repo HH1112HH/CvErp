@@ -73,6 +73,9 @@ public class ItemEditViewModel
     [Display(Name = "Đang hoạt động")]
     public bool IsActive { get; set; } = true;
 
+    [Display(Name = "Quản lý lô / hạn dùng")]
+    public bool IsLotTracked { get; set; }
+
     public bool IsEdit => Id > 0;
 }
 

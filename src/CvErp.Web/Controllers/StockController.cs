@@ -13,11 +13,16 @@ public class StockController : BaseController
 {
     private readonly AppDbContext _db;
     private readonly InventoryCostingService _costing;
+    private readonly InventoryQueryService _inventoryQuery;
+    private readonly LotService _lots;
 
-    public StockController(AppDbContext db, InventoryCostingService costing)
+    public StockController(AppDbContext db, InventoryCostingService costing,
+        InventoryQueryService inventoryQuery, LotService lots)
     {
         _db = db;
         _costing = costing;
+        _inventoryQuery = inventoryQuery;
+        _lots = lots;
     }
 
     public async Task<IActionResult> Index(string? search, int? warehouseId, string? category, bool lowStockOnly = false,
@@ -251,7 +256,7 @@ public class StockController : BaseController
     {
         var item = await _db.Items.AsNoTracking()
             .Where(x => x.Id == itemId)
-            .Select(x => new { x.Id, x.Code, x.Name, x.Unit, x.StandardCost })
+            .Select(x => new { x.Id, x.Code, x.Name, x.Unit, x.StandardCost, x.IsLotTracked })
             .FirstOrDefaultAsync();
 
         if (item is null)
@@ -271,6 +276,7 @@ public class StockController : BaseController
             item.Name,
             item.Unit,
             item.StandardCost,
+            item.IsLotTracked,
             averageCost = average?.AverageUnitCost ?? 0m,
             averageQuantity = average?.Quantity ?? 0m
         });
@@ -284,11 +290,37 @@ public class StockController : BaseController
             return Json(new { quantity = 0m });
         }
 
-        var quantity = await _db.InventoryTransactions.AsNoTracking()
-            .Where(x => x.WarehouseId == warehouseId && x.ItemId == itemId)
-            .SumAsync(x => (decimal?)x.Quantity) ?? 0m;
-
+        var quantity = await _inventoryQuery.GetAvailableQuantityAsync(itemId, warehouseId);
         return Json(new { quantity });
+    }
+
+    /// <summary>
+    /// Danh sách lô còn tồn của vật tư trong kho, sắp xếp FEFO để gợi ý
+    /// lô cần xuất trước. Lô quá hạn vẫn trả về kèm cờ cảnh báo (D029).
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> Lots(int warehouseId, int itemId)
+    {
+        if (warehouseId <= 0 || itemId <= 0)
+        {
+            return Json(new { lots = Array.Empty<object>() });
+        }
+
+        var lots = await _lots.GetAvailableLotsAsync(itemId, warehouseId);
+        return Json(new
+        {
+            lots = lots.Select(x => new
+            {
+                lotId = x.LotId,
+                lotNumber = x.LotNumber,
+                expiryDate = x.ExpiryDate?.ToString("yyyy-MM-dd"),
+                expiryText = x.ExpiryDate?.ToString("dd/MM/yyyy") ?? "Không HSD",
+                quantity = x.Quantity,
+                isExpired = x.IsExpired,
+                isExpiringSoon = x.IsExpiringSoon,
+                supplierName = x.SupplierName
+            })
+        });
     }
 
     /// <summary>Tra mã QR/mã vạch (hoặc mã gõ tay) thành vật tư và tồn hiện tại.</summary>
@@ -312,12 +344,7 @@ public class StockController : BaseController
             return Json(new { found = false, code = normalized });
         }
 
-        var balances = await _db.InventoryTransactions.AsNoTracking()
-            .Where(x => x.ItemId == item.Id)
-            .GroupBy(x => x.WarehouseId)
-            .Select(g => new { WarehouseId = g.Key, Quantity = g.Sum(x => x.Quantity) })
-            .ToListAsync();
-
+        var balances = await _inventoryQuery.GetItemWarehouseBalancesAsync(item.Id);
         var balanceByWarehouse = balances.ToDictionary(x => x.WarehouseId, x => x.Quantity);
         var warehouseIds = balanceByWarehouse.Keys.ToList();
         var warehouses = await _db.Warehouses.AsNoTracking()

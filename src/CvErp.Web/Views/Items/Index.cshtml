@@ -96,6 +96,10 @@
                         <td class="strong-code">@item.Code</td>
                         <td>
                             <div class="fw-semibold">@item.Name</div>
+                            @if (item.IsLotTracked)
+                            {
+                                <span class="badge text-bg-warning mt-1"><i class="bi bi-upc-scan me-1"></i>Quản lý lô</span>
+                            }
                         </td>
                         <td class="text-muted-sm">@item.Category</td>
                         <td>@item.Unit</td>

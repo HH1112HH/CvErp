@@ -57,15 +57,34 @@ public class ProductionService
         var actualCost = postedIssues.Sum(x => x.TotalAmount);
         var unitCost = goodQuantity > 0 ? decimal.Round(actualCost / goodQuantity, 4) : 0m;
         var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+
+        // Mỗi lần hoàn thành lệnh sinh một lô thành phẩm mang số lệnh để
+        // truy xuất nguồn gốc (phục vụ SPC theo lô ở giai đoạn sau).
+        var outputLot = await _db.ItemLots.FirstOrDefaultAsync(
+            x => x.ItemId == order.FinishedGoodItemId && x.LotNumber == order.OrderNo);
+        if (outputLot is null)
+        {
+            outputLot = new ItemLot
+            {
+                ItemId = order.FinishedGoodItemId,
+                LotNumber = order.OrderNo,
+                ReceivedDate = today,
+                Note = $"Thành phẩm của lệnh {order.OrderNo}",
+                CreatedAt = now
+            };
+            _db.ItemLots.Add(outputLot);
+        }
 
         _db.ProductionOutputs.Add(new ProductionOutput
         {
             ProductionOrderId = order.Id,
-            OutputDate = DateOnly.FromDateTime(DateTime.Today),
+            OutputDate = today,
             GoodQuantity = goodQuantity,
             DefectQuantity = defectQuantity,
             UnitCost = unitCost,
             TotalCost = actualCost,
+            Lot = outputLot,
             Note = note,
             CreatedById = user.UserId,
             CreatedAt = now
@@ -75,13 +94,14 @@ public class ProductionService
         {
             _db.InventoryTransactions.Add(new InventoryTransaction
             {
-                TransactionDate = DateOnly.FromDateTime(DateTime.Today),
+                TransactionDate = today,
                 ItemId = order.FinishedGoodItemId,
                 WarehouseId = order.OutputWarehouseId,
                 Type = InventoryTransactionType.ProductionReceipt,
                 Quantity = goodQuantity,
                 UnitCost = unitCost,
                 Amount = actualCost,
+                Lot = outputLot,
                 ReferenceType = ReferenceType.ProductionOrder,
                 ReferenceId = order.Id,
                 ReferenceNo = order.OrderNo,

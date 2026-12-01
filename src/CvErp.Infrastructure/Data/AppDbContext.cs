@@ -11,6 +11,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     }
 
     public DbSet<Item> Items => Set<Item>();
+    public DbSet<ItemLot> ItemLots => Set<ItemLot>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<StockDocument> StockDocuments => Set<StockDocument>();
@@ -40,6 +41,19 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Unit).HasMaxLength(30);
             e.Property(x => x.Category).HasMaxLength(100);
+        });
+
+        builder.Entity<ItemLot>(e =>
+        {
+            e.HasIndex(x => new { x.ItemId, x.LotNumber }).IsUnique();
+            e.HasIndex(x => new { x.ItemId, x.ExpiryDate });
+            e.Property(x => x.LotNumber).HasMaxLength(50);
+            e.Property(x => x.Note).HasMaxLength(300);
+
+            e.HasOne(x => x.Item).WithMany(x => x.Lots)
+                .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Supplier).WithMany()
+                .HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Warehouse>(e =>
@@ -85,6 +99,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(x => x.Note).HasMaxLength(300);
             e.HasOne(x => x.Item).WithMany()
                 .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Lot).WithMany()
+                .HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.LotId);
         });
 
         builder.Entity<InventoryTransaction>(e =>
@@ -99,6 +116,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Warehouse).WithMany(x => x.InventoryTransactions)
                 .HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Lot).WithMany()
+                .HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.LotId, x.WarehouseId });
         });
 
         builder.Entity<Bom>(e =>
@@ -172,6 +192,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         {
             e.HasOne(x => x.Item).WithMany()
                 .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Lot).WithMany()
+                .HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.LotId);
             e.Property(x => x.Note).HasMaxLength(300);
         });
 
@@ -179,6 +202,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         {
             e.HasIndex(x => x.ProductionOrderId);
             e.Property(x => x.Note).HasMaxLength(400);
+            e.HasOne(x => x.Lot).WithMany()
+                .HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<AuditLog>(e =>

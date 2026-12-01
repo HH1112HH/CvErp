@@ -49,6 +49,7 @@ public class StockDocumentEditViewModel
     public List<SelectListItem> WarehouseOptions { get; set; } = new();
     public List<SelectListItem> SupplierOptions { get; set; } = new();
     public List<SelectListItem> ItemOptions { get; set; } = new();
+    public HashSet<int> LotTrackedItemIds { get; set; } = new();
 }
 
 public class StockDocumentLineEditModel
@@ -61,6 +62,16 @@ public class StockDocumentLineEditModel
 
     [Range(0, 999999999, ErrorMessage = "Đơn giá không được âm.")]
     public decimal UnitCost { get; set; }
+
+    /// <summary>Lô đã chọn khi xuất/điều chuyển hoặc lô hiện có khi sửa phiếu nhập.</summary>
+    public int? LotId { get; set; }
+
+    /// <summary>Số lô nhập mới (phiếu nhập kho).</summary>
+    [StringLength(50, ErrorMessage = "Số lô tối đa 50 ký tự.")]
+    public string? LotNumber { get; set; }
+
+    /// <summary>Hạn sử dụng của lô nhập mới.</summary>
+    public DateOnly? ExpiryDate { get; set; }
 
     [StringLength(300)]
     public string? Note { get; set; }

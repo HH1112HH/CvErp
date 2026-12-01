@@ -131,6 +131,7 @@ public class MaterialIssueEditViewModel
     public List<SelectListItem> OrderOptions { get; set; } = new();
     public List<SelectListItem> WarehouseOptions { get; set; } = new();
     public List<SelectListItem> ItemOptions { get; set; } = new();
+    public HashSet<int> LotTrackedItemIds { get; set; } = new();
     public int? ReturnOrderId { get; set; }
 }
 
@@ -144,6 +145,8 @@ public class MaterialIssueLineEditModel
 
     [Range(0, 999999999, ErrorMessage = "Đơn giá không được âm.")]
     public decimal UnitCost { get; set; }
+
+    public int? LotId { get; set; }
 
     [StringLength(300)]
     public string? Note { get; set; }

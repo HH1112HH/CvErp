@@ -3,6 +3,7 @@
     var isTransfer = Model.Type == StockDocumentType.Transfer;
     var isReceipt = Model.Type == StockDocumentType.Receipt;
     var showAvailability = !isReceipt;
+    var lotMode = isReceipt ? "receipt" : "issue";
     var lineIndex = 0;
 }
 <div class="row g-3">
@@ -67,6 +68,7 @@
 
 <div class="form-section mt-1" data-line-editor data-calc="stock" data-availability="@(showAvailability ? "true" : "false")"
      data-use-average-cost="@(isReceipt ? "false" : "true")"
+     data-lot-mode="@lotMode" data-lots-url="@Url.Action("Lots", "Stock")"
      data-item-info-url="@Url.Action("ItemInfo", "Stock")" data-availability-url="@Url.Action("Availability", "Stock")">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
         <div class="form-section-title mb-0"><i class="bi bi-list-ol"></i>Chi tiết vật tư</div>
@@ -81,6 +83,7 @@
                 <tr>
                     <th style="width:38px;">#</th>
                     <th style="min-width:270px;">Vật tư</th>
+                    <th style="min-width:200px;">Lô / Hạn dùng</th>
                     <th class="text-end" style="width:120px;">Số lượng</th>
                     @if (showAvailability)
                     {
@@ -96,6 +99,7 @@
                 @foreach (var line in Model.Lines)
                 {
                     var selectedId = line.ItemId.ToString();
+                    var tracked = Model.LotTrackedItemIds.Contains(line.ItemId);
                     <tr data-line>
                         <td class="line-index text-muted-sm">@(lineIndex + 1)</td>
                         <td>
@@ -103,9 +107,29 @@
                                 <option value="0">— Chọn vật tư —</option>
                                 @foreach (var option in Model.ItemOptions)
                                 {
-                                    <option value="@option.Value" selected="@(option.Value == selectedId ? "selected" : null)">@option.Text</option>
+                                    var optionTracked = int.TryParse(option.Value, out var optionId)
+                                        && Model.LotTrackedItemIds.Contains(optionId);
+                                    <option value="@option.Value" data-lot-tracked="@(optionTracked ? "true" : "false")"
+                                            selected="@(option.Value == selectedId ? "selected" : null)">@option.Text</option>
                                 }
                             </select>
+                        </td>
+                        <td class="@(tracked ? "" : "d-none")" data-lot-cell>
+                            @if (isReceipt)
+                            {
+                                <input name="Lines[@lineIndex].LotNumber" value="@line.LotNumber" maxlength="50"
+                                       class="form-control form-control-sm" placeholder="Số lô (bắt buộc)" data-lot-number />
+                                <input name="Lines[@lineIndex].ExpiryDate" value="@line.ExpiryDate?.ToString("yyyy-MM-dd")"
+                                       type="date" class="form-control form-control-sm mt-1" title="Hạn sử dụng" data-lot-expiry />
+                            }
+                            else
+                            {
+                                <select name="Lines[@lineIndex].LotId" class="form-select form-select-sm"
+                                        data-lot-select data-selected-lot="@line.LotId">
+                                    <option value="">— Chọn lô —</option>
+                                </select>
+                            }
+                            <div class="lot-hint small" data-lot-hint></div>
                         </td>
                         <td>
                             <input name="Lines[@lineIndex].Quantity" value="@line.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
@@ -134,7 +158,7 @@
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="@(showAvailability ? 5 : 4)" class="text-end">Tổng giá trị chứng từ</td>
+                    <td colspan="@(showAvailability ? 6 : 5)" class="text-end">Tổng giá trị chứng từ</td>
                     <td class="num text-brand" data-line-total>0 đ</td>
                     <td colspan="2"></td>
                 </tr>
@@ -144,11 +168,11 @@
     <div class="form-text mt-2">
         @if (showAvailability)
         {
-            <span><i class="bi bi-info-circle me-1"></i>Tồn khả dụng được kiểm tra theo kho đã chọn; hệ thống sẽ chặn ghi sổ nếu xuất vượt tồn. Giá vốn xuất kho tính theo bình quân di động của kho tại thời điểm ghi sổ.</span>
+            <span><i class="bi bi-info-circle me-1"></i>Tồn khả dụng được kiểm tra theo kho đã chọn; hệ thống sẽ chặn ghi sổ nếu xuất vượt tồn hoặc vượt tồn lô. Giá vốn xuất kho tính theo bình quân di động của kho tại thời điểm ghi sổ.</span>
         }
         else
         {
-            <span><i class="bi bi-info-circle me-1"></i>Để trống đơn giá để dùng đơn giá chuẩn của vật tư.</span>
+            <span><i class="bi bi-info-circle me-1"></i>Vật tư quản lý lô bắt buộc nhập số lô; hạn dùng có thể để trống. Để trống đơn giá sẽ dùng đơn giá chuẩn của vật tư.</span>
         }
     </div>
 
@@ -160,9 +184,27 @@
                     <option value="0">— Chọn vật tư —</option>
                     @foreach (var option in Model.ItemOptions)
                     {
-                        <option value="@option.Value">@option.Text</option>
+                        var optionTracked = int.TryParse(option.Value, out var optionId)
+                            && Model.LotTrackedItemIds.Contains(optionId);
+                        <option value="@option.Value" data-lot-tracked="@(optionTracked ? "true" : "false")">@option.Text</option>
                     }
                 </select>
+            </td>
+            <td class="d-none" data-lot-cell>
+                @if (isReceipt)
+                {
+                    <input name="Lines[__index__].LotNumber" maxlength="50" class="form-control form-control-sm"
+                           placeholder="Số lô (bắt buộc)" data-lot-number />
+                    <input name="Lines[__index__].ExpiryDate" type="date" class="form-control form-control-sm mt-1"
+                           title="Hạn sử dụng" data-lot-expiry />
+                }
+                else
+                {
+                    <select name="Lines[__index__].LotId" class="form-select form-select-sm" data-lot-select>
+                        <option value="">— Chọn lô —</option>
+                    </select>
+                }
+                <div class="lot-hint small" data-lot-hint></div>
             </td>
             <td>
                 <input name="Lines[__index__].Quantity" value="1" type="number" step="0.0001" min="0.0001"

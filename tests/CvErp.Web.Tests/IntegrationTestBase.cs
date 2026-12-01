@@ -32,7 +32,8 @@ public abstract class IntegrationTestBase
     protected static string Unique(string prefix) =>
         $"{prefix}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
 
-    protected async Task<Item> CreateItemAsync(ItemType type = ItemType.RawMaterial, decimal standardCost = 10m)
+    protected async Task<Item> CreateItemAsync(ItemType type = ItemType.RawMaterial, decimal standardCost = 10m,
+        bool isLotTracked = false)
     {
         using var scope = CreateScope();
         var db = Db(scope);
@@ -45,7 +46,8 @@ public abstract class IntegrationTestBase
             Type = type,
             MinStock = 0,
             StandardCost = standardCost,
-            IsActive = true
+            IsActive = true,
+            IsLotTracked = isLotTracked
         };
         db.Items.Add(item);
         await db.SaveChangesAsync();
@@ -87,6 +89,82 @@ public abstract class IntegrationTestBase
             CreatedAt = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
+    }
+
+    protected async Task<ItemLot> CreateLotAsync(int itemId, DateOnly? expiryDate = null, string? lotNumber = null)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var lot = new ItemLot
+        {
+            ItemId = itemId,
+            LotNumber = lotNumber ?? Unique("TST-LOT"),
+            ExpiryDate = expiryDate,
+            ReceivedDate = DateOnly.FromDateTime(DateTime.Today),
+            CreatedAt = DateTime.UtcNow
+        };
+        db.ItemLots.Add(lot);
+        await db.SaveChangesAsync();
+        return lot;
+    }
+
+    protected async Task AddOpeningStockWithLotAsync(int itemId, int warehouseId, decimal quantity, int lotId,
+        decimal unitCost = 10m)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        db.InventoryTransactions.Add(new InventoryTransaction
+        {
+            TransactionDate = DateOnly.FromDateTime(DateTime.Today),
+            ItemId = itemId,
+            WarehouseId = warehouseId,
+            Type = InventoryTransactionType.Opening,
+            Quantity = quantity,
+            UnitCost = unitCost,
+            Amount = quantity * unitCost,
+            LotId = lotId,
+            ReferenceType = ReferenceType.Opening,
+            Note = "Test opening stock with lot",
+            CreatedById = TestUser.UserId,
+            CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+    }
+
+    protected async Task<StockDocument> CreateStockDocumentWithLotsAsync(StockDocumentType type,
+        DocumentStatus status, int warehouseId, int? destinationWarehouseId,
+        params (int ItemId, decimal Quantity, decimal UnitCost, int? LotId)[] lines)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var document = new StockDocument
+        {
+            DocumentNo = Unique("TST-CT"),
+            Type = type,
+            Status = status,
+            DocumentDate = DateOnly.FromDateTime(DateTime.Today),
+            WarehouseId = warehouseId,
+            DestinationWarehouseId = destinationWarehouseId,
+            Note = "Test document with lots",
+            CreatedById = TestUser.UserId,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        foreach (var (itemId, quantity, unitCost, lotId) in lines)
+        {
+            document.Lines.Add(new StockDocumentLine
+            {
+                ItemId = itemId,
+                Quantity = quantity,
+                UnitCost = unitCost,
+                Amount = quantity * unitCost,
+                LotId = lotId
+            });
+        }
+
+        db.StockDocuments.Add(document);
+        await db.SaveChangesAsync();
+        return document;
     }
 
     protected async Task<StockDocument> CreateStockDocumentAsync(StockDocumentType type, DocumentStatus status,
@@ -157,12 +235,55 @@ public abstract class IntegrationTestBase
         return issue;
     }
 
+    protected async Task<MaterialIssue> CreateMaterialIssueWithLotsAsync(int productionOrderId, int warehouseId,
+        DocumentStatus status, params (int ItemId, decimal Quantity, decimal UnitCost, int? LotId)[] lines)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var issue = new MaterialIssue
+        {
+            IssueNo = Unique("TST-PC"),
+            ProductionOrderId = productionOrderId,
+            WarehouseId = warehouseId,
+            IssueDate = DateOnly.FromDateTime(DateTime.Today),
+            Status = status,
+            Note = "Test material issue with lots",
+            CreatedById = TestUser.UserId,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        foreach (var (itemId, quantity, unitCost, lotId) in lines)
+        {
+            issue.Lines.Add(new MaterialIssueLine
+            {
+                ItemId = itemId,
+                Quantity = quantity,
+                UnitCost = unitCost,
+                Amount = quantity * unitCost,
+                LotId = lotId
+            });
+        }
+
+        db.MaterialIssues.Add(issue);
+        await db.SaveChangesAsync();
+        return issue;
+    }
+
     protected async Task<decimal> GetStockAsync(int itemId, int warehouseId)
     {
         using var scope = CreateScope();
         var db = Db(scope);
         return await db.InventoryTransactions
             .Where(x => x.ItemId == itemId && x.WarehouseId == warehouseId)
+            .SumAsync(x => (decimal?)x.Quantity) ?? 0m;
+    }
+
+    protected async Task<decimal> GetLotStockAsync(int lotId, int warehouseId)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        return await db.InventoryTransactions
+            .Where(x => x.LotId == lotId && x.WarehouseId == warehouseId)
             .SumAsync(x => (decimal?)x.Quantity) ?? 0m;
     }
 

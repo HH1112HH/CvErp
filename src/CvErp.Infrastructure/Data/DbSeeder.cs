@@ -52,6 +52,7 @@ public class DbSeeder
         await SeedOpeningStockAsync();
         await SeedInventoryDocumentsAsync();
         await SeedProductionAsync();
+        await SeedExpiredLotDemoAsync();
         await SeedNumberSequencesAsync();
         await SeedAuditLogsAsync();
     }
@@ -127,15 +128,15 @@ public class DbSeeder
         _db.Warehouses.AddRange(_warehouses.Values);
 
         // Xơ cotton
-        AddItem("COT-US", "Xơ cotton Mỹ", "kg", "Xơ cotton", ItemType.RawMaterial, 50_000, 52_000);
-        AddItem("COT-BR", "Xơ cotton Brazil", "kg", "Xơ cotton", ItemType.RawMaterial, 40_000, 50_000);
-        AddItem("COT-VN", "Xơ cotton Việt Nam", "kg", "Xơ cotton", ItemType.RawMaterial, 60_000, 46_000);
+        AddItem("COT-US", "Xơ cotton Mỹ", "kg", "Xơ cotton", ItemType.RawMaterial, 50_000, 52_000, true);
+        AddItem("COT-BR", "Xơ cotton Brazil", "kg", "Xơ cotton", ItemType.RawMaterial, 40_000, 50_000, true);
+        AddItem("COT-VN", "Xơ cotton Việt Nam", "kg", "Xơ cotton", ItemType.RawMaterial, 60_000, 46_000, true);
         // Xơ polyester và xơ tái chế
-        AddItem("PES-14", "Xơ polyester 1.4D", "kg", "Xơ polyester", ItemType.RawMaterial, 40_000, 31_000);
-        AddItem("PES-12", "Xơ polyester 1.2D", "kg", "Xơ polyester", ItemType.RawMaterial, 30_000, 32_000);
-        AddItem("RECY-F", "Xơ tái chế", "kg", "Xơ tái chế", ItemType.RawMaterial, 20_000, 24_000);
+        AddItem("PES-14", "Xơ polyester 1.4D", "kg", "Xơ polyester", ItemType.RawMaterial, 40_000, 31_000, true);
+        AddItem("PES-12", "Xơ polyester 1.2D", "kg", "Xơ polyester", ItemType.RawMaterial, 30_000, 32_000, true);
+        AddItem("RECY-F", "Xơ tái chế", "kg", "Xơ tái chế", ItemType.RawMaterial, 20_000, 24_000, true);
         // Phụ liệu và bao bì
-        AddItem("OIL-SP", "Dầu bôi trơn cọc sợi", "kg", "Hóa chất", ItemType.RawMaterial, 12_000, 85_000);
+        AddItem("OIL-SP", "Dầu bôi trơn cọc sợi", "kg", "Hóa chất", ItemType.RawMaterial, 12_000, 85_000, true);
         AddItem("CONE", "Ống giấy cone", "cái", "Phụ liệu", ItemType.RawMaterial, 20_000, 7_500);
         AddItem("BAG-PP", "Bao PP đóng kiện", "cái", "Bao bì", ItemType.RawMaterial, 10_000, 12_000);
         AddItem("LABEL", "Nhãn kiện sợi", "cái", "Bao bì", ItemType.RawMaterial, 20_000, 1_500);
@@ -233,7 +234,8 @@ public class DbSeeder
         await _db.SaveChangesAsync();
     }
 
-    private void AddItem(string code, string name, string unit, string category, ItemType type, decimal minStock, decimal cost)
+    private void AddItem(string code, string name, string unit, string category, ItemType type, decimal minStock,
+        decimal cost, bool isLotTracked = false)
     {
         _items[code] = new Item
         {
@@ -244,6 +246,7 @@ public class DbSeeder
             Type = type,
             MinStock = minStock,
             StandardCost = cost,
+            IsLotTracked = isLotTracked,
             CreatedAt = DateTime.UtcNow.AddMonths(-10)
         };
     }
@@ -291,24 +294,67 @@ public class DbSeeder
         foreach (var (code, qty, warehouseCode) in opening)
         {
             var item = _items[code];
-            _db.InventoryTransactions.Add(new InventoryTransaction
+            if (!item.IsLotTracked)
             {
-                TransactionDate = openingDate,
-                ItemId = item.Id,
-                WarehouseId = _warehouses[warehouseCode].Id,
-                Type = InventoryTransactionType.Opening,
-                Quantity = qty,
-                UnitCost = item.StandardCost,
-                Amount = qty * item.StandardCost,
-                ReferenceType = ReferenceType.Opening,
-                ReferenceNo = "SỐ DƯ ĐẦU KỲ",
-                Note = "Số dư đầu kỳ",
-                CreatedById = _admin.Id,
-                CreatedAt = openingDate.ToDateTime(new TimeOnly(7, 0), DateTimeKind.Utc)
-            });
+                AddOpeningTransaction(item, _warehouses[warehouseCode].Id, qty, openingDate, null);
+                continue;
+            }
+
+            // Tồn đầu kỳ chia 2 lô: lô A hạn ngắn (dầu bôi trơn đã quá hạn để demo
+            // cảnh báo FEFO), lô B hạn dài. Số lượng cộng lại đúng bằng tồn đầu kỳ.
+            var firstQuantity = decimal.Round(qty * 0.6m, 4);
+            var secondQuantity = qty - firstQuantity;
+            var firstExpiry = item.Code == "OIL-SP"
+                ? openingDate.AddMonths(6)
+                : openingDate.AddMonths(12);
+            var secondExpiry = item.Code == "OIL-SP"
+                ? openingDate.AddMonths(18)
+                : openingDate.AddMonths(18);
+
+            var firstLot = CreateLot(item, $"LOT-{item.Code}-OPEN-A", openingDate, firstExpiry,
+                "Tồn đầu kỳ - lô A");
+            var secondLot = CreateLot(item, $"LOT-{item.Code}-OPEN-B", openingDate, secondExpiry,
+                "Tồn đầu kỳ - lô B");
+            AddOpeningTransaction(item, _warehouses[warehouseCode].Id, firstQuantity, openingDate, firstLot);
+            AddOpeningTransaction(item, _warehouses[warehouseCode].Id, secondQuantity, openingDate, secondLot);
         }
 
         await _db.SaveChangesAsync();
+    }
+
+    private void AddOpeningTransaction(Item item, int warehouseId, decimal quantity, DateOnly date, ItemLot? lot)
+    {
+        _db.InventoryTransactions.Add(new InventoryTransaction
+        {
+            TransactionDate = date,
+            ItemId = item.Id,
+            WarehouseId = warehouseId,
+            Type = InventoryTransactionType.Opening,
+            Quantity = quantity,
+            UnitCost = item.StandardCost,
+            Amount = quantity * item.StandardCost,
+            Lot = lot,
+            ReferenceType = ReferenceType.Opening,
+            ReferenceNo = "SỐ DƯ ĐẦU KỲ",
+            Note = "Số dư đầu kỳ",
+            CreatedById = _admin.Id,
+            CreatedAt = date.ToDateTime(new TimeOnly(7, 0), DateTimeKind.Utc)
+        });
+    }
+
+    private ItemLot CreateLot(Item item, string lotNumber, DateOnly receivedDate, DateOnly? expiryDate, string? note)
+    {
+        var lot = new ItemLot
+        {
+            ItemId = item.Id,
+            LotNumber = lotNumber,
+            ReceivedDate = receivedDate,
+            ExpiryDate = expiryDate,
+            Note = note,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.ItemLots.Add(lot);
+        return lot;
     }
 
     private async Task SeedInventoryDocumentsAsync()
@@ -412,12 +458,22 @@ public class DbSeeder
         foreach (var (itemCode, qty, lineNote) in lines)
         {
             var item = _items[itemCode];
+            ItemLot? lot = null;
+            if (type == StockDocumentType.Receipt && item.IsLotTracked)
+            {
+                var lotNumber = $"LOT-{item.Code}-{date:yyMMdd}";
+                var expiryMonths = item.Code == "OIL-SP" ? 24 : 12;
+                lot = CreateLot(item, lotNumber, date, date.AddMonths(expiryMonths),
+                    $"Nhập kho ngày {date:dd/MM/yyyy}");
+            }
+
             document.Lines.Add(new StockDocumentLine
             {
                 ItemId = item.Id,
                 Quantity = qty,
                 UnitCost = item.StandardCost,
                 Amount = qty * item.StandardCost,
+                Lot = lot,
                 Note = lineNote
             });
         }
@@ -456,27 +512,50 @@ public class DbSeeder
             {
                 AddLedgerTransaction(date, line.ItemId, document.WarehouseId, InventoryTransactionType.GoodsReceipt,
                     line.Quantity, line.UnitCost, ReferenceType.StockDocument, document.Id, document.DocumentNo,
-                    note, poster!.Id);
+                    note, poster!.Id, lot: line.Lot);
             }
             else if (type == StockDocumentType.Issue)
             {
                 AddLedgerTransaction(date, line.ItemId, document.WarehouseId, InventoryTransactionType.GoodsIssue,
                     -line.Quantity, line.UnitCost, ReferenceType.StockDocument, document.Id, document.DocumentNo,
-                    note, poster!.Id);
+                    note, poster!.Id, lot: line.Lot);
             }
             else
             {
                 AddLedgerTransaction(date, line.ItemId, document.WarehouseId, InventoryTransactionType.TransferOut,
                     -line.Quantity, line.UnitCost, ReferenceType.StockDocument, document.Id, document.DocumentNo,
-                    note, poster!.Id);
+                    note, poster!.Id, lot: line.Lot);
                 AddLedgerTransaction(date, line.ItemId, document.DestinationWarehouseId!.Value,
                     InventoryTransactionType.TransferIn, line.Quantity, line.UnitCost,
-                    ReferenceType.StockDocument, document.Id, document.DocumentNo, note, poster!.Id);
+                    ReferenceType.StockDocument, document.Id, document.DocumentNo, note, poster!.Id, lot: line.Lot);
             }
         }
 
         await _db.SaveChangesAsync();
         return document;
+    }
+
+    private async Task SeedExpiredLotDemoAsync()
+    {
+        // Một lô dầu bôi trơn còn tồn nhưng đã quá hạn, tạo sau khi đã cấp phát
+        // để không bị tiêu thụ hết — phục vụ demo cảnh báo FEFO trên UI.
+        var receiptDate = _today.AddDays(-10);
+        var document = await AddStockDocumentAsync(StockDocumentType.Receipt, receiptDate,
+            "NVL", null, "OIL", new (string ItemCode, decimal Qty, string? Note)[]
+            {
+                ("OIL-SP", 200m, "Lô dầu quá hạn — dữ liệu demo cảnh báo FEFO")
+            }, DocumentStatus.Posted, _purchasing, _purchasing, _manager, _warehouse,
+            "Nhập lô dầu đã quá hạn (demo cảnh báo)");
+
+        foreach (var line in document.Lines)
+        {
+            if (line.Lot is not null)
+            {
+                line.Lot.ExpiryDate = _today.AddDays(-1);
+            }
+        }
+
+        await _db.SaveChangesAsync();
     }
 
     private async Task SeedProductionAsync()
@@ -625,6 +704,8 @@ public class DbSeeder
 
                     var unitCost = goodQty > 0 ? decimal.Round(postedCost / goodQty, 4) : 0;
                     var outputDate = definition.DueDate > _today ? _today : definition.DueDate;
+                    var outputLot = CreateLot(product, order.OrderNo, outputDate, null,
+                        $"Thành phẩm lệnh {order.OrderNo}");
                     _db.ProductionOutputs.Add(new ProductionOutput
                     {
                         ProductionOrderId = order.Id,
@@ -633,6 +714,7 @@ public class DbSeeder
                         DefectQuantity = defectQty,
                         UnitCost = unitCost,
                         TotalCost = postedCost,
+                        Lot = outputLot,
                         Note = "Nhập thành phẩm hoàn thành lệnh sản xuất",
                         CreatedById = _production.Id,
                         CreatedAt = Stamp(outputDate, 16)
@@ -641,7 +723,7 @@ public class DbSeeder
                     AddLedgerTransaction(outputDate, product.Id, _warehouses["TP"].Id,
                         InventoryTransactionType.ProductionReceipt, goodQty, unitCost,
                         ReferenceType.ProductionOrder, order.Id, order.OrderNo,
-                        "Nhập thành phẩm từ lệnh sản xuất", _production.Id, postedCost);
+                        "Nhập thành phẩm từ lệnh sản xuất", _production.Id, postedCost, outputLot);
 
                     order.ActualQuantity = goodQty;
                     order.DefectQuantity = defectQty;
@@ -683,14 +765,64 @@ public class DbSeeder
 
         foreach (var (item, quantity, unitCost, lineNote) in lineData)
         {
-            issue.Lines.Add(new MaterialIssueLine
+            if (!item.IsLotTracked)
             {
-                ItemId = item.Id,
-                Quantity = quantity,
-                UnitCost = unitCost,
-                Amount = decimal.Round(quantity * unitCost, 4),
-                Note = lineNote
-            });
+                issue.Lines.Add(new MaterialIssueLine
+                {
+                    ItemId = item.Id,
+                    Quantity = quantity,
+                    UnitCost = unitCost,
+                    Amount = decimal.Round(quantity * unitCost, 4),
+                    Note = lineNote
+                });
+                continue;
+            }
+
+            // Cấp phát theo FEFO: lấy lần lượt các lô có hạn dùng sớm nhất,
+            // tách dòng nếu một lô không đủ số lượng.
+            var remaining = quantity;
+            var availableLots = await GetAvailableLotsForSeedAsync(item.Id, _warehouses["NVL"].Id);
+            foreach (var (lot, lotQuantity) in availableLots)
+            {
+                if (remaining <= 0)
+                {
+                    break;
+                }
+
+                var take = Math.Min(remaining, lotQuantity);
+                if (take <= 0)
+                {
+                    continue;
+                }
+
+                issue.Lines.Add(new MaterialIssueLine
+                {
+                    ItemId = item.Id,
+                    Quantity = take,
+                    UnitCost = unitCost,
+                    Amount = decimal.Round(take * unitCost, 4),
+                    Lot = lot,
+                    Note = lineNote
+                });
+                remaining = decimal.Round(remaining - take, 4);
+            }
+
+            if (remaining > 0)
+            {
+                // Dữ liệu mẫu luôn đủ tồn; nhánh này chỉ để seed không vỡ nếu
+                // cấu hình tương lai thay đổi số lượng nhập.
+                var adjustmentLot = CreateLot(item, $"LOT-{item.Code}-ADJ-{issue.IssueNo}", date, null,
+                    "Lô bổ sung dữ liệu mẫu");
+                issue.Lines.Add(new MaterialIssueLine
+                {
+                    ItemId = item.Id,
+                    Quantity = remaining,
+                    UnitCost = unitCost,
+                    Amount = decimal.Round(remaining * unitCost, 4),
+                    Lot = adjustmentLot,
+                    Note = lineNote
+                });
+            }
         }
 
         issue.TotalAmount = issue.Lines.Sum(x => x.Amount);
@@ -725,7 +857,7 @@ public class DbSeeder
         {
             AddLedgerTransaction(date, line.ItemId, issue.WarehouseId, InventoryTransactionType.ProductionIssue,
                 -line.Quantity, line.UnitCost, ReferenceType.MaterialIssue, issue.Id, issue.IssueNo,
-                note, _warehouse.Id);
+                note, _warehouse.Id, lot: line.Lot);
         }
 
         order.ActualMaterialCost += issue.TotalAmount;
@@ -738,9 +870,28 @@ public class DbSeeder
         return issue.TotalAmount;
     }
 
+    private async Task<List<(ItemLot Lot, decimal Quantity)>> GetAvailableLotsForSeedAsync(int itemId,
+        int warehouseId)
+    {
+        var balances = await _db.InventoryTransactions
+            .Where(x => x.ItemId == itemId && x.WarehouseId == warehouseId && x.LotId != null)
+            .GroupBy(x => x.LotId!.Value)
+            .Select(g => new { LotId = g.Key, Quantity = g.Sum(x => x.Quantity) })
+            .ToListAsync();
+
+        var lotIds = balances.Where(x => x.Quantity > 0).Select(x => x.LotId).ToList();
+        var lots = await _db.ItemLots.Where(x => lotIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+        return balances
+            .Where(x => x.Quantity > 0 && lots.ContainsKey(x.LotId))
+            .Select(x => (Lot: lots[x.LotId], Quantity: x.Quantity))
+            .OrderBy(x => x.Lot.ExpiryDate ?? DateOnly.MaxValue)
+            .ThenBy(x => x.Lot.LotNumber)
+            .ToList();
+    }
+
     private void AddLedgerTransaction(DateOnly date, int itemId, int warehouseId, InventoryTransactionType type,
         decimal quantity, decimal unitCost, ReferenceType referenceType, int referenceId, string referenceNo,
-        string? note, string userId, decimal? amountOverride = null)
+        string? note, string userId, decimal? amountOverride = null, ItemLot? lot = null)
     {
         _db.InventoryTransactions.Add(new InventoryTransaction
         {
@@ -751,6 +902,7 @@ public class DbSeeder
             Quantity = quantity,
             UnitCost = unitCost,
             Amount = amountOverride ?? decimal.Round(quantity * unitCost, 4),
+            Lot = lot,
             ReferenceType = referenceType,
             ReferenceId = referenceId,
             ReferenceNo = referenceNo,

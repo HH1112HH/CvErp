@@ -19,6 +19,13 @@
     var canPostNow = issue.Status == DocumentStatus.Approved && canPost;
     var canCancelNow = issue.Status is DocumentStatus.Draft or DocumentStatus.Submitted or DocumentStatus.Approved && canCancel;
     var totalQuantity = issue.Lines.Sum(x => x.Quantity);
+    var today = DateOnly.FromDateTime(DateTime.Today);
+    var hasLots = issue.Lines.Any(x => x.Lot is not null);
+    var expiredLots = issue.Lines
+        .Select(x => x.Lot)
+        .Where(x => x?.ExpiryDate is not null && x.ExpiryDate < today)
+        .DistinctBy(x => x!.Id)
+        .ToList();
     string UserName(string? id) => id is not null && Model.UserNames.TryGetValue(id, out var name) ? name : "—";
 }
 <div class="page-header">
@@ -64,6 +71,17 @@
 
 <div class="row g-3">
     <div class="col-xl-8">
+        @if (expiredLots.Count > 0)
+        {
+            <div class="alert alert-warning d-flex gap-2 align-items-start">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <div>
+                    <strong>Phiếu cấp phát có lô đã quá hạn sử dụng.</strong>
+                    Hệ thống vẫn cho ghi sổ theo quyết định D029 nhưng đã ghi cảnh báo vào nhật ký:
+                    @string.Join(", ", expiredLots.Select(x => $"{x!.LotNumber} ({x.ExpiryDate:dd/MM/yyyy})")).
+                </div>
+            </div>
+        }
         <div class="card mb-3">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>Vật tư cấp phát</span>
@@ -77,6 +95,11 @@
                             <th>Mã NVL</th>
                             <th>Tên nguyên vật liệu</th>
                             <th>ĐVT</th>
+                            @if (hasLots)
+                            {
+                                <th>Số lô</th>
+                                <th>Hạn dùng</th>
+                            }
                             <th class="text-end">Số lượng</th>
                             <th class="text-end">Đơn giá</th>
                             <th class="text-end">Thành tiền</th>
@@ -85,17 +108,29 @@
                     <tbody>
                         @if (issue.Lines.Count == 0)
                         {
-                            <tr><td colspan="7"><div class="empty-state py-4"><i class="bi bi-inbox"></i><strong>Phiếu chưa có dòng vật tư</strong></div></td></tr>
+                            <tr><td colspan="@(hasLots ? 9 : 7)"><div class="empty-state py-4"><i class="bi bi-inbox"></i><strong>Phiếu chưa có dòng vật tư</strong></div></td></tr>
                         }
                         @{ var index = 0; }
                         @foreach (var line in issue.Lines.OrderBy(x => x.Item?.Code))
                         {
                             index++;
+                            var isExpired = line.Lot?.ExpiryDate is not null && line.Lot.ExpiryDate < today;
                             <tr>
                                 <td class="text-muted-sm">@index</td>
                                 <td class="strong-code">@line.Item?.Code</td>
                                 <td class="fw-semibold">@line.Item?.Name</td>
                                 <td>@line.Item?.Unit</td>
+                                @if (hasLots)
+                                {
+                                    <td class="strong-code">
+                                        @(line.Lot?.LotNumber ?? "—")
+                                        @if (isExpired)
+                                        {
+                                            <span class="badge text-bg-danger ms-1">Quá hạn</span>
+                                        }
+                                    </td>
+                                    <td>@(line.Lot?.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                }
                                 <td class="num">@UiText.Qty(line.Quantity)</td>
                                 <td class="num">@UiText.Money(line.UnitCost)</td>
                                 <td class="num fw-semibold">@UiText.Money(line.Amount)</td>
@@ -104,7 +139,7 @@
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td colspan="6" class="text-end fw-semibold">Tổng cộng</td>
+                            <td colspan="@(hasLots ? 8 : 6)" class="text-end fw-semibold">Tổng cộng</td>
                             <td class="num fw-bold text-brand">@UiText.Money(issue.TotalAmount) đ</td>
                         </tr>
                     </tfoot>

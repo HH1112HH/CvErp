@@ -17,6 +17,8 @@ public class InventoryTransaction
     public decimal Quantity { get; set; }
     public decimal UnitCost { get; set; }
     public decimal Amount { get; set; }
+    public int? LotId { get; set; }
+    public ItemLot? Lot { get; set; }
     public ReferenceType ReferenceType { get; set; }
     public int? ReferenceId { get; set; }
     public string ReferenceNo { get; set; } = string.Empty;

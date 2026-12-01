@@ -19,15 +19,17 @@ public class StockDocumentsController : BaseController
     private readonly WorkflowService _workflow;
     private readonly InventoryService _inventory;
     private readonly AuditService _audit;
+    private readonly LotService _lots;
 
     public StockDocumentsController(AppDbContext db, NumberSequenceService numbers, WorkflowService workflow,
-        InventoryService inventory, AuditService audit)
+        InventoryService inventory, AuditService audit, LotService lots)
     {
         _db = db;
         _numbers = numbers;
         _workflow = workflow;
         _inventory = inventory;
         _audit = audit;
+        _lots = lots;
     }
 
     public async Task<IActionResult> Index(StockDocumentType? type, DocumentStatus? status, string? search,
@@ -95,6 +97,8 @@ public class StockDocumentsController : BaseController
             .Include(x => x.Supplier)
             .Include(x => x.Lines)
             .ThenInclude(x => x.Item)
+            .Include(x => x.Lines)
+            .ThenInclude(x => x.Lot)
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (document is null)
@@ -170,15 +174,18 @@ public class StockDocumentsController : BaseController
             .ToDictionaryAsync(x => x.Id);
         foreach (var line in model.Lines.Where(x => x.Quantity > 0 && x.ItemId > 0))
         {
-            var unitCost = line.UnitCost > 0 ? line.UnitCost : items[line.ItemId].StandardCost;
-            document.Lines.Add(new StockDocumentLine
+            var item = items[line.ItemId];
+            var unitCost = line.UnitCost > 0 ? line.UnitCost : item.StandardCost;
+            var documentLine = new StockDocumentLine
             {
                 ItemId = line.ItemId,
                 Quantity = line.Quantity,
                 UnitCost = unitCost,
                 Amount = decimal.Round(line.Quantity * unitCost, 4),
                 Note = line.Note?.Trim()
-            });
+            };
+            await ApplyLotAsync(documentLine, item, line, model);
+            document.Lines.Add(documentLine);
         }
 
         document.TotalAmount = document.Lines.Sum(x => x.Amount);
@@ -197,6 +204,7 @@ public class StockDocumentsController : BaseController
     {
         var document = await _db.StockDocuments.AsNoTracking()
             .Include(x => x.Lines)
+            .ThenInclude(x => x.Lot)
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (document is null)
@@ -225,6 +233,9 @@ public class StockDocumentsController : BaseController
                 ItemId = x.ItemId,
                 Quantity = x.Quantity,
                 UnitCost = x.UnitCost,
+                LotId = x.LotId,
+                LotNumber = x.Lot?.LotNumber,
+                ExpiryDate = x.Lot?.ExpiryDate,
                 Note = x.Note
             }).ToList()
         };
@@ -280,15 +291,18 @@ public class StockDocumentsController : BaseController
             .ToDictionaryAsync(x => x.Id);
         foreach (var line in model.Lines.Where(x => x.Quantity > 0 && x.ItemId > 0))
         {
-            var unitCost = line.UnitCost > 0 ? line.UnitCost : items[line.ItemId].StandardCost;
-            document.Lines.Add(new StockDocumentLine
+            var item = items[line.ItemId];
+            var unitCost = line.UnitCost > 0 ? line.UnitCost : item.StandardCost;
+            var documentLine = new StockDocumentLine
             {
                 ItemId = line.ItemId,
                 Quantity = line.Quantity,
                 UnitCost = unitCost,
                 Amount = decimal.Round(line.Quantity * unitCost, 4),
                 Note = line.Note?.Trim()
-            });
+            };
+            await ApplyLotAsync(documentLine, item, line, model);
+            document.Lines.Add(documentLine);
         }
 
         document.TotalAmount = document.Lines.Sum(x => x.Amount);
@@ -416,10 +430,59 @@ public class StockDocumentsController : BaseController
         }
 
         var itemIds = lines.Select(x => x.ItemId).Where(x => x > 0).Distinct().ToList();
-        var validItems = await _db.Items.CountAsync(x => itemIds.Contains(x.Id));
-        if (validItems != itemIds.Count)
+        var items = await _db.Items.Where(x => itemIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+        if (items.Count != itemIds.Count)
         {
             ModelState.AddModelError(nameof(model.Lines), "Có dòng vật tư không hợp lệ.");
+            return;
+        }
+
+        foreach (var line in lines.Where(x => x.ItemId > 0))
+        {
+            if (!items.TryGetValue(line.ItemId, out var item) || !item.IsLotTracked)
+            {
+                continue;
+            }
+
+            if (model.Type == StockDocumentType.Receipt)
+            {
+                if (string.IsNullOrWhiteSpace(line.LotNumber))
+                {
+                    ModelState.AddModelError(nameof(model.Lines),
+                        $"Vật tư \"{item.Name}\" quản lý lô — vui lòng nhập số lô.");
+                }
+            }
+            else if (line.LotId is null)
+            {
+                ModelState.AddModelError(nameof(model.Lines),
+                    $"Vật tư \"{item.Name}\" quản lý lô — vui lòng chọn lô xuất.");
+            }
+            else if (!await _db.ItemLots.AnyAsync(x => x.Id == line.LotId && x.ItemId == item.Id))
+            {
+                ModelState.AddModelError(nameof(model.Lines),
+                    $"Lô đã chọn của vật tư \"{item.Name}\" không hợp lệ.");
+            }
+        }
+    }
+
+    private async Task ApplyLotAsync(StockDocumentLine documentLine, Item item, StockDocumentLineEditModel line,
+        StockDocumentEditViewModel model)
+    {
+        if (!item.IsLotTracked)
+        {
+            documentLine.Lot = null;
+            return;
+        }
+
+        if (model.Type == StockDocumentType.Receipt)
+        {
+            documentLine.Lot = await _lots.GetOrCreateAsync(item.Id, line.LotNumber ?? string.Empty,
+                line.ExpiryDate, model.SupplierId, model.DocumentDate);
+        }
+        else
+        {
+            documentLine.Lot = await _db.ItemLots
+                .FirstOrDefaultAsync(x => x.Id == line.LotId && x.ItemId == item.Id);
         }
     }
 
@@ -428,5 +491,9 @@ public class StockDocumentsController : BaseController
         model.WarehouseOptions = await ErpLookups.WarehouseOptionsAsync(_db, false, model.WarehouseId);
         model.SupplierOptions = await ErpLookups.SupplierOptionsAsync(_db, false, model.SupplierId);
         model.ItemOptions = await ErpLookups.ItemOptionsAsync(_db, false);
+        model.LotTrackedItemIds = (await _db.Items.AsNoTracking()
+            .Where(x => x.IsLotTracked)
+            .Select(x => x.Id)
+            .ToListAsync()).ToHashSet();
     }
 }

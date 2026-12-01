@@ -14,7 +14,7 @@
 
 ## Dashboard Power BI — 3 trang
 
-Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo, 2 bảng chiều, 8 quan hệ và 30 measure DAX.
+Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 7 view báo cáo, 2 bảng chiều, 8 quan hệ và 30 measure DAX.
 
 | Trang | Nội dung chính |
 |---|---|
@@ -163,6 +163,33 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Phiếu vượt hạn mức vai trò bị chặn và yêu cầu chuyển cấp cao hơn</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/26-expired-lot-warning.png" alt="Cảnh báo lô quá hạn khi xuất kho" />
+      <br /><sub>Lô quá hạn được FEFO chọn trước và hiển thị cảnh báo — vẫn cho xuất theo D029</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/27-fefo-lot-suggestion.png" alt="Gợi ý lô theo FEFO" />
+      <br /><sub>Danh sách lô tự chọn theo hạn sử dụng sớm nhất, kèm tồn riêng của từng lô</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/28-document-expired-lot.png" alt="Chứng từ có lô quá hạn" />
+      <br /><sub>Chi tiết chứng từ hiển thị số lô, hạn dùng và cảnh báo lô quá hạn</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/29-posted-expired-lot-document.png" alt="Chứng từ đã ghi sổ với lô quá hạn" />
+      <br /><sub>Ghi sổ thành công; audit log ghi kèm số lô quá hạn để truy vết</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/30-receipt-lot-entry.png" alt="Nhập số lô và hạn dùng khi nhập kho" />
+      <br /><sub>Phiếu nhập: vật tư quản lý lô bắt buộc nhập số lô, hạn dùng tùy chọn</sub>
+    </td>
+    <td width="50%"></td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -212,7 +239,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **File mẫu:** tải trực tiếp từ ứng dụng, có sheet `HuongDan`; mỗi dòng là một bản ghi.
 - **Kiểm tra trước khi ghi:** đọc toàn bộ file, validate từng dòng và chỉ ghi khi không còn lỗi. File có lỗi sẽ báo theo **số dòng Excel** và không tạo bản ghi/chứng từ nào.
 - **Danh mục vật tư:** bắt buộc Mã/Tên/ĐVT; chặn mã trùng trong file hoặc đã tồn tại; tùy chọn *Cập nhật vật tư đã tồn tại* để cập nhật thông tin thay vì báo lỗi.
-- **Phiếu nhập kho:** chọn ngày, kho, nhà cung cấp; kiểm tra mã vật tư tồn tại/đang hoạt động, số lượng > 0, đơn giá không âm, không lặp mã. Đơn giá trống dùng đơn giá chuẩn. Phiếu tạo ở trạng thái **Nháp** để tiếp tục trình duyệt/ghi sổ.
+- **Phiếu nhập kho:** chọn ngày, kho, nhà cung cấp; kiểm tra mã vật tư tồn tại/đang hoạt động, số lượng > 0, đơn giá không âm, không lặp mã + số lô. Đơn giá trống dùng đơn giá chuẩn. Vật tư quản lý lô bắt buộc nhập **Số lô**, có thể kèm **Hạn dùng** (`dd/MM/yyyy`). Phiếu tạo ở trạng thái **Nháp** để tiếp tục trình duyệt/ghi sổ.
 - **Giới hạn:** 5 MB và 500 dòng/lần; chỉ hỗ trợ `.xlsx`, dùng ClosedXML.
 
 ### Giá vốn bình quân di động
@@ -223,6 +250,15 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Giao diện:** cột **Giá vốn BQ** trên phiếu xuất/điều chuyển/cấp phát được khóa và tự điền theo kho đã chọn; phiếu nhập vẫn cho nhập đơn giá.
 - **Báo cáo:** thẻ kho, tồn kho và Power BI đọc `UnitCost`/`Amount` thực tế trong sổ cái; `StandardCost` chỉ còn là giá tham chiếu cho BOM/định mức và giá nhập mặc định.
 - **Không migration:** giá vốn suy ra từ sổ cái và được chốt vào từng giao dịch khi ghi sổ.
+
+### Quản lý lô & hạn sử dụng (FEFO)
+
+- **Bật theo vật tư:** `Item.IsLotTracked`; bảng `ItemLots` lưu số lô, ngày sản xuất, hạn sử dụng, nhà cung cấp và ngày nhận. Lô gắn vào dòng chứng từ và sổ cái (`LotId`).
+- **Nhập kho:** vật tư quản lý lô bắt buộc nhập số lô; hạn dùng có thể để trống. File Excel phiếu nhập có thêm cột **Số lô**, **Hạn dùng**; dòng thiếu lô bị báo lỗi theo số dòng.
+- **Xuất kho / điều chuyển / cấp phát:** UI tải danh sách lô còn tồn trong kho, **tự chọn lô FEFO** (hạn sử dụng sớm nhất trước, lô không hạn xếp cuối). Server chặn nếu số lượng vượt tồn **của riêng lô**, kể cả khi tổng tồn vật tư còn đủ.
+- **Lô quá hạn:** hiển thị cảnh báo đỏ và **vẫn cho xuất** theo D029; audit log ghi kèm số lô/hạn dùng để truy vết.
+- **Điều chuyển:** giữ nguyên lô ở cả kho xuất và kho nhận; **giá vốn vẫn bình quân di động theo kho** (D028), lô chỉ phục vụ truy xuất và hạn dùng.
+- **Báo cáo:** view `vw_LotExpiry` trả tồn theo lô, số ngày đến hạn, cờ `IsExpired`/`IsExpiringSoon` cho Power BI.
 
 ### Phân quyền duyệt: maker ≠ checker + hạn mức giá trị
 
@@ -266,6 +302,7 @@ CV_ERP/
 - **Thông báo bền vững:** cảnh báo lưu trong database với khóa chống trùng theo vật tư; trạng thái đọc theo từng user nên tắt trình duyệt hay đổi máy vẫn đọc lại được.
 - **Excel all-or-nothing:** đọc và validate toàn bộ file trước; chỉ mở transaction ghi khi không còn lỗi, nên file lỗi không để lại dữ liệu nửa vời.
 - **Giá vốn bình quân di động:** suy ra từ sổ cái theo từng kho; xuất kho/điều chuyển/cấp phát chốt lại đơn giá thực tế khi ghi sổ, tránh lệch giá do đơn giá chuẩn cũ.
+- **Lô là chiều truy xuất, không phải chiều giá:** tồn và giá vốn vẫn tổng hợp từ sổ cái; lô quyết định xuất lô nào (FEFO) và hạn dùng, không thay đổi công thức bình quân theo kho.
 - **PWA an toàn:** service worker chỉ precache `offline.html`, icon và manifest; tài nguyên tĩnh dùng cache-first; navigation luôn ưu tiên mạng và trả trang offline khi mất kết nối.
 
 ## Luồng nghiệp vụ
@@ -377,7 +414,7 @@ dotnet run --project src/CvErp.Web --urls http://localhost:5088
 powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 ```
 
-Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 6 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 7 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
 
 ### Backup và reset dữ liệu demo
 
@@ -434,9 +471,10 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 - 20 vật tư / thành phẩm: 12 nguyên vật liệu (xơ cotton, xơ polyester, hóa chất, bao bì) và 8 thành phẩm sợi (CVCM, CVCD, TCCM, TCCD, RECY — Ne 30 và Ne 26); 3 kho, 5 nhà cung cấp.
 - 5 định mức BOM cho 5 dòng sợi Ne 30.
 - 60 lệnh sản xuất = 12 tháng × 5 dòng sợi; tháng hiện tại có đủ 5 trạng thái (Nháp → Chờ duyệt → Đã duyệt → Đang sản xuất → Hoàn thành).
-- 30 chứng từ kho (26 phiếu nhập đã ghi sổ, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ).
+- 31 chứng từ kho (27 phiếu nhập đã ghi sổ — gồm 1 phiếu nhập lô dầu quá hạn demo, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ).
 - 58 phiếu cấp phát vật tư (57 đã ghi sổ, 1 chờ duyệt), 56 phiếu ghi nhận sản lượng.
-- 527 giao dịch sổ cái kho, tổng sản lượng tốt 12 tháng khoảng 10.973 tấn.
+- 148 lô vật tư (xơ cotton/polyester/dầu) với hạn sử dụng; các lô được cấp phát theo FEFO, còn 1 lô dầu bôi trơn đã quá hạn 200 kg để demo cảnh báo.
+- Khoảng 606 giao dịch sổ cái kho, tổng sản lượng tốt 12 tháng khoảng 10.973 tấn.
 - 1 vật tư dưới định mức theo tổng tồn (dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
 - Audit log mẫu cho các thao tác chính.
 
@@ -450,21 +488,22 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 |---|---|
 | `GET /Stock/ItemInfo?itemId=1` | Mã, tên, ĐVT, đơn giá chuẩn của vật tư |
 | `GET /Stock/Availability?warehouseId=1&itemId=1` | Tồn khả dụng theo kho |
+| `GET /Stock/Lots?warehouseId=1&itemId=1` | Danh sách lô còn tồn, sắp xếp FEFO, kèm cờ quá hạn/sắp hết hạn |
 | `GET /Stock/ResolveBarcode?code=CVERP:ITEM:OIL-SP` | Tra QR/mã vật tư, tồn tổng và tồn theo từng kho |
 | `GET /ProductionOrders/BomPreview?productId=18&quantity=10` | Nhu cầu vật tư theo BOM cho số lượng kế hoạch |
 | `GET /Notifications/Latest` | Số thông báo chưa đọc và 6 thông báo mới nhất cho chuông |
 
 ## Kiểm thử tự động
 
-48 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+62 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng**.
 
-Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 6 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 7 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 
@@ -489,6 +528,10 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Import phiếu nhập 2 dòng → tạo phiếu Nháp, đúng kho/NCC/tổng tiền; kiểm tra role kho chỉ thấy luồng phiếu nhập.
 - Giá vốn bình quân: nhập 10 kg @ 10.000 và 10 kg @ 20.000; xuất 5 kg → ghi sổ dùng 15.000 đ/kg, thẻ kho và tổng tiền đúng; điều chuyển giữ nguyên giá vốn nguồn.
 - Phân quyền duyệt: admin lập phiếu → trình duyệt → tự duyệt bị chặn với cảnh báo trên UI và thông báo server; manager duyệt hộ thành công; phiếu vượt hạn mức của manager bị chặn; sửa hạn mức tại `/Users/ApprovalLimits` và kiểm tra audit log.
+- Quản lý lô: lập phiếu xuất COT-VN → danh sách lô tự chọn FEFO; đổi sang OIL-SP → lô quá hạn được chọn kèm cảnh báo đỏ; lưu → trình duyệt → manager duyệt → kho ghi sổ thành công; tồn lô giảm 200 → 190 kg và audit log ghi "lô quá hạn".
+- Nhập kho: chọn vật tư quản lý lô → ô Số lô bắt buộc, Hạn dùng tùy chọn; lưu nháp thành công.
+- Nhập Excel phiếu nhập: file mẫu có cột Số lô/Hạn dùng; dòng thiếu lô của vật tư quản lý lô bị báo lỗi theo số dòng.
+- Kiểm tra `vw_LotExpiry`: 77 dòng tồn lô, cờ quá hạn/sắp hết hạn đúng với lô dầu demo.
 - Kiểm tra PWA: manifest, service worker active, icon; dừng server và điều hướng trang nghiệp vụ → hiển thị trang offline, không lộ nội dung cũ.
 - Kiểm tra responsive ở 390×844: topbar, KPI, bảng cuộn ngang, sidebar drawer.
 
@@ -502,11 +545,12 @@ src/CvErp.Domain/
 
 src/CvErp.Infrastructure/
   Data/                # AppDbContext, AppDbContextFactory, DbSeeder
-  Migrations/          # InitialCreate, AddNotifications, AddApprovalLimits
+  Migrations/          # InitialCreate, AddNotifications, AddApprovalLimits, AddLotTracking
   Services/            # InventoryService, ProductionService, WorkflowService,
                        # NumberSequenceService, AuditService, ReportingService,
-                       # NotificationService, ExcelImportService,
-                       # InventoryCostingService
+                       # NotificationService, LotService, InventoryQueryService,
+                       # ExcelImportService (facade), ItemExcelImportService,
+                       # ReceiptExcelImportService, InventoryCostingService
   Reporting/           # Report models
   Common/              # BusinessRuleException, UserContext
 
@@ -532,12 +576,12 @@ src/CvErp.Web/
 
 ## Hạn chế và hướng phát triển
 
-- Chưa quản lý lô/serial, hạn sử dụng; giá vốn đang dùng **bình quân di động theo kho**, chưa hỗ trợ FIFO.
+- Quản lý **lô và hạn sử dụng** (FEFO); chưa quản lý serial. Lô quá hạn chỉ cảnh báo và vẫn cho xuất; giá vốn vẫn là **bình quân di động theo kho**, chưa hỗ trợ FIFO theo lô.
 - Chưa có đa tiền tệ, đa ngôn ngữ và phân quyền theo phòng ban/chi nhánh.
 - Hạn mức duyệt hiện cấu hình **theo vai trò** (chưa theo từng người dùng, chi nhánh hoặc loại chứng từ).
 - Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
 - Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
-- Kiểm thử tự động phủ 48 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
+- Kiểm thử tự động phủ 62 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

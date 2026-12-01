@@ -11,6 +11,8 @@ public class ProductionOutput
     public decimal DefectQuantity { get; set; }
     public decimal UnitCost { get; set; }
     public decimal TotalCost { get; set; }
+    public int? LotId { get; set; }
+    public ItemLot? Lot { get; set; }
     public string? Note { get; set; }
     public string CreatedById { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

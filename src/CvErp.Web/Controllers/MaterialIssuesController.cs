@@ -84,6 +84,7 @@ public class MaterialIssuesController : BaseController
             .Include(x => x.ProductionOrder).ThenInclude(x => x!.Materials).ThenInclude(x => x.Item)
             .Include(x => x.Warehouse)
             .Include(x => x.Lines).ThenInclude(x => x.Item)
+            .Include(x => x.Lines).ThenInclude(x => x.Lot)
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (issue is null)
@@ -227,13 +228,15 @@ public class MaterialIssuesController : BaseController
             .ToDictionaryAsync(x => x.Id);
         foreach (var line in model.Lines.Where(x => x.ItemId > 0 && x.Quantity > 0))
         {
-            var unitCost = line.UnitCost > 0 ? line.UnitCost : items[line.ItemId].StandardCost;
+            var item = items[line.ItemId];
+            var unitCost = line.UnitCost > 0 ? line.UnitCost : item.StandardCost;
             issue.Lines.Add(new MaterialIssueLine
             {
                 ItemId = line.ItemId,
                 Quantity = line.Quantity,
                 UnitCost = unitCost,
                 Amount = decimal.Round(line.Quantity * unitCost, 4),
+                LotId = item.IsLotTracked ? line.LotId : null,
                 Note = line.Note?.Trim()
             });
         }
@@ -282,6 +285,7 @@ public class MaterialIssuesController : BaseController
                 ItemId = x.ItemId,
                 Quantity = x.Quantity,
                 UnitCost = x.UnitCost,
+                LotId = x.LotId,
                 Note = x.Note
             }).ToList()
         };
@@ -335,13 +339,15 @@ public class MaterialIssuesController : BaseController
             .ToDictionaryAsync(x => x.Id);
         foreach (var line in model.Lines.Where(x => x.ItemId > 0 && x.Quantity > 0))
         {
-            var unitCost = line.UnitCost > 0 ? line.UnitCost : items[line.ItemId].StandardCost;
+            var item = items[line.ItemId];
+            var unitCost = line.UnitCost > 0 ? line.UnitCost : item.StandardCost;
             issue.Lines.Add(new MaterialIssueLine
             {
                 ItemId = line.ItemId,
                 Quantity = line.Quantity,
                 UnitCost = unitCost,
                 Amount = decimal.Round(line.Quantity * unitCost, 4),
+                LotId = item.IsLotTracked ? line.LotId : null,
                 Note = line.Note?.Trim()
             });
         }
@@ -459,10 +465,26 @@ public class MaterialIssuesController : BaseController
         }
 
         var itemIds = lines.Select(x => x.ItemId).Where(x => x > 0).Distinct().ToList();
-        var validItems = await _db.Items.CountAsync(x => itemIds.Contains(x.Id));
-        if (validItems != itemIds.Count)
+        var items = await _db.Items.Where(x => itemIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+        if (items.Count != itemIds.Count)
         {
             ModelState.AddModelError(nameof(model.Lines), "Có dòng vật tư không hợp lệ.");
+            return order;
+        }
+
+        foreach (var line in lines.Where(x => x.ItemId > 0 && items.TryGetValue(x.ItemId, out var item) && item.IsLotTracked))
+        {
+            var item = items[line.ItemId];
+            if (line.LotId is null)
+            {
+                ModelState.AddModelError(nameof(model.Lines),
+                    $"Vật tư \"{item.Name}\" quản lý lô — vui lòng chọn lô xuất.");
+            }
+            else if (!await _db.ItemLots.AnyAsync(x => x.Id == line.LotId && x.ItemId == item.Id))
+            {
+                ModelState.AddModelError(nameof(model.Lines),
+                    $"Lô đã chọn của vật tư \"{item.Name}\" không hợp lệ.");
+            }
         }
 
         if (order is not null)
@@ -492,5 +514,9 @@ public class MaterialIssuesController : BaseController
 
         model.WarehouseOptions = await ErpLookups.WarehouseOptionsAsync(_db, true, model.WarehouseId);
         model.ItemOptions = await ErpLookups.ItemOptionsAsync(_db, true, ItemType.RawMaterial);
+        model.LotTrackedItemIds = (await _db.Items.AsNoTracking()
+            .Where(x => x.IsLotTracked)
+            .Select(x => x.Id)
+            .ToListAsync()).ToHashSet();
     }
 }

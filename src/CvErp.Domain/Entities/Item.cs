@@ -14,8 +14,13 @@ public class Item
     public decimal MinStock { get; set; }
     public decimal StandardCost { get; set; }
     public bool IsActive { get; set; } = true;
+
+    /// <summary>Vật tư có bắt buộc quản lý lô/số lô khi nhập — xuất hay không.</summary>
+    public bool IsLotTracked { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<BomLine> BomLines { get; set; } = new List<BomLine>();
     public ICollection<InventoryTransaction> InventoryTransactions { get; set; } = new List<InventoryTransaction>();
+    public ICollection<ItemLot> Lots { get; set; } = new List<ItemLot>();
 }

@@ -159,6 +159,7 @@ public class ItemsController : BaseController
             MinStock = model.MinStock,
             StandardCost = model.StandardCost,
             IsActive = model.IsActive,
+            IsLotTracked = model.IsLotTracked,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -191,7 +192,8 @@ public class ItemsController : BaseController
             Type = item.Type,
             MinStock = item.MinStock,
             StandardCost = item.StandardCost,
-            IsActive = item.IsActive
+            IsActive = item.IsActive,
+            IsLotTracked = item.IsLotTracked
         });
     }
 
@@ -225,6 +227,7 @@ public class ItemsController : BaseController
         item.MinStock = model.MinStock;
         item.StandardCost = model.StandardCost;
         item.IsActive = model.IsActive;
+        item.IsLotTracked = model.IsLotTracked;
 
         await _db.SaveChangesAsync();
         await _audit.LogAsync(CurrentUser, "UPDATE", nameof(Item), item.Id.ToString(),

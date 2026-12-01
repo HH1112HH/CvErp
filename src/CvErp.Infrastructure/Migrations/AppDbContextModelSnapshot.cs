@@ -285,6 +285,9 @@ namespace CvErp.Infrastructure.Migrations
                     b.Property<int>("ItemId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("LotId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Note")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
@@ -321,6 +324,8 @@ namespace CvErp.Infrastructure.Migrations
 
                     b.HasIndex("WarehouseId");
 
+                    b.HasIndex("LotId", "WarehouseId");
+
                     b.HasIndex("ReferenceType", "ReferenceId");
 
                     b.HasIndex("ItemId", "WarehouseId", "TransactionDate");
@@ -352,6 +357,9 @@ namespace CvErp.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsLotTracked")
+                        .HasColumnType("bit");
+
                     b.Property<decimal>("MinStock")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
@@ -379,6 +387,53 @@ namespace CvErp.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Items");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.ItemLot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("ExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LotNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateOnly?>("ManufacturingDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateOnly?>("ReceivedDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SupplierId");
+
+                    b.HasIndex("ItemId", "ExpiryDate");
+
+                    b.HasIndex("ItemId", "LotNumber")
+                        .IsUnique();
+
+                    b.ToTable("ItemLots");
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.MaterialIssue", b =>
@@ -484,6 +539,9 @@ namespace CvErp.Infrastructure.Migrations
                     b.Property<int>("ItemId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("LotId")
+                        .HasColumnType("int");
+
                     b.Property<int>("MaterialIssueId")
                         .HasColumnType("int");
 
@@ -502,6 +560,8 @@ namespace CvErp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ItemId");
+
+                    b.HasIndex("LotId");
 
                     b.HasIndex("MaterialIssueId");
 
@@ -775,6 +835,9 @@ namespace CvErp.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<int?>("LotId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Note")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
@@ -794,6 +857,8 @@ namespace CvErp.Infrastructure.Migrations
                         .HasColumnType("decimal(18,4)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LotId");
 
                     b.HasIndex("ProductionOrderId");
 
@@ -911,6 +976,9 @@ namespace CvErp.Infrastructure.Migrations
                     b.Property<int>("ItemId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("LotId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Note")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
@@ -929,6 +997,8 @@ namespace CvErp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ItemId");
+
+                    b.HasIndex("LotId");
 
                     b.HasIndex("StockDocumentId");
 
@@ -1195,6 +1265,11 @@ namespace CvErp.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CvErp.Domain.Entities.ItemLot", "Lot")
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CvErp.Domain.Entities.Warehouse", "Warehouse")
                         .WithMany("InventoryTransactions")
                         .HasForeignKey("WarehouseId")
@@ -1203,7 +1278,27 @@ namespace CvErp.Infrastructure.Migrations
 
                     b.Navigation("Item");
 
+                    b.Navigation("Lot");
+
                     b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.ItemLot", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.Item", "Item")
+                        .WithMany("Lots")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CvErp.Domain.Entities.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Item");
+
+                    b.Navigation("Supplier");
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.MaterialIssue", b =>
@@ -1233,6 +1328,11 @@ namespace CvErp.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CvErp.Domain.Entities.ItemLot", "Lot")
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CvErp.Domain.Entities.MaterialIssue", "MaterialIssue")
                         .WithMany("Lines")
                         .HasForeignKey("MaterialIssueId")
@@ -1240,6 +1340,8 @@ namespace CvErp.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Item");
+
+                    b.Navigation("Lot");
 
                     b.Navigation("MaterialIssue");
                 });
@@ -1303,11 +1405,18 @@ namespace CvErp.Infrastructure.Migrations
 
             modelBuilder.Entity("CvErp.Domain.Entities.ProductionOutput", b =>
                 {
+                    b.HasOne("CvErp.Domain.Entities.ItemLot", "Lot")
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CvErp.Domain.Entities.ProductionOrder", "ProductionOrder")
                         .WithMany("Outputs")
                         .HasForeignKey("ProductionOrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Lot");
 
                     b.Navigation("ProductionOrder");
                 });
@@ -1345,6 +1454,11 @@ namespace CvErp.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CvErp.Domain.Entities.ItemLot", "Lot")
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CvErp.Domain.Entities.StockDocument", "StockDocument")
                         .WithMany("Lines")
                         .HasForeignKey("StockDocumentId")
@@ -1352,6 +1466,8 @@ namespace CvErp.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Item");
+
+                    b.Navigation("Lot");
 
                     b.Navigation("StockDocument");
                 });
@@ -1417,6 +1533,8 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("BomLines");
 
                     b.Navigation("InventoryTransactions");
+
+                    b.Navigation("Lots");
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.MaterialIssue", b =>

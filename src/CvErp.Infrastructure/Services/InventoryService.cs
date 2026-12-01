@@ -14,12 +14,15 @@ public class InventoryService
     private readonly AppDbContext _db;
     private readonly AuditService _audit;
     private readonly InventoryCostingService _costing;
+    private readonly InventoryQueryService _inventoryQuery;
 
-    public InventoryService(AppDbContext db, AuditService audit, InventoryCostingService costing)
+    public InventoryService(AppDbContext db, AuditService audit, InventoryCostingService costing,
+        InventoryQueryService inventoryQuery)
     {
         _db = db;
         _audit = audit;
         _costing = costing;
+        _inventoryQuery = inventoryQuery;
     }
 
     public async Task PostStockDocumentAsync(int documentId, UserContext user)
@@ -29,6 +32,8 @@ public class InventoryService
         var document = await _db.StockDocuments
             .Include(x => x.Lines)
             .ThenInclude(x => x.Item)
+            .Include(x => x.Lines)
+            .ThenInclude(x => x.Lot)
             .FirstOrDefaultAsync(x => x.Id == documentId)
             ?? throw new BusinessRuleException("Không tìm thấy chứng từ kho.");
 
@@ -56,6 +61,8 @@ public class InventoryService
         }
 
         var lines = document.Lines;
+        ValidateLotLines(lines);
+
         var averageCosts = document.Type == StockDocumentType.Receipt
             ? new Dictionary<int, decimal>()
             : await _costing.GetAverageUnitCostsAsync(document.WarehouseId, lines.Select(x => x.ItemId));
@@ -95,6 +102,7 @@ public class InventoryService
             await EnsureStockAvailableAsync(document.WarehouseId, lines
                 .GroupBy(x => x.ItemId)
                 .Select(g => new StockDemand(g.Key, g.Sum(x => x.Quantity), g.First().Item?.Name ?? $"#{g.Key}")));
+            await EnsureLotStockAvailableAsync(document.WarehouseId, lines);
         }
 
         var now = DateTime.UtcNow;
@@ -130,7 +138,7 @@ public class InventoryService
         }
 
         await _audit.LogAsync(user, "POST", nameof(StockDocument), document.Id.ToString(),
-            $"Ghi sổ {TypeName(document.Type)} {document.DocumentNo}");
+            $"Ghi sổ {TypeName(document.Type)} {document.DocumentNo}{ExpiredLotNote(lines)}");
     }
 
     public async Task PostMaterialIssueAsync(int materialIssueId, UserContext user)
@@ -139,6 +147,7 @@ public class InventoryService
 
         var issue = await _db.MaterialIssues
             .Include(x => x.Lines).ThenInclude(x => x.Item)
+            .Include(x => x.Lines).ThenInclude(x => x.Lot)
             .Include(x => x.ProductionOrder)
             .FirstOrDefaultAsync(x => x.Id == materialIssueId)
             ?? throw new BusinessRuleException("Không tìm thấy phiếu cấp phát.");
@@ -160,6 +169,8 @@ public class InventoryService
         {
             throw new BusinessRuleException("Phiếu cấp phát không có dòng vật tư.");
         }
+
+        ValidateLotLines(issue.Lines);
 
         var averageCosts = await _costing.GetAverageUnitCostsAsync(
             issue.WarehouseId, issue.Lines.Select(x => x.ItemId));
@@ -185,6 +196,7 @@ public class InventoryService
         await EnsureStockAvailableAsync(issue.WarehouseId, issue.Lines
             .GroupBy(x => x.ItemId)
             .Select(g => new StockDemand(g.Key, g.Sum(x => x.Quantity), g.First().Item?.Name ?? $"#{g.Key}")));
+        await EnsureLotStockAvailableAsync(issue.WarehouseId, issue.Lines);
 
         var total = issue.Lines.Sum(x => x.Amount);
         var now = DateTime.UtcNow;
@@ -199,6 +211,7 @@ public class InventoryService
                 Quantity = -line.Quantity,
                 UnitCost = line.UnitCost,
                 Amount = -line.Amount,
+                LotId = line.LotId,
                 ReferenceType = ReferenceType.MaterialIssue,
                 ReferenceId = issue.Id,
                 ReferenceNo = issue.IssueNo,
@@ -230,7 +243,7 @@ public class InventoryService
         }
 
         await _audit.LogAsync(user, "POST", nameof(MaterialIssue), issue.Id.ToString(),
-            $"Ghi sổ phiếu cấp phát {issue.IssueNo} cho lệnh {order.OrderNo}");
+            $"Ghi sổ phiếu cấp phát {issue.IssueNo} cho lệnh {order.OrderNo}{ExpiredLotNote(issue.Lines)}");
     }
 
     public async Task<List<InventoryTransaction>> GetLedgerAsync(int itemId, int warehouseId)
@@ -254,11 +267,7 @@ public class InventoryService
         }
 
         var itemIds = list.Select(x => x.ItemId).Distinct().ToList();
-        var balances = await _db.InventoryTransactions
-            .Where(x => x.WarehouseId == warehouseId && itemIds.Contains(x.ItemId))
-            .GroupBy(x => x.ItemId)
-            .Select(g => new { ItemId = g.Key, Quantity = g.Sum(x => x.Quantity) })
-            .ToDictionaryAsync(x => x.ItemId, x => x.Quantity);
+        var balances = await _inventoryQuery.GetBalancesAsync(warehouseId, itemIds);
 
         foreach (var demand in list)
         {
@@ -269,6 +278,110 @@ public class InventoryService
                     $"Không đủ tồn kho cho \"{demand.ItemName}\". Khả dụng {available.ToString("N4", Vi)}, cần {demand.Quantity.ToString("N4", Vi)}.");
             }
         }
+    }
+
+    /// <summary>
+    /// Kiểm tra quy tắc lô: vật tư quản lý lô bắt buộc có LotId, vật tư không
+    /// quản lý lô không được gán lô, và lô phải thuộc đúng vật tư.
+    /// </summary>
+    private static void ValidateLotLines(IEnumerable<StockDocumentLine> lines)
+    {
+        foreach (var line in lines)
+        {
+            var tracked = line.Item?.IsLotTracked == true;
+            if (tracked && line.LotId is null)
+            {
+                throw new BusinessRuleException(
+                    $"Vật tư \"{line.Item!.Name}\" quản lý lô — hãy chọn số lô trước khi ghi sổ.");
+            }
+
+            if (!tracked && line.LotId is not null)
+            {
+                throw new BusinessRuleException(
+                    $"Vật tư \"{line.Item!.Name}\" không quản lý lô — không được gán lô.");
+            }
+
+            if (tracked && (line.Lot is null || line.Lot.ItemId != line.ItemId))
+            {
+                throw new BusinessRuleException(
+                    $"Lô của vật tư \"{line.Item!.Name}\" không hợp lệ hoặc không tồn tại.");
+            }
+        }
+    }
+
+    private static void ValidateLotLines(IEnumerable<MaterialIssueLine> lines)
+    {
+        foreach (var line in lines)
+        {
+            var tracked = line.Item?.IsLotTracked == true;
+            if (tracked && line.LotId is null)
+            {
+                throw new BusinessRuleException(
+                    $"Vật tư \"{line.Item!.Name}\" quản lý lô — hãy chọn số lô trước khi ghi sổ.");
+            }
+
+            if (!tracked && line.LotId is not null)
+            {
+                throw new BusinessRuleException(
+                    $"Vật tư \"{line.Item!.Name}\" không quản lý lô — không được gán lô.");
+            }
+
+            if (tracked && (line.Lot is null || line.Lot.ItemId != line.ItemId))
+            {
+                throw new BusinessRuleException(
+                    $"Lô của vật tư \"{line.Item!.Name}\" không hợp lệ hoặc không tồn tại.");
+            }
+        }
+    }
+
+    private async Task EnsureLotStockAvailableAsync<T>(int warehouseId, IEnumerable<T> lines)
+        where T : notnull
+    {
+        // Hai loại dòng chứng từ có cùng bộ ba ItemId/Quantity/Lot; chuẩn hóa qua projection.
+        var demands = lines.Select(line => line switch
+        {
+            StockDocumentLine stock => new LotDemand(stock.ItemId, stock.Quantity, stock.LotId,
+                stock.Lot?.LotNumber, stock.Item?.Name),
+            MaterialIssueLine issue => new LotDemand(issue.ItemId, issue.Quantity, issue.LotId,
+                issue.Lot?.LotNumber, issue.Item?.Name),
+            _ => throw new ArgumentOutOfRangeException(nameof(lines))
+        }).Where(x => x.LotId is not null).ToList();
+
+        if (demands.Count == 0)
+        {
+            return;
+        }
+
+        var balances = await _inventoryQuery.GetLotBalancesAsync(warehouseId,
+            demands.Select(x => x.ItemId));
+        foreach (var group in demands.GroupBy(x => (x.ItemId, LotId: x.LotId!.Value)))
+        {
+            balances.TryGetValue((group.Key.ItemId, group.Key.LotId), out var available);
+            var required = group.Sum(x => x.Quantity);
+            if (available < required)
+            {
+                var first = group.First();
+                throw new BusinessRuleException(
+                    $"Không đủ tồn lô {first.LotNumber ?? $"#{group.Key.LotId}"} cho \"{first.ItemName}\". " +
+                    $"Khả dụng {available.ToString("N4", Vi)}, cần {required.ToString("N4", Vi)}.");
+            }
+        }
+    }
+
+    private static string ExpiredLotNote<T>(IEnumerable<T> lines)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var expired = lines.Select(line => line switch
+        {
+            StockDocumentLine stock => stock.Lot,
+            MaterialIssueLine issue => issue.Lot,
+            _ => null
+        }).Where(lot => lot?.ExpiryDate is not null && lot.ExpiryDate < today)
+            .Select(lot => $"{lot!.LotNumber} ({lot.ExpiryDate:dd/MM/yyyy})")
+            .Distinct()
+            .ToList();
+
+        return expired.Count == 0 ? string.Empty : $" · lô quá hạn: {string.Join(", ", expired)}";
     }
 
     private void AddTransaction(StockDocument document, StockDocumentLine line, int warehouseId,
@@ -284,6 +397,7 @@ public class InventoryService
             Quantity = quantity,
             UnitCost = line.UnitCost,
             Amount = amount,
+            LotId = line.LotId,
             ReferenceType = ReferenceType.StockDocument,
             ReferenceId = document.Id,
             ReferenceNo = document.DocumentNo,
@@ -302,3 +416,6 @@ public class InventoryService
 }
 
 internal readonly record struct StockDemand(int ItemId, decimal Quantity, string ItemName);
+
+internal readonly record struct LotDemand(int ItemId, decimal Quantity, int? LotId, string? LotNumber,
+    string? ItemName);
