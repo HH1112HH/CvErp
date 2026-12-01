@@ -1,5 +1,6 @@
 using CvErp.Domain.Enums;
 using CvErp.Infrastructure.Data;
+using CvErp.Infrastructure.Services;
 using CvErp.Web.Helpers;
 using CvErp.Web.ViewModels.Common;
 using CvErp.Web.ViewModels.Inventory;
@@ -11,10 +12,12 @@ namespace CvErp.Web.Controllers;
 public class StockController : BaseController
 {
     private readonly AppDbContext _db;
+    private readonly InventoryCostingService _costing;
 
-    public StockController(AppDbContext db)
+    public StockController(AppDbContext db, InventoryCostingService costing)
     {
         _db = db;
+        _costing = costing;
     }
 
     public async Task<IActionResult> Index(string? search, int? warehouseId, string? category, bool lowStockOnly = false,
@@ -244,16 +247,33 @@ public class StockController : BaseController
     }
 
     [HttpGet]
-    public async Task<IActionResult> ItemInfo(int itemId)
+    public async Task<IActionResult> ItemInfo(int itemId, int? warehouseId = null)
     {
         var item = await _db.Items.AsNoTracking()
             .Where(x => x.Id == itemId)
             .Select(x => new { x.Id, x.Code, x.Name, x.Unit, x.StandardCost })
             .FirstOrDefaultAsync();
 
-        return item is null
-            ? Json(new { found = false })
-            : Json(new { found = true, item.Id, item.Code, item.Name, item.Unit, item.StandardCost });
+        if (item is null)
+        {
+            return Json(new { found = false });
+        }
+
+        var average = warehouseId is > 0
+            ? await _costing.GetWarehouseCostAsync(itemId, warehouseId.Value)
+            : null;
+
+        return Json(new
+        {
+            found = true,
+            item.Id,
+            item.Code,
+            item.Name,
+            item.Unit,
+            item.StandardCost,
+            averageCost = average?.AverageUnitCost ?? 0m,
+            averageQuantity = average?.Quantity ?? 0m
+        });
     }
 
     [HttpGet]

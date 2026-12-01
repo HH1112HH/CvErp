@@ -133,6 +133,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Kiểm tra toàn bộ file trước khi ghi; lỗi báo theo số dòng Excel</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/20-moving-average-issue.png" alt="Giá vốn bình quân di động khi xuất kho" />
+      <br /><sub>Phiếu xuất khóa giá vốn bình quân của kho tại thời điểm ghi sổ</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/21-stock-card-average-cost.png" alt="Thẻ kho với giá vốn thực tế" />
+      <br /><sub>Thẻ kho lưu đơn giá/giá trị thực tế của từng giao dịch</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -146,6 +156,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - Bảng tồn kho theo vật tư/kho/nhóm, thẻ kho có số dư đầu kỳ và tồn lũy kế.
 - **In nhãn QR** cho vật tư và **quét QR/mã vạch** để thêm dòng khi lập phiếu nhập/xuất/điều chuyển hoặc cấp phát.
 - **Nhập Excel** danh mục vật tư và phiếu nhập kho; kiểm tra lỗi từng dòng, file lỗi không ghi gì.
+- **Giá vốn bình quân di động từng kho:** nhập kho cập nhật giá vốn; xuất kho, điều chuyển và cấp phát sử dụng giá vốn thực tế tại thời điểm ghi sổ.
 - Cảnh báo vật tư dưới định mức tối thiểu **theo tổng tồn toàn hệ thống**, xuất CSV cho các danh sách và báo cáo.
 - Cảnh báo tồn kho tự động: job nền quét định kỳ, lưu thông báo in-app; chuông góc phải và trang `/Notifications` để đọc lại.
 
@@ -183,6 +194,15 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Phiếu nhập kho:** chọn ngày, kho, nhà cung cấp; kiểm tra mã vật tư tồn tại/đang hoạt động, số lượng > 0, đơn giá không âm, không lặp mã. Đơn giá trống dùng đơn giá chuẩn. Phiếu tạo ở trạng thái **Nháp** để tiếp tục trình duyệt/ghi sổ.
 - **Giới hạn:** 5 MB và 500 dòng/lần; chỉ hỗ trợ `.xlsx`, dùng ClosedXML.
 
+### Giá vốn bình quân di động
+
+- **Công thức:** giá vốn bình quân của từng kho = `tổng giá trị sổ cái / tổng số lượng còn lại`; tính từ `InventoryTransactions`, không cần bảng tồn kho riêng.
+- **Nhập kho:** dùng đơn giá trên phiếu nhập (hoặc đơn giá chuẩn nếu để trống); sau khi ghi sổ, giá vốn bình quân của kho tự cập nhật.
+- **Xuất kho / điều chuyển / cấp phát:** server tính lại giá vốn bình quân tại thời điểm ghi sổ, không tin đơn giá đã lưu trên phiếu nháp. Điều chuyển giữ nguyên giá vốn kho nguồn; kho nhận tính lại bình quân từ giá trị nhận.
+- **Giao diện:** cột **Giá vốn BQ** trên phiếu xuất/điều chuyển/cấp phát được khóa và tự điền theo kho đã chọn; phiếu nhập vẫn cho nhập đơn giá.
+- **Báo cáo:** thẻ kho, tồn kho và Power BI đọc `UnitCost`/`Amount` thực tế trong sổ cái; `StandardCost` chỉ còn là giá tham chiếu cho BOM/định mức và giá nhập mặc định.
+- **Không migration:** giá vốn suy ra từ sổ cái và được chốt vào từng giao dịch khi ghi sổ.
+
 ### Phi chức năng
 
 - **Workflow:** Nháp → Chờ duyệt → Đã duyệt → Ghi sổ; hủy trước khi ghi sổ.
@@ -216,6 +236,7 @@ CV_ERP/
 - **Cảnh báo tồn kho theo tổng:** job nền, dashboard và `vw_InventoryOnHand` cùng dùng quy tắc tổng tồn toàn hệ thống; tránh một vật tư nằm nhiều kho bị đánh giá sai.
 - **Thông báo bền vững:** cảnh báo lưu trong database với khóa chống trùng theo vật tư; trạng thái đọc theo từng user nên tắt trình duyệt hay đổi máy vẫn đọc lại được.
 - **Excel all-or-nothing:** đọc và validate toàn bộ file trước; chỉ mở transaction ghi khi không còn lỗi, nên file lỗi không để lại dữ liệu nửa vời.
+- **Giá vốn bình quân di động:** suy ra từ sổ cái theo từng kho; xuất kho/điều chuyển/cấp phát chốt lại đơn giá thực tế khi ghi sổ, tránh lệch giá do đơn giá chuẩn cũ.
 - **PWA an toàn:** service worker chỉ precache `offline.html`, icon và manifest; tài nguyên tĩnh dùng cache-first; navigation luôn ưu tiên mạng và trả trang offline khi mất kết nối.
 
 ## Luồng nghiệp vụ
@@ -276,6 +297,7 @@ Chênh lệch âm: thực tế thấp hơn định mức.
 - **Backend:** ASP.NET Core 10 MVC, C#, EF Core 10 (SQL Server), ASP.NET Core Identity.
 - **QR:** QRCoder 1.9 (sinh SVG phía server), `BarcodeDetector` API cho quét camera.
 - **Excel:** ClosedXML 0.105 đọc/ghi `.xlsx`, sinh file mẫu có sheet hướng dẫn.
+- **Giá vốn:** bình quân di động theo kho, suy ra từ sổ cái; không dùng thư viện ngoài.
 - **Frontend:** Razor, Bootstrap 5.3.3, Bootstrap Icons 1.11.3, jQuery, Chart.js 4.4.7.
 - **PWA:** Web App Manifest, service worker, offline fallback, icon 192/512; tên cài đặt **VPH ERP**.
 - **Thư viện vendor** được lưu local trong `src/CvErp.Web/wwwroot/lib` để demo không phụ thuộc CDN.
@@ -405,13 +427,13 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-35 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+39 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI.
 
 Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 6 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
@@ -436,6 +458,7 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Tải file mẫu Excel, thử upload file có mã trùng/dòng thiếu dữ liệu → báo lỗi theo dòng, không ghi database.
 - Import 2 vật tư hợp lệ → danh sách có đủ; import lại với *Cập nhật vật tư đã tồn tại* → cập nhật đúng trường.
 - Import phiếu nhập 2 dòng → tạo phiếu Nháp, đúng kho/NCC/tổng tiền; kiểm tra role kho chỉ thấy luồng phiếu nhập.
+- Giá vốn bình quân: nhập 10 kg @ 10.000 và 10 kg @ 20.000; xuất 5 kg → ghi sổ dùng 15.000 đ/kg, thẻ kho và tổng tiền đúng; điều chuyển giữ nguyên giá vốn nguồn.
 - Kiểm tra PWA: manifest, service worker active, icon; dừng server và điều hướng trang nghiệp vụ → hiển thị trang offline, không lộ nội dung cũ.
 - Kiểm tra responsive ở 390×844: topbar, KPI, bảng cuộn ngang, sidebar drawer.
 
@@ -452,7 +475,8 @@ src/CvErp.Infrastructure/
   Migrations/          # InitialCreate, AddNotifications
   Services/            # InventoryService, ProductionService, WorkflowService,
                        # NumberSequenceService, AuditService, ReportingService,
-                       # NotificationService, ExcelImportService
+                       # NotificationService, ExcelImportService,
+                       # InventoryCostingService
   Reporting/           # Report models
   Common/              # BusinessRuleException, UserContext
 
@@ -478,12 +502,12 @@ src/CvErp.Web/
 
 ## Hạn chế và hướng phát triển
 
-- Chưa quản lý lô/serial, hạn sử dụng, giá vốn theo phương pháp FIFO/bình quân.
+- Chưa quản lý lô/serial, hạn sử dụng; giá vốn đang dùng **bình quân di động theo kho**, chưa hỗ trợ FIFO.
 - Chưa có đa tiền tệ, đa ngôn ngữ và phân quyền theo phòng ban/chi nhánh.
 - Chưa tách người tạo và người duyệt bắt buộc (hiện dựa trên vai trò).
 - Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
 - Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
-- Kiểm thử tự động phủ 34 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
+- Kiểm thử tự động phủ 39 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

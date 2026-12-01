@@ -50,6 +50,7 @@
 }
 
 <div class="form-section mt-1" data-line-editor data-calc="stock" data-availability="true"
+     data-use-average-cost="true"
      data-item-info-url="@Url.Action("ItemInfo", "Stock")" data-availability-url="@Url.Action("Availability", "Stock")">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
         <div class="form-section-title mb-0"><i class="bi bi-list-ol"></i>Vật tư cấp phát</div>
@@ -66,7 +67,7 @@
                     <th style="min-width:270px;">Vật tư</th>
                     <th class="text-end" style="width:120px;">Số lượng</th>
                     <th class="text-end" style="width:130px;">Tồn khả dụng</th>
-                    <th class="text-end" style="width:130px;">Đơn giá</th>
+                    <th class="text-end" style="width:130px;">Giá vốn BQ</th>
                     <th class="text-end" style="width:140px;">Thành tiền</th>
                     <th style="min-width:150px;">Ghi chú</th>
                     <th style="width:44px;"></th>
@@ -119,7 +120,7 @@
         </table>
     </div>
     <div class="form-text mt-2">
-        <i class="bi bi-info-circle me-1"></i>Tồn khả dụng theo kho xuất. Ghi sổ sẽ bị chặn nếu số lượng vượt tồn.
+        <i class="bi bi-info-circle me-1"></i>Tồn khả dụng theo kho xuất. Ghi sổ sẽ bị chặn nếu số lượng vượt tồn. Giá vốn cấp phát tính theo bình quân di động của kho tại thời điểm ghi sổ.
     </div>
 
     <template data-line-template>

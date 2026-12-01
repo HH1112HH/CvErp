@@ -23,7 +23,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 - [x] Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
 - [x] Barcode/QR vật tư: dùng `Item.Code` làm payload `CVERP:ITEM:<Code>`, in nhãn QR A4, quét bằng súng USB hoặc camera để thêm dòng trong phiếu nhập/xuất/điều chuyển và cấp phát.
 - [x] Nhập liệu Excel hàng loạt: nhập danh mục vật tư (tùy chọn cập nhật mã đã có) và tạo phiếu nhập Nháp từ file `.xlsx`; kiểm tra toàn bộ dòng, báo lỗi theo số dòng Excel.
-- [ ] Giá vốn FIFO / bình quân di động thay cho đơn giá chuẩn.
+- [x] Giá vốn bình quân di động theo kho thay cho đơn giá chuẩn khi xuất kho/điều chuyển/cấp phát; `StandardCost` còn là giá tham chiếu/BOM.
 - [ ] Quản lý lô/serial và hạn sử dụng (lô bông, lô sợi, hóa chất).
 - [ ] Giá thành đầy đủ: nguyên vật liệu + khấu hao + nhân công + chi phí sản xuất chung.
 - [ ] Tách bắt buộc người tạo và người duyệt; phê duyệt theo hạn mức giá trị.

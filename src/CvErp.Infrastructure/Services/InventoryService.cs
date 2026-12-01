@@ -13,11 +13,13 @@ public class InventoryService
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
     private readonly AppDbContext _db;
     private readonly AuditService _audit;
+    private readonly InventoryCostingService _costing;
 
-    public InventoryService(AppDbContext db, AuditService audit)
+    public InventoryService(AppDbContext db, AuditService audit, InventoryCostingService costing)
     {
         _db = db;
         _audit = audit;
+        _costing = costing;
     }
 
     public async Task PostStockDocumentAsync(int documentId, UserContext user)
@@ -54,6 +56,10 @@ public class InventoryService
         }
 
         var lines = document.Lines;
+        var averageCosts = document.Type == StockDocumentType.Receipt
+            ? new Dictionary<int, decimal>()
+            : await _costing.GetAverageUnitCostsAsync(document.WarehouseId, lines.Select(x => x.ItemId));
+
         foreach (var line in lines)
         {
             if (line.Quantity <= 0)
@@ -61,7 +67,20 @@ public class InventoryService
                 throw new BusinessRuleException($"Số lượng của vật tư {line.Item?.Name} phải lớn hơn 0.");
             }
 
-            if (line.UnitCost <= 0)
+            if (document.Type == StockDocumentType.Receipt)
+            {
+                if (line.UnitCost <= 0)
+                {
+                    line.UnitCost = line.Item?.StandardCost ?? 0;
+                }
+            }
+            else if (averageCosts.TryGetValue(line.ItemId, out var averageCost))
+            {
+                // Xuất kho / điều chuyển dùng giá vốn bình quân di động của kho nguồn,
+                // không tin đơn giá người dùng đã nhập trên phiếu nháp.
+                line.UnitCost = averageCost;
+            }
+            else
             {
                 line.UnitCost = line.Item?.StandardCost ?? 0;
             }
@@ -142,6 +161,8 @@ public class InventoryService
             throw new BusinessRuleException("Phiếu cấp phát không có dòng vật tư.");
         }
 
+        var averageCosts = await _costing.GetAverageUnitCostsAsync(
+            issue.WarehouseId, issue.Lines.Select(x => x.ItemId));
         foreach (var line in issue.Lines)
         {
             if (line.Quantity <= 0)
@@ -149,7 +170,11 @@ public class InventoryService
                 throw new BusinessRuleException("Số lượng cấp phát phải lớn hơn 0.");
             }
 
-            if (line.UnitCost <= 0)
+            if (averageCosts.TryGetValue(line.ItemId, out var averageCost))
+            {
+                line.UnitCost = averageCost;
+            }
+            else if (line.UnitCost <= 0)
             {
                 line.UnitCost = line.Item?.StandardCost ?? 0;
             }

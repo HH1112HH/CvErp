@@ -132,12 +132,16 @@
        ============================================================ */
     const itemInfoCache = new Map();
 
-    async function getItemInfo(url, itemId) {
+    async function getItemInfo(url, itemId, warehouseId) {
         if (!url || !itemId || itemId <= 0) return null;
-        const key = `${url}|${itemId}`;
+        const stockId = Number.parseInt(warehouseId, 10) || 0;
+        const key = `${url}|${itemId}|${stockId}`;
         if (itemInfoCache.has(key)) return itemInfoCache.get(key);
         try {
-            const response = await fetch(`${url}?itemId=${encodeURIComponent(itemId)}`, {
+            const query = stockId > 0
+                ? `?itemId=${encodeURIComponent(itemId)}&warehouseId=${encodeURIComponent(stockId)}`
+                : `?itemId=${encodeURIComponent(itemId)}`;
+            const response = await fetch(`${url}${query}`, {
                 headers: { 'Accept': 'application/json' }
             });
             if (!response.ok) return null;
@@ -168,6 +172,7 @@
             const itemInfoUrl = container.getAttribute('data-item-info-url');
             const availabilityUrl = container.getAttribute('data-availability-url');
             const availabilityEnabled = container.getAttribute('data-availability') === 'true';
+            const useAverageCost = container.getAttribute('data-use-average-cost') === 'true';
             const availabilityCache = new Map();
             let rowSequence = tbody.querySelectorAll('[data-line]').length;
 
@@ -252,15 +257,23 @@
                 }
 
                 if (itemId && itemInfoUrl) {
-                    const info = await getItemInfo(itemInfoUrl, itemId);
+                    const info = await getItemInfo(itemInfoUrl, itemId, warehouseId());
                     if (info) {
-                        if (costInput && (costInput.dataset.autofilled === 'true' || unitCost <= 0)) {
-                            unitCost = parseNumber(info.standardCost);
-                            costInput.value = unitCost;
-                            costInput.dataset.autofilled = 'true';
-                        } else if (!costInput) {
+                        const averageQuantity = parseNumber(info.averageQuantity);
+                        const defaultCost = useAverageCost && averageQuantity > 0
+                            ? parseNumber(info.averageCost)
+                            : parseNumber(info.standardCost);
+
+                        if (costInput) {
+                            costInput.readOnly = useAverageCost;
+                            if (useAverageCost || costInput.dataset.autofilled === 'true' || unitCost <= 0) {
+                                unitCost = defaultCost;
+                                costInput.value = unitCost;
+                                costInput.dataset.autofilled = 'true';
+                            }
+                        } else {
                             // Định mức BOM không có ô đơn giá: dùng đơn giá chuẩn hiện tại.
-                            unitCost = parseNumber(info.standardCost);
+                            unitCost = defaultCost;
                         }
                         const costHolder = row.querySelector('[data-unit-cost]');
                         if (costHolder) costHolder.textContent = unitCost ? moneyFormat.format(unitCost) : '—';
