@@ -123,6 +123,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Quét QR/mã vạch để thêm dòng ngay trong phiếu nhập/xuất/cấp phát</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/18-excel-import.png" alt="Trang nhập liệu Excel" />
+      <br /><sub>Hai luồng nhập Excel: danh mục vật tư và phiếu nhập kho</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/19-excel-import-items.png" alt="Nhập danh mục vật tư từ Excel" />
+      <br /><sub>Kiểm tra toàn bộ file trước khi ghi; lỗi báo theo số dòng Excel</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -135,6 +145,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - Sổ cái kho là nguồn dữ liệu tồn kho duy nhất; mọi báo cáo đều đọc từ đây.
 - Bảng tồn kho theo vật tư/kho/nhóm, thẻ kho có số dư đầu kỳ và tồn lũy kế.
 - **In nhãn QR** cho vật tư và **quét QR/mã vạch** để thêm dòng khi lập phiếu nhập/xuất/điều chuyển hoặc cấp phát.
+- **Nhập Excel** danh mục vật tư và phiếu nhập kho; kiểm tra lỗi từng dòng, file lỗi không ghi gì.
 - Cảnh báo vật tư dưới định mức tối thiểu **theo tổng tồn toàn hệ thống**, xuất CSV cho các danh sách và báo cáo.
 - Cảnh báo tồn kho tự động: job nền quét định kỳ, lưu thông báo in-app; chuông góc phải và trang `/Notifications` để đọc lại.
 
@@ -163,12 +174,21 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Tra cứu:** `/Stock/ResolveBarcode` trả vật tư, tồn tổng và tồn theo từng kho; vật tư ngừng hoạt động sẽ không quét được.
 - **Không có schema mới:** dùng mã vật tư sẵn có để nhãn in ra luôn khớp chứng từ và sổ cái kho.
 
+### Nhập liệu Excel hàng loạt
+
+- **Hai luồng độc lập tại `/Imports`:** nhập danh mục vật tư và nhập phiếu nhập kho từ file `.xlsx`.
+- **File mẫu:** tải trực tiếp từ ứng dụng, có sheet `HuongDan`; mỗi dòng là một bản ghi.
+- **Kiểm tra trước khi ghi:** đọc toàn bộ file, validate từng dòng và chỉ ghi khi không còn lỗi. File có lỗi sẽ báo theo **số dòng Excel** và không tạo bản ghi/chứng từ nào.
+- **Danh mục vật tư:** bắt buộc Mã/Tên/ĐVT; chặn mã trùng trong file hoặc đã tồn tại; tùy chọn *Cập nhật vật tư đã tồn tại* để cập nhật thông tin thay vì báo lỗi.
+- **Phiếu nhập kho:** chọn ngày, kho, nhà cung cấp; kiểm tra mã vật tư tồn tại/đang hoạt động, số lượng > 0, đơn giá không âm, không lặp mã. Đơn giá trống dùng đơn giá chuẩn. Phiếu tạo ở trạng thái **Nháp** để tiếp tục trình duyệt/ghi sổ.
+- **Giới hạn:** 5 MB và 500 dòng/lần; chỉ hỗ trợ `.xlsx`, dùng ClosedXML.
+
 ### Phi chức năng
 
 - **Workflow:** Nháp → Chờ duyệt → Đã duyệt → Ghi sổ; hủy trước khi ghi sổ.
 - **Chống ghi trùng:** kiểm tra trạng thái trong transaction SQL Server `Serializable`; rowversion trên chứng từ.
 - **Phân quyền:** ASP.NET Core Identity, vai trò Administrator / Manager / Warehouse / Production / Purchasing.
-- **Audit log:** ghi nhận CREATE, UPDATE, SUBMIT, APPROVE, POST, CANCEL, COMPLETE, LOGIN; lọc theo hành động, đối tượng, người dùng, khoảng ngày và xuất CSV.
+- **Audit log:** ghi nhận CREATE, UPDATE, SUBMIT, APPROVE, POST, CANCEL, COMPLETE, IMPORT, LOGIN; lọc theo hành động, đối tượng, người dùng, khoảng ngày và xuất CSV.
 - **PWA:** manifest (`VPH ERP`), service worker, icon 192/512, trang offline. Chỉ cache tài nguyên tĩnh; **không cache trang nghiệp vụ đã đăng nhập**.
 - **Responsive:** sidebar drawer trên mobile, bảng có vùng cuộn ngang, form và KPI co giãn theo màn hình.
 
@@ -195,6 +215,7 @@ CV_ERP/
 - **Transaction:** ghi sổ kho, cấp phát vật tư và hoàn thành sản xuất chạy trong transaction SQL Server với isolation `Serializable`.
 - **Cảnh báo tồn kho theo tổng:** job nền, dashboard và `vw_InventoryOnHand` cùng dùng quy tắc tổng tồn toàn hệ thống; tránh một vật tư nằm nhiều kho bị đánh giá sai.
 - **Thông báo bền vững:** cảnh báo lưu trong database với khóa chống trùng theo vật tư; trạng thái đọc theo từng user nên tắt trình duyệt hay đổi máy vẫn đọc lại được.
+- **Excel all-or-nothing:** đọc và validate toàn bộ file trước; chỉ mở transaction ghi khi không còn lỗi, nên file lỗi không để lại dữ liệu nửa vời.
 - **PWA an toàn:** service worker chỉ precache `offline.html`, icon và manifest; tài nguyên tĩnh dùng cache-first; navigation luôn ưu tiên mạng và trả trang offline khi mất kết nối.
 
 ## Luồng nghiệp vụ
@@ -254,6 +275,7 @@ Chênh lệch âm: thực tế thấp hơn định mức.
 
 - **Backend:** ASP.NET Core 10 MVC, C#, EF Core 10 (SQL Server), ASP.NET Core Identity.
 - **QR:** QRCoder 1.9 (sinh SVG phía server), `BarcodeDetector` API cho quét camera.
+- **Excel:** ClosedXML 0.105 đọc/ghi `.xlsx`, sinh file mẫu có sheet hướng dẫn.
 - **Frontend:** Razor, Bootstrap 5.3.3, Bootstrap Icons 1.11.3, jQuery, Chart.js 4.4.7.
 - **PWA:** Web App Manifest, service worker, offline fallback, icon 192/512; tên cài đặt **VPH ERP**.
 - **Thư viện vendor** được lưu local trong `src/CvErp.Web/wwwroot/lib` để demo không phụ thuộc CDN.
@@ -383,13 +405,13 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-26 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+35 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho (chống trùng, tự đóng khi đủ tồn, quy tắc tổng tồn nhiều kho), trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn nhiều bản và ô quét trong form chứng từ.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp.
 
 Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 6 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
@@ -411,6 +433,9 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - In nhãn QR cho OIL-SP với 2 nhãn/mã; kiểm tra QR, mã, tên, ĐVT và bố cục A4 khi print preview.
 - Quét payload `CVERP:ITEM:OIL-SP` và mã gõ tay vào ô quét của phiếu nhập kho: dòng được chọn, đơn giá tự điền, số lượng được focus.
 - Quét mã không tồn tại: hiển thị lỗi, không thêm dòng; thử camera và ô nhập mã dự phòng trong modal.
+- Tải file mẫu Excel, thử upload file có mã trùng/dòng thiếu dữ liệu → báo lỗi theo dòng, không ghi database.
+- Import 2 vật tư hợp lệ → danh sách có đủ; import lại với *Cập nhật vật tư đã tồn tại* → cập nhật đúng trường.
+- Import phiếu nhập 2 dòng → tạo phiếu Nháp, đúng kho/NCC/tổng tiền; kiểm tra role kho chỉ thấy luồng phiếu nhập.
 - Kiểm tra PWA: manifest, service worker active, icon; dừng server và điều hướng trang nghiệp vụ → hiển thị trang offline, không lộ nội dung cũ.
 - Kiểm tra responsive ở 390×844: topbar, KPI, bảng cuộn ngang, sidebar drawer.
 
@@ -427,14 +452,14 @@ src/CvErp.Infrastructure/
   Migrations/          # InitialCreate, AddNotifications
   Services/            # InventoryService, ProductionService, WorkflowService,
                        # NumberSequenceService, AuditService, ReportingService,
-                       # NotificationService
+                       # NotificationService, ExcelImportService
   Reporting/           # Report models
   Common/              # BusinessRuleException, UserContext
 
 src/CvErp.Web/
   Controllers/         # Account, Dashboard, Items, StockDocuments, Stock,
                        # ProductionOrders, MaterialIssues, Reports, AuditLogs,
-                       # Notifications, Users
+                       # Notifications, Imports, Users
   Hosting/             # LowStockAlertHostedService (IHostedService)
   ViewComponents/      # NotificationBellViewComponent
   ViewModels/
@@ -457,8 +482,9 @@ src/CvErp.Web/
 - Chưa có đa tiền tệ, đa ngôn ngữ và phân quyền theo phòng ban/chi nhánh.
 - Chưa tách người tạo và người duyệt bắt buộc (hiện dựa trên vai trò).
 - Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
-- Kiểm thử tự động phủ 26 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
-- Có thể bổ sung: nhập liệu hàng loạt Excel, thông báo email/push, báo cáo giá thành đầy đủ.
+- Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
+- Kiểm thử tự động phủ 34 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
+- Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

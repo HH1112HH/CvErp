@@ -28,6 +28,7 @@
     var isManager = User.IsInRole(AppRoles.Manager);
     var canApprove = isAdmin || isManager;
     var canViewVariance = isAdmin || isManager;
+    var canImport = isAdmin || isManager || User.IsInRole(AppRoles.Warehouse) || User.IsInRole(AppRoles.Purchasing);
     var initial = string.IsNullOrWhiteSpace(fullName) ? "?" : fullName.Trim()[0].ToString().ToUpperInvariant();
     string NavClass(string controller, string? action = null)
     {
@@ -68,6 +69,12 @@
                 <a class="@NavClass("Boms")" asp-controller="Boms" asp-action="Index">
                     <i class="bi bi-diagram-3"></i><span>Định mức BOM</span>
                 </a>
+                @if (canImport)
+                {
+                    <a class="@NavClass("Imports")" asp-controller="Imports" asp-action="Index">
+                        <i class="bi bi-file-earmark-arrow-up"></i><span>Nhập liệu Excel</span>
+                    </a>
+                }
             </div>
             <div class="nav-group">
                 <div class="nav-heading">Kho vận</div>

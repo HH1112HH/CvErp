@@ -1,0 +1,53 @@
+@model ItemImportViewModel
+@{
+    ViewData["Title"] = "Nhập danh mục vật tư";
+    ViewData["Subtitle"] = "Tạo mới hoặc cập nhật vật tư từ file Excel, kiểm tra lỗi trước khi ghi database.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Nhập danh mục vật tư</h2>
+        <p class="page-subtitle">File .xlsx tối đa 5 MB · 500 dòng · lỗi ở bất kỳ dòng nào sẽ chặn toàn bộ lần nhập</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Nhập liệu Excel</a>
+        <a class="btn btn-outline-primary" asp-action="TemplateItems">
+            <i class="bi bi-download me-1"></i>Tải file mẫu
+        </a>
+    </div>
+</div>
+
+<div class="alert alert-info d-flex gap-2 align-items-start">
+    <i class="bi bi-info-circle mt-1"></i>
+    <div>
+        <strong>Cột bắt buộc:</strong> Mã vật tư, Tên vật tư, ĐVT. Các cột còn lại có thể để trống.
+        Mã vật tư được tự chuyển thành chữ hoa. Nếu bật <em>Cập nhật vật tư đã tồn tại</em>,
+        hệ thống sẽ cập nhật các cột thông tin của mã đã có thay vì báo lỗi trùng.
+    </div>
+</div>
+
+<form method="post" asp-action="Items" enctype="multipart/form-data" class="form-section">
+    <div asp-validation-summary="All" class="alert alert-danger py-2 small validation-summary" role="alert"></div>
+    <div class="row g-3">
+        <div class="col-md-8">
+            <label asp-for="File" class="form-label required"></label>
+            <input asp-for="File" type="file" accept=".xlsx" class="form-control" />
+            <div class="form-text">Chỉ nhận file .xlsx. Đóng file trong Excel trước khi tải lên.</div>
+            <span asp-validation-for="File" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4 d-flex align-items-end">
+            <div class="form-check form-switch mb-2">
+                <input asp-for="UpdateExisting" class="form-check-input" role="switch" />
+                <label asp-for="UpdateExisting" class="form-check-label"></label>
+            </div>
+        </div>
+    </div>
+    <div class="form-actions mt-3">
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-file-earmark-arrow-up me-1"></i>Kiểm tra và nhập
+        </button>
+        <a class="btn btn-light" asp-controller="Items" asp-action="Index">Hủy</a>
+        <span class="text-muted-sm ms-auto"><i class="bi bi-shield-check me-1"></i>Ghi tất cả hoặc không ghi dòng nào</span>
+    </div>
+</form>
+
+<partial name="_ImportErrors" model="Model.Errors" />

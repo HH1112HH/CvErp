@@ -1,0 +1,78 @@
+@model ReceiptImportViewModel
+@{
+    ViewData["Title"] = "Nhập phiếu nhập kho";
+    ViewData["Subtitle"] = "Tạo phiếu nhập Nháp từ danh sách vật tư trong Excel; sau đó trình duyệt và ghi sổ như bình thường.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Nhập phiếu nhập kho</h2>
+        <p class="page-subtitle">File .xlsx tối đa 5 MB · 500 dòng · phiếu tạo ở trạng thái Nháp</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Nhập liệu Excel</a>
+        <a class="btn btn-outline-primary" asp-action="TemplateReceipt">
+            <i class="bi bi-download me-1"></i>Tải file mẫu
+        </a>
+    </div>
+</div>
+
+<div class="alert alert-info d-flex gap-2 align-items-start">
+    <i class="bi bi-info-circle mt-1"></i>
+    <div>
+        <strong>Mỗi dòng là một vật tư trong cùng một phiếu nhập.</strong>
+        Chọn ngày, kho và nhà cung cấp bên dưới. Để trống đơn giá trong file để dùng đơn giá chuẩn của vật tư.
+        Hệ thống kiểm tra mã tồn tại, mã lặp, số lượng và đơn giá trước khi tạo phiếu.
+    </div>
+</div>
+
+<form method="post" asp-action="Receipt" enctype="multipart/form-data" class="form-section">
+    <div asp-validation-summary="All" class="alert alert-danger py-2 small validation-summary" role="alert"></div>
+    <div class="row g-3">
+        <div class="col-md-3">
+            <label asp-for="DocumentDate" class="form-label required"></label>
+            <input asp-for="DocumentDate" type="date" class="form-control" />
+            <span asp-validation-for="DocumentDate" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label asp-for="WarehouseId" class="form-label required"></label>
+            <select asp-for="WarehouseId" class="form-select">
+                <option value="0">— Chọn kho nhập —</option>
+                @foreach (var option in Model.WarehouseOptions)
+                {
+                    <option value="@option.Value" selected="@(option.Value == Model.WarehouseId.ToString() ? "selected" : null)">@option.Text</option>
+                }
+            </select>
+            <span asp-validation-for="WarehouseId" class="text-danger small"></span>
+        </div>
+        <div class="col-md-5">
+            <label asp-for="SupplierId" class="form-label"></label>
+            <select asp-for="SupplierId" class="form-select">
+                <option value="">— Không chọn —</option>
+                @foreach (var option in Model.SupplierOptions)
+                {
+                    <option value="@option.Value" selected="@(option.Value == Model.SupplierId?.ToString() ? "selected" : null)">@option.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-12">
+            <label asp-for="Note" class="form-label"></label>
+            <input asp-for="Note" class="form-control" placeholder="VD: Nhập xơ cotton theo hợp đồng tháng 12" />
+            <span asp-validation-for="Note" class="text-danger small"></span>
+        </div>
+        <div class="col-12">
+            <label asp-for="File" class="form-label required"></label>
+            <input asp-for="File" type="file" accept=".xlsx" class="form-control" />
+            <div class="form-text">Chỉ nhận file .xlsx; đóng file trong Excel trước khi tải lên.</div>
+            <span asp-validation-for="File" class="text-danger small"></span>
+        </div>
+    </div>
+    <div class="form-actions mt-3">
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-file-earmark-arrow-up me-1"></i>Kiểm tra và tạo phiếu
+        </button>
+        <a class="btn btn-light" asp-controller="StockDocuments" asp-action="Index">Hủy</a>
+        <span class="text-muted-sm ms-auto"><i class="bi bi-shield-check me-1"></i>Phiếu chỉ được tạo khi toàn bộ dòng hợp lệ</span>
+    </div>
+</form>
+
+<partial name="_ImportErrors" model="Model.Errors" />

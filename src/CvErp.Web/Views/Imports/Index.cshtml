@@ -1,0 +1,77 @@
+@model ImportHomeViewModel
+@{
+    ViewData["Title"] = "Nhập liệu Excel";
+    ViewData["Subtitle"] = "Nhập danh mục vật tư và phiếu nhập kho từ file .xlsx, có kiểm tra lỗi từng dòng.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Nhập liệu Excel</h2>
+        <p class="page-subtitle">Tải file mẫu, điền dữ liệu một dòng cho mỗi bản ghi và tải lên để kiểm tra.</p>
+    </div>
+</div>
+
+<div class="row g-3">
+    @if (Model.CanImportItems)
+    {
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body d-flex flex-column gap-3">
+                    <div class="d-flex gap-3 align-items-start">
+                        <div class="kpi-icon bg-soft-blue"><i class="bi bi-box-seam"></i></div>
+                        <div>
+                            <h3 class="h5 mb-1">Danh mục vật tư</h3>
+                            <p class="text-muted-sm mb-0">
+                                Tạo mới hoặc cập nhật mã vật tư: tên, ĐVT, nhóm, loại, tồn tối thiểu, đơn giá chuẩn.
+                            </p>
+                        </div>
+                    </div>
+                    <ul class="text-muted-sm mb-0 ps-3">
+                        <li>Kiểm tra trùng mã trong file và với hệ thống.</li>
+                        <li>Tùy chọn cập nhật vật tư đã tồn tại.</li>
+                        <li>File có lỗi sẽ không ghi dòng nào; báo lỗi theo số dòng Excel.</li>
+                    </ul>
+                    <div class="d-flex gap-2 mt-auto flex-wrap">
+                        <a class="btn btn-primary" asp-action="Items">
+                            <i class="bi bi-file-earmark-arrow-up me-1"></i>Nhập danh mục
+                        </a>
+                        <a class="btn btn-light" asp-action="TemplateItems">
+                            <i class="bi bi-download me-1"></i>Tải file mẫu
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (Model.CanImportReceipt)
+    {
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body d-flex flex-column gap-3">
+                    <div class="d-flex gap-3 align-items-start">
+                        <div class="kpi-icon bg-soft-teal"><i class="bi bi-receipt"></i></div>
+                        <div>
+                            <h3 class="h5 mb-1">Phiếu nhập kho</h3>
+                            <p class="text-muted-sm mb-0">
+                                Tạo một phiếu nhập Nháp từ danh sách vật tư trong Excel; sau đó trình duyệt và ghi sổ như bình thường.
+                            </p>
+                        </div>
+                    </div>
+                    <ul class="text-muted-sm mb-0 ps-3">
+                        <li>Chọn ngày, kho nhập và nhà cung cấp trên màn hình.</li>
+                        <li>Đơn giá để trống sẽ dùng đơn giá chuẩn.</li>
+                        <li>Chặn mã lặp, mã không tồn tại và số lượng không hợp lệ.</li>
+                    </ul>
+                    <div class="d-flex gap-2 mt-auto flex-wrap">
+                        <a class="btn btn-primary" asp-action="Receipt">
+                            <i class="bi bi-file-earmark-arrow-up me-1"></i>Nhập phiếu nhập
+                        </a>
+                        <a class="btn btn-light" asp-action="TemplateReceipt">
+                            <i class="bi bi-download me-1"></i>Tải file mẫu
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>

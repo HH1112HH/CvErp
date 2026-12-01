@@ -141,6 +141,7 @@ public static class UiText
         "CANCEL" => "Hủy",
         "COMPLETE" => "Hoàn thành",
         "SEED" => "Khởi tạo dữ liệu",
+        "IMPORT" => "Nhập Excel",
         _ => action
     };
 
