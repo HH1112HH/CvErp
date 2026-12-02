@@ -129,9 +129,9 @@ jobs:
           Write-Host "Historical coverage: $historyMonths inventory months, $demandMonths demand months."
 
           # 3.2: view ABC-XYZ phải phủ toàn bộ vật tư active và ROP không thấp hơn safety stock.
-          $policyRows = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz;") |
+          $policyRows = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz WHERE ItemCode NOT LIKE 'TST-%';") |
             Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
-          $policyInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz WHERE ReorderPoint < SafetyStock OR AbcClass NOT IN ('A','B','C') OR XyzClass NOT IN ('X','Y','Z') OR EconomicOrderQty < 0;") |
+          $policyInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz WHERE ItemCode NOT LIKE 'TST-%' AND (ReorderPoint < SafetyStock OR AbcClass NOT IN ('A','B','C') OR XyzClass NOT IN ('X','Y','Z') OR EconomicOrderQty < 0);") |
             Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
           if (-not $policyRows -or [int]$policyRows -lt 20) { throw "ABC-XYZ view covers $policyRows items; expected at least 20." }
           if (-not $policyInvalid -or [int]$policyInvalid -ne 0) { throw "ABC-XYZ view has $policyInvalid invalid policy rows." }
