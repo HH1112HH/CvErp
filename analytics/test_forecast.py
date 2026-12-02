@@ -11,9 +11,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from forecast import POST_TET_FACTOR, tet_factor
+
 ROOT = Path(__file__).resolve().parent
 SCRIPT = ROOT / "forecast.py"
-SEASONAL = [1.06, 0.78, 1.14, 1.08, 1.00, 0.90, 0.96, 1.05, 1.12, 1.16, 1.10, 1.02]
+BASE_SEASONAL = [1.02, 0.98, 1.10, 1.06, 1.00, 0.94, 0.96, 1.02, 1.08, 1.12, 1.06, 1.02]
 
 
 def add_months(value: dt.date, months: int) -> dt.date:
@@ -21,19 +23,59 @@ def add_months(value: dt.date, months: int) -> dt.date:
     return dt.date(index // 12, index % 12 + 1, 1)
 
 
-def synthetic_rows(months: int = 30) -> list[list[object]]:
+def synthetic_rows(months: int = 36) -> list[list[object]]:
     start = dt.date(2024, 1, 1)
     products = [("SYN-A", "Synthetic A", 100_000), ("SYN-B", "Synthetic B", 120_000)]
     rows: list[list[object]] = []
     for code, name, base in products:
         for index in range(months):
             period = add_months(start, index)
-            value = base * SEASONAL[period.month - 1] * (1 + 0.004 * index)
+            value = (base * BASE_SEASONAL[period.month - 1]
+                     * tet_factor(period) * (1 + 0.004 * index))
             rows.append([code, name, period.isoformat(), round(value, 4)])
     return rows
 
 
 class ForecastScriptTests(unittest.TestCase):
+    def test_tet_factor_follows_actual_tet_dates(self):
+        self.assertLess(tet_factor(dt.date(2025, 1, 1)), 0.9)   # Tết 29/01/2025
+        self.assertAlmostEqual(tet_factor(dt.date(2025, 2, 1)), POST_TET_FACTOR, places=2)
+        self.assertEqual(1.0, tet_factor(dt.date(2026, 1, 1)))  # Tết 17/02/2026
+        self.assertLess(tet_factor(dt.date(2026, 2, 1)), 0.9)
+        self.assertEqual(1.0, tet_factor(dt.date(2027, 1, 1)))  # Tết 06/02/2027
+        self.assertLess(tet_factor(dt.date(2027, 2, 1)), 0.9)
+        self.assertLess(tet_factor(dt.date(2028, 1, 1)), 0.9)   # Tết 26/01/2028
+        self.assertAlmostEqual(tet_factor(dt.date(2028, 2, 1)), POST_TET_FACTOR, places=2)
+
+    def test_tet_month_forecast_is_lower(self):
+        """Dự báo tháng 2/2027 (Tết 06/02) phải thấp hơn tháng 1 và tháng 3."""
+        with tempfile.TemporaryDirectory() as directory:
+            history = Path(directory) / "history.csv"
+            output = Path(directory) / "forecast.csv"
+            with history.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(["ProductCode", "ProductName", "PeriodStart", "GoodQuantity"])
+                writer.writerows(synthetic_rows())
+            completed = subprocess.run(
+                [
+                    sys.executable, str(SCRIPT),
+                    "--input-csv", str(history),
+                    "--output", str(output),
+                    "--no-db",
+                    "--as-of", "2027-01-01",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=180,
+            )
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            with output.open(encoding="utf-8-sig") as handle:
+                rows = [row for row in csv.DictReader(handle, delimiter=";") if row["ProductCode"] == "SYN-A"]
+            by_month = {row["ForecastMonth"]: float(row["ForecastQuantity"]) for row in rows}
+            self.assertLess(by_month["2027-02-01"], by_month["2027-01-01"])
+            self.assertLess(by_month["2027-02-01"], by_month["2027-03-01"])
+
     def test_synthetic_forecast_writes_valid_rows(self):
         with tempfile.TemporaryDirectory() as directory:
             history = Path(directory) / "history.csv"

@@ -14,6 +14,7 @@ Vi du:
 from __future__ import annotations
 
 import argparse
+import calendar
 import csv
 import datetime as dt
 import math
@@ -28,10 +29,34 @@ from statsmodels.tsa.statespace.sarimax import SARIMAX
 
 warnings.filterwarnings("ignore")
 
-MODEL_NAME = "SARIMA(0,1,1)(0,1,1,12)"
-NAIVE_NAME = "SeasonalNaive"
+MODEL_NAME = "SARIMA(0,1,1)(0,1,1,12)+Tết"
+NAIVE_NAME = "SeasonalNaive+Tết"
 DEFAULT_HISTORY_MONTHS = 24
 MIN_SARIMA_MONTHS = 18
+TET_LOST_WORKING_DAYS = 5
+POST_TET_FACTOR = 0.97
+
+# Ngày mùng 1 Tết Nguyên Đán (giờ Việt Nam) 2024–2040. Giữ đồng bộ với
+# DbSeeder.History.cs; ngoài phạm vi dùng 10/02 làm mặc định.
+TET_DATES = {
+    2024: dt.date(2024, 2, 10),
+    2025: dt.date(2025, 1, 29),
+    2026: dt.date(2026, 2, 17),
+    2027: dt.date(2027, 2, 6),
+    2028: dt.date(2028, 1, 26),
+    2029: dt.date(2029, 2, 13),
+    2030: dt.date(2030, 2, 3),
+    2031: dt.date(2031, 1, 23),
+    2032: dt.date(2032, 2, 11),
+    2033: dt.date(2033, 1, 31),
+    2034: dt.date(2034, 2, 19),
+    2035: dt.date(2035, 2, 8),
+    2036: dt.date(2036, 1, 28),
+    2037: dt.date(2037, 2, 15),
+    2038: dt.date(2038, 2, 4),
+    2039: dt.date(2039, 1, 24),
+    2040: dt.date(2040, 2, 12),
+}
 
 
 @dataclass
@@ -83,6 +108,34 @@ def month_start(value: dt.date) -> dt.date:
 def add_months(value: dt.date, months: int) -> dt.date:
     index = value.year * 12 + (value.month - 1) + months
     return dt.date(index // 12, index % 12 + 1, 1)
+
+
+def working_days(month: dt.date) -> int:
+    days = calendar.monthrange(month.year, month.month)[1]
+    return sum(1 for day in range(1, days + 1)
+               if dt.date(month.year, month.month, day).weekday() < 5)
+
+
+def tet_factor(month: dt.date) -> float:
+    """Hệ số sản xuất của tháng theo ngày Tết thực tế (tháng 1 hoặc tháng 2)."""
+    tet = TET_DATES.get(month.year, dt.date(month.year, 2, 10))
+    if tet.year == month.year and tet.month == month.month:
+        days = working_days(month)
+        return max(0.5, (days - TET_LOST_WORKING_DAYS) / days) if days else 1.0
+    previous = add_months(month, -1)
+    if tet.year == previous.year and tet.month == previous.month:
+        return POST_TET_FACTOR
+    return 1.0
+
+
+def tet_adjusted(series: pd.Series) -> tuple[pd.Series, pd.Series]:
+    """Tách yếu tố Tết khỏi chuỗi để SARIMA học mùa vụ nền."""
+    factors = pd.Series(
+        [tet_factor(index.date()) for index in series.index],
+        index=series.index,
+        dtype=float,
+    )
+    return series / factors, factors
 
 
 def connect(server: str, database: str, driver: str | None):
@@ -164,45 +217,51 @@ def build_series(frame: pd.DataFrame, history_months: int, with_item_id: bool) -
 
 def forecast_product(product: ProductSeries, horizon: int, holdout: int, as_of: dt.date) -> ProductForecast:
     series = product.series
+    adjusted, factors = tet_adjusted(series)
     used_holdout = max(1, min(holdout, len(series) - 13))
-    train, test = series[:-used_holdout], series[-used_holdout:]
+    train, test = adjusted[:-used_holdout], adjusted[-used_holdout:]
+    test_factors = factors.iloc[-used_holdout:].to_numpy(dtype=float)
 
     backtest_model = MODEL_NAME
     try:
         if len(train) < MIN_SARIMA_MONTHS:
             raise ValueError("not enough training months for SARIMA")
         fitted = fit_sarima(train)
-        backcast = np.clip(np.asarray(fitted.forecast(used_holdout), dtype=float), 0, None)
+        backcast_adjusted = np.clip(np.asarray(fitted.forecast(used_holdout), dtype=float), 0, None)
+        backcast = np.clip(backcast_adjusted * test_factors, 0, None)
         backtest_model = MODEL_NAME
     except Exception:
-        backcast = seasonal_naive(train, used_holdout)
+        backcast = np.clip(seasonal_naive(train, used_holdout) * test_factors, 0, None)
         backtest_model = NAIVE_NAME
 
-    actual = test.to_numpy(dtype=float)
+    actual = series.iloc[-used_holdout:].to_numpy(dtype=float)
     errors = actual - backcast
     mae = float(np.mean(np.abs(errors)))
     rmse = float(np.sqrt(np.mean(errors ** 2)))
     nonzero = actual != 0
     mape = float(np.mean(np.abs(errors[nonzero] / actual[nonzero])) * 100) if nonzero.any() else 0.0
 
+    months = [add_months(as_of, index) for index in range(horizon)]
+    future_factors = np.asarray([tet_factor(month) for month in months], dtype=float)
+
     forecast_model = MODEL_NAME
     try:
         if backtest_model == NAIVE_NAME:
             raise ValueError("fallback model")
-        fitted_full = fit_sarima(series)
+        fitted_full = fit_sarima(adjusted)
         stats = fitted_full.get_forecast(horizon)
-        mean = np.clip(np.asarray(stats.predicted_mean, dtype=float), 0, None)
+        adjusted_mean = np.clip(np.asarray(stats.predicted_mean, dtype=float), 0, None)
         interval = np.asarray(stats.conf_int(alpha=0.2), dtype=float)
-        lower = np.clip(interval[:, 0], 0, None)
-        upper = np.clip(interval[:, 1], 0, None)
+        mean = np.clip(adjusted_mean * future_factors, 0, None)
+        lower = np.clip(interval[:, 0] * future_factors, 0, None)
+        upper = np.clip(interval[:, 1] * future_factors, 0, None)
     except Exception:
-        mean = seasonal_naive(series, horizon)
+        mean = np.clip(seasonal_naive(adjusted, horizon) * future_factors, 0, None)
         lower = np.clip(mean * 0.8, 0, None)
         upper = mean * 1.2
         forecast_model = NAIVE_NAME
 
     model_name = forecast_model if forecast_model == backtest_model else f"{backtest_model}->{forecast_model}"
-    months = [add_months(as_of, index) for index in range(horizon)]
     return ProductForecast(
         product.item_id, product.code, product.name, product.unit,
         round(mae, 4), round(mape, 4), round(rmse, 4), used_holdout,
@@ -274,6 +333,8 @@ def write_database(connection, forecasts: list[ProductForecast], args: argparse.
     model = models.pop() if len(models) == 1 else "Mixed(SARIMA/Naive)"
     note = (
         f"Backtest {holdout_used} tháng; dự báo {args.horizon} tháng; lịch sử {args.history} tháng. "
+        f"Hiệu chỉnh Tết: giảm {TET_LOST_WORKING_DAYS} ngày công đúng tháng Tết, "
+        f"tháng sau Tết {POST_TET_FACTOR:.2f}. "
         f"MAE/MAPE/RMSE = trung bình cộng trên {len(forecasts)} sản phẩm (không trọng số)."
     )
 

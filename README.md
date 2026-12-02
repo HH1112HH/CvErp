@@ -322,8 +322,8 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/57-forecast-report.png" alt="Báo cáo dự báo sản lượng SARIMA" />
-      <br /><sub>Dự báo 6 tháng bằng SARIMA: MAPE/MAE holdout, chart thực tế + dự báo và khoảng tin cậy 80%</sub>
+      <img src="docs/screenshots/57-forecast-report.png" alt="Báo cáo dự báo sản lượng SARIMA có hiệu chỉnh Tết" />
+      <br /><sub>Dự báo 6 tháng bằng SARIMA+Tết: MAPE/MAE holdout, chart thực tế + dự báo và khoảng tin cậy 80%; tháng Tết thấp đúng năm</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/58-forecast-accuracy.png" alt="Độ chính xác và khoảng tin cậy dự báo" />
@@ -442,7 +442,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 
 ### Dữ liệu lịch sử & dự báo
 
-- **24 tháng lịch sử theo mùa vụ:** seeder sinh chuỗi nhập NVL → cấp phát → nhập thành phẩm → xuất bán → hóa đơn cho 24 tháng hoàn chỉnh; cao điểm tháng 3–4 và 9–11, thấp điểm sau Tết/giữa hè, xu hướng tăng nhẹ để dự báo có tín hiệu rõ.
+- **24 tháng lịch sử theo mùa vụ:** seeder sinh chuỗi nhập NVL → cấp phát → nhập thành phẩm → xuất bán → hóa đơn cho 24 tháng hoàn chỉnh; cao điểm tháng 3–4 và 9–11, giữa hè thấp, và **tháng Tết thấp theo ngày Tết thực tế** (tháng 1 hoặc 2 tùy năm), tháng sau hồi phục một phần.
 - **Backfill database cũ:** nếu database demo mới chỉ có 12 tháng, ứng dụng tự bổ sung phần thiếu trong một transaction; bổ sung cả doanh số cho các tháng cũ chưa có đơn bán. Chạy lại không nhân đôi dữ liệu vì kiểm tra độ phủ theo tháng.
 - **Sổ cái nhất quán:** mọi giao dịch lịch sử đều có lô FEFO, giá vốn xuất bán lấy theo giá thành thực tế của lô sản xuất (không dùng `StandardCost`), nên tồn kho không âm cả về số lượng lẫn giá trị.
 - **Báo cáo:** `/Reports/History` hiển thị độ phủ, sản lượng/lượng bán/doanh thu 24 tháng, chỉ số mùa vụ và xuất CSV. View `vw_SalesDemandMonthly` cung cấp chuỗi nhu cầu theo tháng/sản phẩm cho Power BI và mô hình SARIMA/Prophet ở 3.1.
@@ -450,10 +450,10 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 
 ### Dự báo sản lượng (3.1)
 
-- **Pipeline SARIMA:** `analytics/forecast.py` đọc 24 tháng từ `vw_OutputMonthly`, backtest holdout 6 tháng, fit `SARIMA(0,1,1)(0,1,1,12)` và dự báo 6 tháng kèm khoảng tin cậy 80%. Có fallback seasonal-naive khi chuỗi quá ngắn/không hội tụ.
-- **Kết quả:** ghi `ForecastRuns`/`ForecastResults` (model, MAE/MAPE/RMSE, khoảng tin cậy từng tháng). MAPE holdout trên dữ liệu demo **~2,9%**, MAE ~3.361 kg/sản phẩm (trung bình cộng 5 sản phẩm, không trọng số).
+- **Pipeline SARIMA:** `analytics/forecast.py` đọc 24 tháng từ `vw_OutputMonthly`, tách yếu tố Tết theo ngày Tết thực tế, backtest holdout 6 tháng, fit `SARIMA(0,1,1)(0,1,1,12)+Tết` và dự báo 6 tháng (đã áp lại hệ số Tết) kèm khoảng tin cậy 80%. Có fallback seasonal-naive khi chuỗi quá ngắn/không hội tụ.
+- **Kết quả:** ghi `ForecastRuns`/`ForecastResults` (model, MAE/MAPE/RMSE, khoảng tin cậy từng tháng). MAPE holdout trên dữ liệu demo **~2,8%**, MAE ~3.198 kg/sản phẩm (trung bình cộng 5 sản phẩm, không trọng số).
 - **Báo cáo:** `/Reports/Forecast` hiển thị KPI, chart thực tế + dự báo, bảng theo sản phẩm, độ chính xác holdout, khoảng tin cậy và xuất CSV. View `vw_ForecastMonthly` cung cấp lần chạy mới nhất cho Power BI.
-- **Kiểm thử:** 2 test C# (trang/CSV, service đọc lần chạy mới nhất) và 3 test Python (pipeline dữ liệu tổng hợp, tháng thiếu được điền, hình dạng mùa vụ). CI cài dependencies, chạy dự báo thật trên `CvErp_Test` và kiểm tra 30 dòng / 5 sản phẩm / 6 tháng / MAPE hợp lệ.
+- **Kiểm thử:** 2 test C# (trang/CSV, service đọc lần chạy mới nhất) và 5 test Python (pipeline dữ liệu tổng hợp, tháng thiếu, hệ số Tết theo ngày thực tế, dự báo tháng Tết thấp hơn, hình dạng mùa vụ). CI cài dependencies, chạy dự báo thật trên `CvErp_Test` và kiểm tra 30 dòng / 5 sản phẩm / 6 tháng / MAPE hợp lệ.
 
 ### Phi chức năng
 
@@ -681,14 +681,14 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 
 - 20 vật tư / thành phẩm: 12 nguyên vật liệu (xơ cotton, xơ polyester, hóa chất, bao bì) và 8 thành phẩm sợi (CVCM, CVCD, TCCM, TCCD, RECY — Ne 30 và Ne 26); 3 kho, 5 nhà cung cấp.
 - 5 định mức BOM cho 5 dòng sợi Ne 30.
-- **3.0 — 24 tháng lịch sử theo mùa vụ:** 125 lệnh sản xuất (120 lệnh lịch sử đã hoàn thành + 5 lệnh tháng hiện tại đủ trạng thái Nháp → Hoàn thành); sản lượng cao điểm tháng 3–4 và 9–11, thấp điểm sau Tết và giữa hè.
-- 236 chứng từ kho: 56 phiếu nhập NVL/bao bì theo tháng-quý, 175 phiếu xuất bán đã ghi sổ, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ và 1 phiếu nhập lô dầu quá hạn demo.
+- **3.0 — 24 tháng lịch sử theo mùa vụ + Tết thực tế:** 125 lệnh sản xuất (120 lệnh lịch sử đã hoàn thành + 5 lệnh tháng hiện tại đủ trạng thái Nháp → Hoàn thành); sản lượng cao điểm tháng 3–4 và 9–11; tháng chứa Tết giảm theo số ngày công bị mất (Tết 2025 rơi vào tháng 1, Tết 2026 vào tháng 2), tháng sau hồi phục 0,97.
+- 231 chứng từ kho: 56 phiếu nhập NVL/bao bì theo tháng-quý, 170 phiếu xuất bán đã ghi sổ, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ và 1 phiếu nhập lô dầu quá hạn demo.
 - 123 phiếu cấp phát vật tư (121 đã ghi sổ, 1 chờ duyệt, 1 đang sản xuất), 121 phiếu ghi nhận sản lượng.
 - 320 lô vật tư/thành phẩm; các lô được cấp phát/xuất bán theo FEFO, còn 1 lô dầu bôi trơn đã quá hạn 200 kg để demo cảnh báo. **8 mặt hàng sợi thành phẩm cũng quản lý lô**: tồn đầu kỳ chia 2 lô mỗi mặt hàng và mỗi lệnh hoàn thành sinh 1 lô mang số lệnh.
 - 366 khoản chi phí vận hành (nhân công/khấu hao/chi phí chung) cho 122 lệnh đã hoặc đang sản xuất; 3 định mức chi phí (4.500 / 2.000 / 1.800 đ/kg).
-- 4 khách hàng, 175 đơn bán và 175 hóa đơn trải 24 tháng; tháng hiện tại vẫn có 1 đơn nháp, 1 đơn đã xác nhận chờ phát hành và cặp hóa đơn hủy/thay thế để demo quy trình 2.9.
-- Khoảng 1.568 giao dịch sổ cái kho, tổng sản lượng tốt 24 tháng khoảng 13.054 tấn; doanh thu hóa đơn hiệu lực khoảng 1,23 nghìn tỷ đ.
-- 2 vật tư dưới định mức theo tổng tồn (xơ cotton Brazil và dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
+- 4 khách hàng, 170 đơn bán và 170 hóa đơn trải 24 tháng; lịch sử bán hàng đi kèm phiếu xuất FEFO đã ghi sổ.
+- Khoảng 1.560 giao dịch sổ cái kho, tổng sản lượng tốt 24 tháng khoảng 12.770 tấn; doanh thu hóa đơn hiệu lực khoảng 1,20 nghìn tỷ đ.
+- 1 vật tư dưới định mức theo tổng tồn (dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
 - Audit log mẫu cho các thao tác chính.
 
 > Số liệu trên là của lần seed gần nhất; seeder dùng ngày chạy làm mốc nên một vài con số (giao dịch, cảnh báo tồn) có thể lệch nhẹ giữa các lần tạo database.
@@ -715,7 +715,7 @@ dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 
 Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ, cấp số 7 chữ số liên tục theo series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**; **dự báo SARIMA: đọc lần chạy mới nhất, render trang + CSV, tổng hợp khoảng tin cậy theo tháng**.
 
-Ngoài bộ test C#, pipeline Python có 3 test độc lập (`python analytics/test_forecast.py`) chạy trên dữ liệu tổng hợp: kiểm tra 30 dòng dự báo, thứ tự tháng, cận tin cậy, hình dạng mùa vụ và tháng thiếu được điền.
+Ngoài bộ test C#, pipeline Python có 5 test độc lập (`python analytics/test_forecast.py`) chạy trên dữ liệu tổng hợp: kiểm tra 30 dòng dự báo, thứ tự tháng, cận tin cậy, tháng thiếu được điền, hệ số Tết theo ngày thực tế và dự báo tháng Tết thấp hơn tháng kế tiếp.
 
 Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 12 view, độ phủ lịch sử ≥ 24 tháng, **cài Python và chạy SARIMA thật trên `CvErp_Test`** (30 dòng, 5 sản phẩm, 6 tháng, MAPE hợp lệ), đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
@@ -819,8 +819,8 @@ src/CvErp.Web/
 - Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
 - **Chứng từ in ký:** mẫu in cấu hình JSON và in A4 bằng trình duyệt; **chưa có chữ ký số/PKI**, chưa OCR bản scan và chưa đồng bộ sang kho lưu trữ pháp lý bên ngoài. Tệp đính kèm lưu trên đĩa cục bộ (`App_Data/attachments`), phù hợp demo một máy; triển khai thật nên chuyển sang object storage.
 - **Bán hàng & hóa đơn:** đã có khung dữ liệu, in giấy NĐ 123/2020 và hủy/thay thế hóa đơn; **chưa tích hợp hóa đơn điện tử** qua nhà cung cấp (Giai đoạn 4), chưa có chữ ký số/PKI.
-- **Dự báo:** SARIMA chạy batch qua Python, chưa có scheduler tự động và chưa dùng biến ngoại sinh (đơn hàng, giá xơ, lịch nghỉ); PBIP hiện vẫn dùng 6 view, chưa bổ sung trang dự báo.
-- Kiểm thử tự động phủ 116 kịch bản C# + 3 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
+- **Dự báo:** SARIMA chạy batch qua Python, đã hiệu chỉnh Tết theo ngày thực tế nhưng chưa dùng biến ngoại sinh khác (đơn hàng, giá xơ, lịch nghỉ ngoài Tết); chưa có scheduler tự động; PBIP hiện vẫn dùng 6 view, chưa bổ sung trang dự báo.
+- Kiểm thử tự động phủ 116 kịch bản C# + 5 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

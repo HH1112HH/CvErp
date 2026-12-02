@@ -1,7 +1,7 @@
 ﻿@model ForecastReportViewModel
 @{
     ViewData["Title"] = "Dự báo sản lượng";
-    ViewData["Subtitle"] = "SARIMA trên 24 tháng lịch sử — đầu vào cho kế hoạch sản xuất tháng.";
+    ViewData["Subtitle"] = "SARIMA hiệu chỉnh Tết trên 24 tháng lịch sử — đầu vào cho kế hoạch sản xuất tháng.";
     var data = Model.Data;
 }
 <div class="page-header">
@@ -179,7 +179,8 @@ else
                 <div class="card-body border-top">
                     <p class="text-muted-sm mb-0">
                         <i class="bi bi-info-circle me-1"></i>
-                        Model fit lại toàn bộ 24 tháng sau khi backtest; khoảng tin cậy 80% có thể rộng ở sản phẩm
+                        Model fit lại toàn bộ 24 tháng sau khi backtest; hệ số Tết được tách trước khi fit
+                        và áp lại cho kế hoạch, nên tháng Tết vẫn thấp đúng năm. Khoảng tin cậy 80% có thể rộng ở sản phẩm
                         biến động mạnh. View <code>vw_ForecastMonthly</code> cung cấp cùng dữ liệu cho Power BI.
                     </p>
                 </div>

@@ -12,14 +12,41 @@ namespace CvErp.Infrastructure.Data;
 /// </summary>
 public partial class DbSeeder
 {
-    // Chỉ số mùa vụ theo tháng (1 = trung bình năm). Ngành sợi/dệt may thường
-    // cao điểm chuẩn bị hàng xuân hè (tháng 3–4) và thu đông (tháng 9–11),
-    // thấp điểm sau Tết và giữa hè.
-    private static readonly decimal[] SeasonalIndex =
+    // Mùa vụ nền (chưa gồm Tết): cao điểm chuẩn bị hàng xuân hè (tháng 3–4)
+    // và thu đông (tháng 9–11), thấp điểm giữa hè. Tết được tách riêng vì
+    // ngày mùng 1 có thể rơi vào tháng 1 hoặc tháng 2 tùy năm.
+    private static readonly decimal[] BaseSeasonalIndex =
     [
-        1.06m, 0.78m, 1.14m, 1.08m, 1.00m, 0.90m,
-        0.96m, 1.05m, 1.12m, 1.16m, 1.10m, 1.02m
+        1.02m, 0.98m, 1.10m, 1.06m, 1.00m, 0.94m,
+        0.96m, 1.02m, 1.08m, 1.12m, 1.06m, 1.02m
     ];
+
+    // Ngày mùng 1 Tết Nguyên Đán (giờ Việt Nam) 2024–2040. Nguồn: lịch âm;
+    // giữ đồng bộ với analytics/forecast.py. Ngoài phạm vi dùng 10/02.
+    private static readonly Dictionary<int, DateOnly> TetDates = new()
+    {
+        [2024] = new(2024, 2, 10),
+        [2025] = new(2025, 1, 29),
+        [2026] = new(2026, 2, 17),
+        [2027] = new(2027, 2, 6),
+        [2028] = new(2028, 1, 26),
+        [2029] = new(2029, 2, 13),
+        [2030] = new(2030, 2, 3),
+        [2031] = new(2031, 1, 23),
+        [2032] = new(2032, 2, 11),
+        [2033] = new(2033, 1, 31),
+        [2034] = new(2034, 2, 19),
+        [2035] = new(2035, 2, 8),
+        [2036] = new(2036, 1, 28),
+        [2037] = new(2037, 2, 15),
+        [2038] = new(2038, 2, 4),
+        [2039] = new(2039, 1, 24),
+        [2040] = new(2040, 2, 12)
+    };
+
+    // Số ngày công bị mất trong tháng Tết và hệ số hồi phục tháng kế tiếp.
+    private const decimal TetLostWorkingDays = 5m;
+    private const decimal PostTetFactor = 0.97m;
 
     private List<Customer> _customers = new();
     private List<CompanyProfile> _companyProfiles = new();
@@ -48,7 +75,7 @@ public partial class DbSeeder
     private static decimal PlannedOutput(string productCode, DateOnly date, int month)
     {
         var trend = 0.94m + 0.12m * (month + HistoryMonths) / HistoryMonths;
-        var seasonal = SeasonalIndex[date.Month - 1];
+        var seasonal = BaseSeasonalIndex[date.Month - 1] * TetFactor(date);
         // Nhiễu nhỏ nhưng tất định để chạy lại seed cho cùng một kết quả.
         var wobble = 0.97m + ((date.Year + productCode.Sum(c => c)) % 7) * 0.01m;
         var value = BaseOutput(productCode) * trend * seasonal * wobble;
@@ -58,7 +85,53 @@ public partial class DbSeeder
     private static decimal SeasonalFactor(DateOnly date, int month)
     {
         var trend = 0.94m + 0.12m * (month + HistoryMonths) / HistoryMonths;
-        return SeasonalIndex[date.Month - 1] * trend;
+        return BaseSeasonalIndex[date.Month - 1] * TetFactor(date) * trend;
+    }
+
+    /// <summary>
+    /// Hệ số sản xuất của tháng: tháng chứa mùng 1 Tết giảm theo số ngày công
+    /// bị mất, tháng kế tiếp hồi phục một phần. Nhờ vậy Tết rơi vào tháng 1
+    /// hay tháng 2 đều được phản ánh đúng thay vì luôn dồn vào tháng 2.
+    /// </summary>
+    private static decimal TetFactor(DateOnly date)
+    {
+        if (!TetDates.TryGetValue(date.Year, out var tet))
+        {
+            tet = new DateOnly(date.Year, 2, 10);
+        }
+
+        var month = new DateOnly(date.Year, date.Month, 1);
+        if (tet.Year == month.Year && tet.Month == month.Month)
+        {
+            var workingDays = WorkingDaysInMonth(month);
+            return workingDays <= 0
+                ? 1m
+                : Math.Max(0.5m, (workingDays - TetLostWorkingDays) / workingDays);
+        }
+
+        var previous = month.AddMonths(-1);
+        if (tet.Year == previous.Year && tet.Month == previous.Month)
+        {
+            return PostTetFactor;
+        }
+
+        return 1m;
+    }
+
+    private static int WorkingDaysInMonth(DateOnly month)
+    {
+        var days = DateTime.DaysInMonth(month.Year, month.Month);
+        var count = 0;
+        for (var day = 1; day <= days; day++)
+        {
+            var weekday = new DateOnly(month.Year, month.Month, day).DayOfWeek;
+            if (weekday is not DayOfWeek.Saturday and not DayOfWeek.Sunday)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private async Task SeedHistoricalOperationsAsync(int fromMonth, int toMonth)

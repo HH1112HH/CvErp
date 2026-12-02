@@ -52,26 +52,46 @@ public sealed class HistoryDataTests : IntegrationTestBase
 
         var monthly = outputs
             .GroupBy(x => new { x.OutputDate.Year, x.OutputDate.Month })
-            .Select(g => new
-            {
-                Month = g.Key.Month,
-                Total = g.Sum(x => x.GoodQuantity)
-            })
-            .ToList();
+            .ToDictionary(g => (g.Key.Year, g.Key.Month), g => g.Sum(x => x.GoodQuantity));
 
         Assert.True(monthly.Count >= 24, $"Chỉ có {monthly.Count} tháng sản lượng hoàn chỉnh.");
-        Assert.All(monthly, x => Assert.True(x.Total > 0));
+        Assert.All(monthly, x => Assert.True(x.Value > 0));
 
-        var average = monthly.Average(x => x.Total);
-        var amplitude = (monthly.Max(x => x.Total) - monthly.Min(x => x.Total)) / average;
+        var average = monthly.Values.Average();
+        var amplitude = (monthly.Values.Max() - monthly.Values.Min()) / average;
         Assert.True(amplitude >= 0.25m,
             $"Biên độ mùa vụ chỉ {amplitude:P0}; dữ liệu chưa đủ rõ để dự báo.");
 
-        var february = monthly.Where(x => x.Month == 2).Average(x => x.Total);
-        var march = monthly.Where(x => x.Month == 3).Average(x => x.Total);
-        var october = monthly.Where(x => x.Month == 10).Average(x => x.Total);
-        Assert.True(march > february, "Tháng 3 phải cao hơn tháng 2 (thấp điểm sau Tết).");
-        Assert.True(october > february, "Tháng 10 phải cao hơn tháng 2 (cao điểm thu đông).");
+        // Tết thực tế rơi vào tháng 1 hoặc tháng 2; tháng chứa Tết phải thấp hơn
+        // tháng kế tiếp (tháng hồi phục sau Tết), thay vì luôn dồn vào tháng 2.
+        var tetDates = new[]
+        {
+            new DateOnly(2024, 2, 10), new DateOnly(2025, 1, 29),
+            new DateOnly(2026, 2, 17), new DateOnly(2027, 2, 6),
+            new DateOnly(2028, 1, 26), new DateOnly(2029, 2, 13),
+            new DateOnly(2030, 2, 3)
+        };
+        var checkedTetMonths = 0;
+        foreach (var tet in tetDates)
+        {
+            var monthStart = new DateOnly(tet.Year, tet.Month, 1);
+            var next = monthStart.AddMonths(1);
+            if (!monthly.TryGetValue((monthStart.Year, monthStart.Month), out var tetOutput) ||
+                !monthly.TryGetValue((next.Year, next.Month), out var nextOutput))
+            {
+                continue;
+            }
+
+            checkedTetMonths++;
+            Assert.True(tetOutput < nextOutput * 0.95m,
+                $"Tháng Tết {monthStart:MM/yyyy} ({tetOutput:N0} kg) phải thấp hơn tháng sau ({nextOutput:N0} kg).");
+        }
+
+        Assert.True(checkedTetMonths > 0, "Không tìm thấy tháng Tết nào trong cửa sổ 24 tháng.");
+
+        var june = monthly.Where(x => x.Key.Month == 6).Select(x => x.Value).DefaultIfEmpty(0).Average();
+        var october = monthly.Where(x => x.Key.Month == 10).Select(x => x.Value).DefaultIfEmpty(0).Average();
+        Assert.True(october > june, "Tháng 10 (cao điểm thu đông) phải cao hơn tháng 6 (giữa hè).");
     }
 
     [Fact]
