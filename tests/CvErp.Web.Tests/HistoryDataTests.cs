@@ -126,9 +126,103 @@ public sealed class HistoryDataTests : IntegrationTestBase
         foreach (var group in all.GroupBy(x => (x.Series, x.InvoiceDate.Year)))
         {
             var numbers = group.Select(x => x.InvoiceNumber).OrderBy(x => x).ToList();
+            // Mỗi series-năm phải liên tục: không trùng, không hụt số trong khoảng.
+            // Seed mới phát hành từ 1; sau backfill số tiếp tục từ sequence cũ
+            // nên chỉ kiểm tra tính liên tục của khoảng, không bắt buộc bắt đầu từ 1.
             Assert.Equal(numbers.Count, numbers.Distinct().Count());
-            Assert.Equal(Enumerable.Range(1, numbers.Count), numbers);
+            Assert.Equal(numbers.Count, numbers.Max() - numbers.Min() + 1);
         }
+    }
+
+    [Fact]
+    public async Task SeededHistory_BackfillRestoresMissingSalesMonths()
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var productionOrdersBefore = await db.ProductionOrders.CountAsync();
+
+        // Mô phỏng database cũ: có đủ sản xuất nhưng toàn bộ bán hàng lịch sử
+        // bị thiếu (đơn bán, hóa đơn, phiếu xuất và sổ cái tương ứng).
+        await db.Database.ExecuteSqlRawAsync("""
+            SET QUOTED_IDENTIFIER ON;
+            DECLARE @cutoff datetime2 = {0};
+            SELECT StockDocumentId INTO #sd FROM SalesOrders
+                WHERE OrderDate < @cutoff AND StockDocumentId IS NOT NULL;
+            SELECT DocumentNo INTO #sdnos FROM StockDocuments
+                WHERE Id IN (SELECT StockDocumentId FROM #sd);
+            DELETE FROM InvoiceLines WHERE InvoiceId IN (
+                SELECT Id FROM Invoices
+                WHERE InvoiceDate < @cutoff
+                   OR SalesOrderId IN (SELECT Id FROM SalesOrders WHERE OrderDate < @cutoff));
+            DELETE FROM Invoices
+            WHERE InvoiceDate < @cutoff
+               OR SalesOrderId IN (SELECT Id FROM SalesOrders WHERE OrderDate < @cutoff);
+            DELETE FROM SalesOrderLines
+                WHERE SalesOrderId IN (SELECT Id FROM SalesOrders WHERE OrderDate < @cutoff);
+            DELETE FROM SalesOrders WHERE OrderDate < @cutoff;
+            DELETE FROM StockDocumentLines WHERE StockDocumentId IN (SELECT StockDocumentId FROM #sd);
+            DELETE FROM StockDocuments WHERE Id IN (SELECT StockDocumentId FROM #sd);
+            DELETE FROM InventoryTransactions
+                WHERE ReferenceType = 2 AND ReferenceNo IN (SELECT DocumentNo FROM #sdnos);
+            """, currentMonth.ToDateTime(TimeOnly.MinValue));
+
+        Assert.Equal(0, await db.SalesOrders.CountAsync(x => x.OrderDate < currentMonth));
+
+        var seeder = scope.ServiceProvider.GetRequiredService<DbSeeder>();
+        await seeder.SeedAsync();
+
+        // Backfill phải khôi phục đủ 24 tháng hóa đơn, không tạo tồn âm và giữ
+        // nguyên dữ liệu sản xuất đã có.
+        var issuedMonths = await db.Invoices.AsNoTracking()
+            .Where(x => x.Status == InvoiceStatus.Issued && x.InvoiceDate < currentMonth)
+            .Select(x => new { x.InvoiceDate.Year, x.InvoiceDate.Month })
+            .Distinct()
+            .CountAsync();
+        Assert.True(issuedMonths >= 24, $"Sau backfill chỉ có {issuedMonths} tháng hóa đơn hiệu lực.");
+
+        var orders = await db.SalesOrders.AsNoTracking()
+            .Where(x => x.OrderDate < currentMonth)
+            .Include(x => x.StockDocument)
+            .ToListAsync();
+        Assert.NotEmpty(orders);
+        Assert.All(orders, x =>
+        {
+            Assert.Equal(SalesOrderStatus.Invoiced, x.Status);
+            Assert.NotNull(x.StockDocument);
+            Assert.Equal(DocumentStatus.Posted, x.StockDocument!.Status);
+        });
+
+        var transactions = await db.InventoryTransactions.AsNoTracking()
+            .OrderBy(x => x.TransactionDate)
+            .ThenBy(x => x.Id)
+            .Select(x => new { x.ItemId, x.WarehouseId, x.Quantity })
+            .ToListAsync();
+        var balances = new Dictionary<(int ItemId, int WarehouseId), decimal>();
+        foreach (var transaction in transactions)
+        {
+            var key = (transaction.ItemId, transaction.WarehouseId);
+            balances.TryGetValue(key, out var current);
+            current += transaction.Quantity;
+            balances[key] = current;
+            Assert.True(current >= -0.001m,
+                $"Tồn âm {current:N4} sau backfill tại vật tư {transaction.ItemId}, kho {transaction.WarehouseId}.");
+        }
+
+        // Giá vốn phiếu xuất bán backfill phải khớp giá thành thực tế của lô sản xuất.
+        var issues = await db.InventoryTransactions.AsNoTracking()
+            .Where(x => x.Quantity < 0 && x.LotId != null)
+            .Select(x => new { x.LotId, x.UnitCost })
+            .ToListAsync();
+        var lotIds = issues.Select(x => x.LotId!.Value).Distinct().ToList();
+        var lotCosts = await db.ProductionOutputs.AsNoTracking()
+            .Where(x => x.LotId != null && lotIds.Contains(x.LotId.Value))
+            .ToDictionaryAsync(x => x.LotId!.Value, x => x.UnitCost);
+        var mismatches = issues.Count(x => lotCosts.TryGetValue(x.LotId!.Value, out var cost)
+                                           && Math.Abs(x.UnitCost - cost) >= 0.01m);
+        Assert.Equal(0, mismatches);
+
+        Assert.Equal(productionOrdersBefore, await db.ProductionOrders.CountAsync());
     }
 
     [Fact]

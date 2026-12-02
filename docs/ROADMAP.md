@@ -34,7 +34,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 ## Giai đoạn 3 — Dữ liệu & AI (2–3 tháng)
 
-- [x] **3.0 (tiền đề cho 3.1) Sinh dữ liệu lịch sử 24 tháng:** chuỗi nhập NVL → cấp phát → nhập thành phẩm → xuất bán FEFO → hóa đơn cho 24 tháng, sản lượng theo mùa vụ (cao điểm tháng 3–4 và 9–11); backfill idempotent trong một transaction cho database cũ, bổ sung cả doanh số; giá vốn xuất bán lấy theo giá thành thực tế của lô; view thứ 11 `vw_SalesDemandMonthly`; trang `/Reports/History` + CSV; 6 test mới (tổng 113); CI kiểm tra độ phủ ≥ 24 tháng; D038.
+- [x] **3.0 (tiền đề cho 3.1) Sinh dữ liệu lịch sử 24 tháng:** chuỗi nhập NVL → cấp phát → nhập thành phẩm → xuất bán FEFO → hóa đơn cho 24 tháng, sản lượng theo mùa vụ (cao điểm tháng 3–4 và 9–11); backfill idempotent trong một transaction cho database cũ, bổ sung cả doanh số; giá vốn xuất bán lấy theo giá thành thực tế của lô; view thứ 11 `vw_SalesDemandMonthly`; trang `/Reports/History` + CSV; 7 test mới (tổng 114); CI kiểm tra độ phủ ≥ 24 tháng; D038.
 - [ ] 3.1 Dự báo sản lượng bằng Python (SARIMA/Prophet), đánh giá MAE/MAPE, ghi kết quả vào bảng để Power BI đọc.
 - [ ] 3.2 Phân tích ABC-XYZ tồn kho, đề xuất reorder point/EOQ — có thể làm song song với 2.6 vì chỉ dùng sổ cái và view hiện có.
 - [ ] 3.3 SPC chất lượng: tỷ lệ lỗi theo lô/ca/máy, biểu đồ kiểm soát (**phụ thuộc 2.5** — cần lô để tính lỗi theo lô).

@@ -4,7 +4,7 @@
     ViewData["Subtitle"] = "Sản lượng, lượng bán và mùa vụ — dữ liệu nền cho dự báo 3.1.";
     var data = Model.Data;
     var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
-    var completeMonths = data.Months.Count(x => x.PeriodStart < currentMonth && x.Output > 0);
+    var salesMonths = data.Months.Count(x => x.SalesQuantity > 0);
     var chartMonths = data.Months.Where(x => x.PeriodStart < currentMonth).ToList();
 }
 <div class="page-header">
@@ -43,7 +43,7 @@
         <div>
             <div class="kpi-label">Lượng bán 24 tháng</div>
             <div class="kpi-value">@UiText.Qty(data.TotalSoldQuantity)<small> kg</small></div>
-            <div class="kpi-note">@completeMonths tháng có sản lượng hoàn chỉnh</div>
+            <div class="kpi-note">@salesMonths tháng có phát sinh bán</div>
         </div>
     </div>
     <div class="kpi-card">
@@ -60,7 +60,7 @@
     <div class="col-xl-8">
         <div class="chart-card h-100">
             <div class="chart-title">Sản lượng và lượng bán theo tháng</div>
-            <div class="chart-sub">Cột: sản lượng tốt nhập kho · Đường: lượng bán trên hóa đơn hiệu lực (tháng hiện tại chưa đủ dữ liệu)</div>
+            <div class="chart-sub">Cột: sản lượng tốt nhập kho · Đường: lượng bán trên hóa đơn hiệu lực trong 24 tháng hoàn chỉnh</div>
             <div class="chart-box"><canvas id="historyDemandChart"></canvas></div>
         </div>
     </div>
