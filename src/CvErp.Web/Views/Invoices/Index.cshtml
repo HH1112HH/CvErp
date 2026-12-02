@@ -1,0 +1,167 @@
+@model InvoiceListViewModel
+@{
+    ViewData["Title"] = "Hóa đơn";
+    ViewData["Subtitle"] = "Hóa đơn GTGT/bán hàng cấp số liên tục theo series, snapshot bên mua – bên bán tại thời điểm phát hành.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Hóa đơn</h2>
+        <p class="page-subtitle">@Model.IssuedCount hóa đơn hiệu lực · @Model.CancelledCount hóa đơn đã hủy trong bộ lọc</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-outline-primary" asp-action="Export"
+           asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-type="@Model.Type"
+           asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-to="@Model.To?.ToString("yyyy-MM-dd")">
+            <i class="bi bi-file-earmark-excel me-1"></i>Xuất CSV
+        </a>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="stat-icon text-success"><i class="bi bi-cash-coin"></i></div>
+            <div>
+                <div class="stat-label">Doanh thu hóa đơn hiệu lực</div>
+                <div class="stat-value">@UiText.Money(Model.IssuedRevenue) <small>đ</small></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="stat-icon text-brand"><i class="bi bi-percent"></i></div>
+            <div>
+                <div class="stat-label">Thuế GTGT đầu ra</div>
+                <div class="stat-value">@UiText.Money(Model.TaxAmount) <small>đ</small></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="stat-icon text-danger"><i class="bi bi-x-octagon"></i></div>
+            <div>
+                <div class="stat-label">Hóa đơn đã hủy</div>
+                <div class="stat-value">@Model.CancelledCount</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<form method="get" class="filter-bar">
+    <div class="filter-grid">
+        <div class="span-3">
+            <label class="form-label" for="search">Tìm kiếm</label>
+            <input id="search" name="search" value="@Model.Search" class="form-control"
+                   placeholder="Số hóa đơn, ký hiệu, bên mua, số đơn..." />
+        </div>
+        <div class="span-2">
+            <label class="form-label" for="status">Trạng thái</label>
+            <select id="status" name="status" class="form-select">
+                <option value="">Tất cả</option>
+                @foreach (var status in Enum.GetValues<InvoiceStatus>())
+                {
+                    <option value="@status" selected="@(Model.Status == status ? "selected" : null)">@UiText.InvoiceStatusLabel(status)</option>
+                }
+            </select>
+        </div>
+        <div class="span-2">
+            <label class="form-label" for="type">Loại hóa đơn</label>
+            <select id="type" name="type" class="form-select">
+                <option value="">Tất cả</option>
+                @foreach (var type in Enum.GetValues<InvoiceType>())
+                {
+                    <option value="@type" selected="@(Model.Type == type ? "selected" : null)">@UiText.InvoiceTypeLabel(type)</option>
+                }
+            </select>
+        </div>
+        <div class="span-2">
+            <label class="form-label" for="from">Từ ngày</label>
+            <input id="from" type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control" />
+        </div>
+        <div class="span-2">
+            <label class="form-label" for="to">Đến ngày</label>
+            <input id="to" type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control" />
+        </div>
+        <div class="span-2 d-flex align-items-end gap-2">
+            <button class="btn btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Lọc</button>
+            <a class="btn btn-light" asp-action="Index">Xóa lọc</a>
+        </div>
+    </div>
+</form>
+
+<div class="table-wrap">
+    <div class="table-responsive">
+        <table class="table-erp">
+            <thead>
+                <tr>
+                    <th>Số hóa đơn</th>
+                    <th>Ngày</th>
+                    <th>Loại / Ký hiệu</th>
+                    <th>Bên mua</th>
+                    <th>Đơn bán</th>
+                    <th class="text-end">Tiền hàng</th>
+                    <th class="text-end">Thuế GTGT</th>
+                    <th class="text-end">Tổng thanh toán</th>
+                    <th>Trạng thái</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Invoices.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="10">
+                            <div class="empty-state">
+                                <i class="bi bi-receipt-cutoff"></i>
+                                <strong>Không tìm thấy hóa đơn</strong>
+                                <p>Hóa đơn được phát hành từ đơn bán đã ghi sổ phiếu xuất.</p>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                @foreach (var invoice in Model.Invoices.Items)
+                {
+                    <tr>
+                        <td>
+                            <a class="strong-code" asp-action="Details" asp-route-id="@invoice.Id">@invoice.InvoiceNo</a>
+                            @if (invoice.ReplacesInvoiceId is not null)
+                            {
+                                <div class="text-muted-sm"><i class="bi bi-arrow-repeat me-1"></i>Thay thế hóa đơn trước</div>
+                            }
+                        </td>
+                        <td class="nowrap">@UiText.Date(invoice.InvoiceDate)</td>
+                        <td>
+                            <div>@UiText.InvoiceTypeLabel(invoice.Type)</div>
+                            <div class="text-muted-sm">@invoice.Symbol · @invoice.FormNumber</div>
+                        </td>
+                        <td>
+                            <div class="fw-semibold">@invoice.BuyerName</div>
+                            <div class="text-muted-sm">@(invoice.BuyerTaxCode ?? "Không có MST")</div>
+                        </td>
+                        <td>
+                            @if (invoice.SalesOrder is not null)
+                            {
+                                <a class="strong-code" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@invoice.SalesOrderId">@invoice.SalesOrder.OrderNo</a>
+                            }
+                            else
+                            {
+                                <span class="text-muted-sm">—</span>
+                            }
+                        </td>
+                        <td class="num">@UiText.Money(invoice.Subtotal)</td>
+                        <td class="num">@UiText.Money(invoice.TaxAmount)</td>
+                        <td class="num fw-semibold">@UiText.Money(invoice.TotalAmount)</td>
+                        <td><span class="badge @UiText.InvoiceStatusCss(invoice.Status)">@UiText.InvoiceStatusLabel(invoice.Status)</span></td>
+                        <td>
+                            <div class="table-actions">
+                                <a class="icon-link" title="Chi tiết" asp-action="Details" asp-route-id="@invoice.Id"><i class="bi bi-eye"></i></a>
+                                <a class="icon-link" title="In A4" asp-controller="Print" asp-action="Invoice" asp-route-id="@invoice.Id" target="_blank"><i class="bi bi-printer"></i></a>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pager" model="Model.Invoices" />
+</div>

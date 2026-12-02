@@ -1,0 +1,107 @@
+@model CustomerListViewModel
+@{
+    ViewData["Title"] = "Khách hàng";
+    ViewData["Subtitle"] = "Danh mục khách hàng mua thành phẩm; thông tin được snapshot lại trên hóa đơn.";
+    var canEdit = User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Manager) || User.IsInRole(AppRoles.Sales);
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Khách hàng</h2>
+        <p class="page-subtitle">@Model.Customers.TotalCount khách hàng · phục vụ đơn bán và hóa đơn</p>
+    </div>
+    @if (canEdit)
+    {
+        <div class="toolbar">
+            <a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg me-1"></i>Thêm khách hàng</a>
+        </div>
+    }
+</div>
+
+<form method="get" class="filter-bar">
+    <div class="filter-grid">
+        <div class="span-5">
+            <label class="form-label" for="search">Tìm kiếm</label>
+            <input id="search" name="search" value="@Model.Search" class="form-control"
+                   placeholder="Mã, tên, mã số thuế, điện thoại..." />
+        </div>
+        <div class="span-3">
+            <label class="form-label" for="active">Trạng thái</label>
+            <select id="active" name="active" class="form-select">
+                <option value="">Tất cả</option>
+                <option value="true" selected="@(Model.Active == true ? "selected" : null)">Đang giao dịch</option>
+                <option value="false" selected="@(Model.Active == false ? "selected" : null)">Ngừng giao dịch</option>
+            </select>
+        </div>
+        <div class="span-4 d-flex align-items-end gap-2">
+            <button class="btn btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Lọc</button>
+            <a class="btn btn-light" asp-action="Index">Xóa lọc</a>
+        </div>
+    </div>
+</form>
+
+<div class="table-wrap">
+    <div class="table-responsive">
+        <table class="table-erp">
+            <thead>
+                <tr>
+                    <th>Mã khách hàng</th>
+                    <th>Tên khách hàng</th>
+                    <th>Mã số thuế</th>
+                    <th>Người liên hệ</th>
+                    <th>Điện thoại</th>
+                    <th>Trạng thái</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Customers.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7">
+                            <div class="empty-state">
+                                <i class="bi bi-people"></i>
+                                <strong>Không tìm thấy khách hàng</strong>
+                                <p>Thử thay đổi bộ lọc hoặc thêm khách hàng mới.</p>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                @foreach (var customer in Model.Customers.Items)
+                {
+                    <tr>
+                        <td><span class="strong-code">@customer.Code</span></td>
+                        <td>
+                            <div class="fw-semibold">@customer.Name</div>
+                            @if (!string.IsNullOrWhiteSpace(customer.Address))
+                            {
+                                <div class="text-muted-sm text-truncate" style="max-width:340px;">@customer.Address</div>
+                            }
+                        </td>
+                        <td>@(customer.TaxCode ?? "—")</td>
+                        <td>@(customer.ContactName ?? "—")</td>
+                        <td>@(customer.Phone ?? "—")</td>
+                        <td>
+                            @if (customer.IsActive)
+                            {
+                                <span class="badge text-bg-success">Đang giao dịch</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-secondary">Ngừng giao dịch</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="table-actions">
+                                @if (canEdit)
+                                {
+                                    <a class="icon-link" title="Sửa" asp-action="Edit" asp-route-id="@customer.Id"><i class="bi bi-pencil"></i></a>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pager" model="Model.Customers" />
+</div>

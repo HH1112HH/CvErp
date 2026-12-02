@@ -23,6 +23,7 @@ public partial class DbSeeder
     private ApplicationUser _warehouse = null!;
     private ApplicationUser _production = null!;
     private ApplicationUser _purchasing = null!;
+    private ApplicationUser _sales = null!;
 
     private readonly Dictionary<string, Item> _items = new();
     private readonly Dictionary<string, Warehouse> _warehouses = new();
@@ -51,6 +52,7 @@ public partial class DbSeeder
 
         if (await _db.Items.AnyAsync())
         {
+            await SeedSalesAsync();
             return;
         }
 
@@ -60,6 +62,7 @@ public partial class DbSeeder
         await SeedProductionAsync();
         await SeedExpiredLotDemoAsync();
         await SeedNumberSequencesAsync();
+        await SeedSalesAsync();
         await SeedAuditLogsAsync();
     }
 
@@ -127,6 +130,7 @@ public partial class DbSeeder
         _warehouse = await EnsureUserAsync("kho", "Kho@123", "Nguyễn Văn Khoa", AppRoles.Warehouse);
         _production = await EnsureUserAsync("sanxuat", "Sanxuat@123", "Lê Thị Hương", AppRoles.Production);
         _purchasing = await EnsureUserAsync("muahang", "Muahang@123", "Phạm Anh Tuấn", AppRoles.Purchasing);
+        _sales = await EnsureUserAsync("kinhdoanh", "Kinhdoanh@123", "Nguyễn Thu Hà", AppRoles.Sales);
     }
 
     private async Task<ApplicationUser> EnsureUserAsync(string username, string password, string fullName, string role)

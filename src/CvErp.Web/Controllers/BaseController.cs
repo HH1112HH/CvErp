@@ -23,6 +23,7 @@ public abstract class BaseController : Controller
     protected bool CanStock => IsAdmin || User.IsInRole(AppRoles.Warehouse);
     protected bool CanProduce => IsAdmin || User.IsInRole(AppRoles.Production);
     protected bool CanPurchase => IsAdmin || IsManager || User.IsInRole(AppRoles.Purchasing);
+    protected bool CanSell => IsAdmin || IsManager || User.IsInRole(AppRoles.Sales);
     protected bool CanManageMasterData => IsAdmin || IsManager;
 
     protected void Success(string message) => TempData["Success"] = message;
@@ -38,6 +39,7 @@ public abstract class BaseController : Controller
             if (User.IsInRole(AppRoles.Warehouse)) return "Thủ kho";
             if (User.IsInRole(AppRoles.Production)) return "Sản xuất";
             if (User.IsInRole(AppRoles.Purchasing)) return "Mua hàng";
+            if (User.IsInRole(AppRoles.Sales)) return "Kinh doanh";
             return "Người dùng";
         }
     }

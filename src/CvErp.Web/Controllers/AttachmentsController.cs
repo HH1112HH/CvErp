@@ -88,6 +88,8 @@ public class AttachmentsController : BaseController
         AttachmentDocumentType.StockDocument => RedirectToAction("Details", "StockDocuments", new { id = documentId }),
         AttachmentDocumentType.MaterialIssue => RedirectToAction("Details", "MaterialIssues", new { id = documentId }),
         AttachmentDocumentType.ProductionOrder => RedirectToAction("Details", "ProductionOrders", new { id = documentId }),
+        AttachmentDocumentType.SalesOrder => RedirectToAction("Details", "SalesOrders", new { id = documentId }),
+        AttachmentDocumentType.Invoice => RedirectToAction("Details", "Invoices", new { id = documentId }),
         _ => RedirectToAction("Index", "Home")
     };
 }

@@ -271,6 +271,120 @@ public class DocumentPrintService
         return model;
     }
 
+    /// <summary>
+    /// Dựng bản in hóa đơn từ dữ liệu đã snapshot trên hóa đơn, không đọc lại
+    /// danh mục khách hàng hay hồ sơ công ty hiện tại.
+    /// </summary>
+    public async Task<DocumentPrintModel> BuildInvoiceAsync(int id, string? templateCode, string? baseUrl)
+    {
+        var invoice = await _db.Invoices.AsNoTracking()
+            .Include(x => x.Customer)
+            .Include(x => x.Lines).ThenInclude(x => x.Item)
+            .FirstOrDefaultAsync(x => x.Id == id)
+            ?? throw new BusinessRuleException("Không tìm thấy hóa đơn để in.");
+
+        var kind = invoice.Type == InvoiceType.Vat
+            ? DocumentTemplateKind.InvoiceVat
+            : DocumentTemplateKind.InvoiceSales;
+        var template = await _templates.ResolveForPrintAsync(kind, templateCode);
+        var content = DocumentTemplateJson.Read(template);
+        var company = await ResolveCompanyAsync(invoice.InvoiceDate);
+        var label = invoice.Type == InvoiceType.Vat ? "Hóa đơn giá trị gia tăng" : "Hóa đơn bán hàng";
+
+        var model = CreateBase(template, content, company, invoice.InvoiceNo, invoice.InvoiceDate,
+            label, InvoiceStatusText(invoice.Status), invoice.Status == InvoiceStatus.Cancelled, baseUrl);
+        model.DocumentId = invoice.Id;
+        model.NumberText = invoice.InvoiceNumber.ToString("D7");
+        model.Header.FormNumber = invoice.FormNumber;
+        model.Header.Symbol = invoice.Symbol;
+
+        // Bản in dùng đúng thông tin pháp lý đã snapshot tại thời điểm phát hành.
+        model.CompanyName = invoice.SellerName;
+        model.CompanyAddress = invoice.SellerAddress;
+        model.CompanyTaxCode = invoice.SellerTaxCode;
+        model.CompanyPhone = invoice.SellerPhone;
+        model.CompanyBankName = invoice.SellerBankName;
+        model.CompanyBankAccount = invoice.SellerBankAccount;
+
+        var sellerValues = new Dictionary<string, string?>
+        {
+            ["Name"] = invoice.SellerName,
+            ["ShortName"] = invoice.SellerName,
+            ["TaxCode"] = invoice.SellerTaxCode,
+            ["Address"] = invoice.SellerAddress,
+            ["Phone"] = invoice.SellerPhone,
+            ["Fax"] = null,
+            ["Email"] = null,
+            ["Website"] = null,
+            ["BankName"] = invoice.SellerBankName,
+            ["BankAccount"] = invoice.SellerBankAccount,
+            ["RepresentativeName"] = invoice.SellerRepresentativeName,
+            ["RepresentativeTitle"] = invoice.SellerRepresentativeTitle
+        };
+        var buyerValues = new Dictionary<string, string?>
+        {
+            ["Name"] = invoice.BuyerName,
+            ["Address"] = invoice.BuyerAddress,
+            ["TaxCode"] = invoice.BuyerTaxCode,
+            ["Phone"] = invoice.BuyerPhone,
+            ["Email"] = invoice.BuyerEmail,
+            ["ContactName"] = invoice.BuyerContactName
+        };
+        ApplyParty(model, content, sellerValues, buyerValues);
+
+        var legalValues = new Dictionary<string, string?>
+        {
+            ["PaymentMethod"] = invoice.PaymentMethod,
+            ["Currency"] = invoice.Currency,
+            ["ContractNumber"] = invoice.ContractNumber,
+            ["DocumentNo"] = invoice.InvoiceNo,
+            ["DocumentDate"] = invoice.InvoiceDate.ToString("dd/MM/yyyy")
+        };
+        ApplyLegalFields(model, content, legalValues);
+
+        model.Lines = invoice.Lines
+            .OrderBy(x => x.ItemCode)
+            .Select((line, index) => new DocumentPrintLine
+            {
+                Index = index + 1,
+                ItemCode = line.ItemCode,
+                ItemName = line.ItemName,
+                Unit = line.Unit,
+                Quantity = line.Quantity,
+                UnitPrice = line.UnitPrice,
+                Amount = line.Amount
+            }).ToList();
+        model.TotalQuantity = model.Lines.Sum(x => x.Quantity);
+        model.TotalAmount = invoice.Subtotal;
+        model.TaxRate = invoice.TaxRate;
+        model.TaxAmount = invoice.TaxAmount;
+        model.GrandTotal = invoice.TotalAmount;
+        model.AmountInWords = invoice.AmountInWords;
+        model.Note = invoice.Note;
+        model.ExtraInfo = invoice.ReplacesInvoiceId is null
+            ? null
+            : "Hóa đơn thay thế hóa đơn đã hủy trước đó.";
+
+        ApplyTotals(model);
+        var signatureContext = new SignatureContext(invoice.InvoiceDate, invoice.IssuedById,
+            null, null, null, null);
+        await ApplySignaturesAsync(model, content, company, signatureContext);
+
+        // Chữ ký "Thủ trưởng đơn vị" phải dùng đúng người đại diện đã snapshot
+        // trên hóa đơn, không lấy hồ sơ công ty hiện tại.
+        for (var i = 0; i < content.SignatureBlocks.Count && i < model.Signatures.Count; i++)
+        {
+            if (string.Equals(content.SignatureBlocks[i].Role, "CompanyRep", StringComparison.Ordinal))
+            {
+                model.Signatures[i].PersonName = invoice.SellerRepresentativeName;
+                model.Signatures[i].PersonTitle = invoice.SellerRepresentativeTitle;
+            }
+        }
+
+        ApplyFooter(model, content, invoice.InvoiceNo, baseUrl);
+        return model;
+    }
+
     private sealed record SignatureContext(DateOnly Date, string CreatedById, string? SubmittedById,
         string? ApprovedById, string? PostedById, string? ProductionById);
 
@@ -487,6 +601,13 @@ public class DocumentPrintService
         DocumentStatus.Approved => "Đã duyệt",
         DocumentStatus.Posted => "Đã ghi sổ",
         DocumentStatus.Cancelled => "Đã hủy",
+        _ => status.ToString()
+    };
+
+    private static string InvoiceStatusText(InvoiceStatus status) => status switch
+    {
+        InvoiceStatus.Issued => "Đã phát hành",
+        InvoiceStatus.Cancelled => "Đã hủy",
         _ => status.ToString()
     };
 

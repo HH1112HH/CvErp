@@ -83,7 +83,8 @@ public partial class DbSeeder
             (_manager, "BGD", "Giám đốc điều hành"),
             (_warehouse, "KHVT", "Thủ kho"),
             (_production, "SX", "Quản đốc phân xưởng"),
-            (_purchasing, "KD", "Nhân viên thu mua")
+            (_purchasing, "KD", "Nhân viên thu mua"),
+            (_sales, "KD", "Nhân viên kinh doanh")
         };
 
         var changed = false;

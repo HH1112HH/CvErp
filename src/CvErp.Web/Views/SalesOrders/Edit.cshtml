@@ -1,0 +1,33 @@
+@model SalesOrderEditViewModel
+@{
+    ViewData["Title"] = $"Sửa đơn bán {Model.OrderNo}";
+    ViewData["Subtitle"] = "Chỉ đơn nháp mới được sửa; xác nhận đơn sẽ sinh phiếu xuất kho.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Sửa đơn bán <span class="strong-code">@Model.OrderNo</span></h2>
+        <p class="page-subtitle">Thay đổi hàng hóa hoặc giá bán trước khi xác nhận đơn.</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Details" asp-route-id="@Model.Id"><i class="bi bi-arrow-left me-1"></i>Chi tiết</a>
+    </div>
+</div>
+
+<form method="post" asp-action="Edit" asp-route-id="@Model.Id" autocomplete="off" data-sales-order>
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="OrderNo" />
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small validation-summary" role="alert"></div>
+    <div class="form-section">
+        <div class="form-section-title"><i class="bi bi-cart-gear"></i>Thông tin đơn bán</div>
+        <partial name="_Form" model="Model" />
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Lưu thay đổi</button>
+        <a class="btn btn-light" asp-action="Details" asp-route-id="@Model.Id">Hủy</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/sales-order-totals.js" asp-append-version="true"></script>
+}

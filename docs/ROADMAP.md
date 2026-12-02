@@ -12,7 +12,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 - [x] Đồng bộ README với seed sợi hiện tại.
 - [x] Integration tests: ghi sổ kho, chặn xuất vượt tồn, điều chuyển, luồng lệnh sản xuất, chặn hoàn thành hai lần, hủy chứng từ, BOM snapshot, phân quyền.
-- [x] CI GitHub Actions: build + test + chạy 9 view + validate PBIP.
+- [x] CI GitHub Actions: build + test + chạy 10 view + validate PBIP.
 - [x] Script chạy demo một lệnh (SQL + migrate + seed + view + app).
 - [x] Script backup/reset database demo.
 
@@ -20,7 +20,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 ## Giai đoạn 2 — Nghiệp vụ sâu (1–2 tháng)
 
-> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** 2.7, 2.5, 2.6 và **2.8 đã hoàn thành**; 2.9 bán hàng & hóa đơn là hạng mục tiếp theo.
+> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** Toàn bộ Giai đoạn 2 đã hoàn thành; hạng mục tiếp theo là **3.0 — sinh dữ liệu lịch sử** trước 3.1.
 
 - [x] 2.1 Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
 - [x] 2.2 Barcode/QR vật tư: dùng `Item.Code` làm payload `CVERP:ITEM:<Code>`, in nhãn QR A4, quét bằng súng USB hoặc camera để thêm dòng trong phiếu nhập/xuất/điều chuyển và cấp phát.
@@ -30,7 +30,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 - [x] **2.5 Quản lý lô/serial và hạn sử dụng:** `Item.IsLotTracked`, bảng `ItemLots`, `LotId` trên dòng chứng từ và sổ cái; xuất gợi ý FEFO; lô quá hạn **cảnh báo nhưng vẫn cho xuất**; **giá vốn giữ bình quân theo kho** (D028) — lô chỉ phục vụ truy xuất nguồn gốc và hạn dùng; thêm view `vw_LotExpiry`, cột lô trong Excel, 14 test mới (tổng 62). **Rà soát sau (D034):** thành phẩm cũng quản lý lô — mỗi lệnh hoàn thành sinh 1 lô thành phẩm mang số lệnh; chỉ tạo lô đầu ra khi thành phẩm bật quản lý lô; chống race tạo lô trùng; phiếu xuất dầu seed gán lô quá hạn để ghi sổ được; +6 test (tổng 77).
 - [x] **2.6 Giá thành đầy đủ:** NVL + nhân công + khấu hao + chi phí sản xuất chung; bảng `ProductionCosts`/`ProductionCostRates`, ghi nhận chi phí trên trang lệnh, chốt tổng giá thành và đơn giá khi hoàn thành; view `vw_ProductionCost`; 9 test mới (tổng 71).
 - [x] **2.8 Khung chứng từ in ký & lưu trữ đối chiếu:** hồ sơ công ty theo khoảng hiệu lực (`CompanyProfiles`) + phòng ban/chức danh theo thời gian (`Departments`, `UserDepartments`); thư viện mẫu in 7 section JSON (`DocumentTemplates`) sửa/clone/đặt mặc định; in A4 theo mẫu, có watermark nháp và nhiều liên; phiếu xuất kho kiêm vận chuyển nội bộ 03XKNB0/002 với 5 khối chữ ký + ô đóng dấu; đính kèm scan PDF/JPG/PNG ≤ 10 MB ngoài `wwwroot`, cảnh báo khi duyệt thiếu scan nhưng vẫn cho duyệt (D031); trang `/Archive` lọc loại/năm/trạng thái/có-scan/từ khóa + CSV; view `vw_DocumentArchive`; 14 test mới (tổng 91); ảnh demo 37–44.
-- [ ] **2.9 Bán hàng & hóa đơn (5–7 ngày):** khách hàng, đơn hàng bán, phiếu xuất bán, hóa đơn GTGT/bán hàng đủ trường pháp lý (MST người mua, hình thức thanh toán, thuế suất, tiền bằng chữ, số hóa đơn liên tục) in đúng quy cách NĐ 123/2020; tích hợp hóa đơn điện tử qua nhà cung cấp để Giai đoạn 4.
+- [x] **2.9 Bán hàng & hóa đơn:** 5 bảng mới (`Customers`, `SalesOrders`/`SalesOrderLines`, `Invoices`/`InvoiceLines`); vai trò `Sales`; đơn bán `Nháp → Đã xác nhận (sinh phiếu xuất Nháp FEFO) → Đã xuất hóa đơn`; chặn phát hành hóa đơn khi phiếu xuất chưa ghi sổ; số hóa đơn 7 chữ số liên tục theo series + năm trong transaction, không dùng lại số đã hủy; hủy hóa đơn giữ số và phát hành hóa đơn thay thế (`ReplacesInvoiceId`); snapshot bên mua/bên bán/hàng hóa tại thời điểm phát hành; in A4 mẫu 01GTKT0/001 / 02GTTT0/001 đủ thuế suất, tiền bằng chữ theo NĐ 123/2020; archive bổ sung đơn bán + hóa đơn; view `vw_SalesRevenue`; 13 test mới (tổng 104); ảnh demo 45–52; D036. E-invoice qua nhà cung cấp để Giai đoạn 4.
 
 ## Giai đoạn 3 — Dữ liệu & AI (2–3 tháng)
 

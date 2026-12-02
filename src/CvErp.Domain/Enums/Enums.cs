@@ -69,6 +69,29 @@ public enum NotificationSeverity
     Critical = 2
 }
 
+/// <summary>Trạng thái đơn bán thành phẩm.</summary>
+public enum SalesOrderStatus
+{
+    Draft = 0,
+    Confirmed = 1,
+    Invoiced = 2,
+    Cancelled = 3
+}
+
+/// <summary>Loại hóa đơn: GTGT hoặc bán hàng trực tiếp.</summary>
+public enum InvoiceType
+{
+    Vat = 1,
+    Sales = 2
+}
+
+/// <summary>Hóa đơn đã phát hành hoặc đã hủy; số đã cấp không dùng lại.</summary>
+public enum InvoiceStatus
+{
+    Issued = 1,
+    Cancelled = 2
+}
+
 /// <summary>Loại chứng từ mà một mẫu in phục vụ (một loại có thể có nhiều mẫu).</summary>
 public enum DocumentTemplateKind
 {

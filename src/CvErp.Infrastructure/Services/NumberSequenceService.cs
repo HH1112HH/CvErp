@@ -18,6 +18,16 @@ public class NumberSequenceService
 
     public async Task<string> NextAsync(string prefix, DateOnly date)
     {
+        var next = await NextNumberAsync(prefix, date);
+        return $"{prefix}-{date.Year}-{next:D4}";
+    }
+
+    /// <summary>
+    /// Cấp số nguyên tuần tự cho một dãy (ví dụ số hóa đơn trong một series).
+    /// Dùng chung bảng NumberSequences và khóa row-level như <see cref="NextAsync"/>.
+    /// </summary>
+    public async Task<int> NextNumberAsync(string prefix, DateOnly date)
+    {
         var year = date.Year;
         var connection = _db.Database.GetDbConnection();
         var mustClose = connection.State != ConnectionState.Open;
@@ -52,8 +62,7 @@ public class NumberSequenceService
             command.Parameters.Add(pYear);
 
             var result = await command.ExecuteScalarAsync();
-            var next = Convert.ToInt32(result);
-            return $"{prefix}-{year}-{next:D4}";
+            return Convert.ToInt32(result);
         }
         finally
         {

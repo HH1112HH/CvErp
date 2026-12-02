@@ -116,7 +116,7 @@
                 Ngày <strong>@Model.DayText</strong> tháng <strong>@Model.MonthText</strong> năm <strong>@Model.YearText</strong>
             </div>
             <div class="doc-number" style="color:@Model.Header.NumberColor">
-                Số: <strong>@Model.DocumentNo</strong>
+                Số: <strong>@(Model.NumberText ?? Model.DocumentNo)</strong>
             </div>
         </div>
 
@@ -194,7 +194,7 @@
             @if (Model.Totals.ShowTax)
             {
                 <div class="totals-row">
-                    <span>Thuế GTGT:</span>
+                    <span>Thuế GTGT @(Model.TaxRate.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")))%:</span>
                     <strong>@UiText.Money(Model.TaxAmount) đ</strong>
                 </div>
                 <div class="totals-row totals-amount">

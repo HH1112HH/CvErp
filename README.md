@@ -14,7 +14,7 @@
 
 ## Dashboard Power BI — 3 trang
 
-Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 9 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
+Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 10 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
 
 | Trang | Nội dung chính |
 |---|---|
@@ -260,6 +260,46 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Lưu trữ đối chiếu: lọc loại/năm/trạng thái/bản scan, thống kê hồ sơ và xuất CSV</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/45-sales-order-list.png" alt="Danh sách đơn bán hàng" />
+      <br /><sub>Đơn bán hàng: Nháp → Đã xác nhận → Đã xuất hóa đơn; lọc theo khách hàng, trạng thái, thời gian</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/46-sales-order-details.png" alt="Chi tiết đơn bán hàng" />
+      <br /><sub>Đơn bán sinh phiếu xuất Nháp để thủ kho duyệt/ghi sổ; lịch sử hóa đơn giữ cả bản đã hủy</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/47-invoice-list.png" alt="Danh sách hóa đơn" />
+      <br /><sub>Hóa đơn GTGT/bán hàng: doanh thu, thuế đầu ra, trạng thái hủy và đánh dấu hóa đơn thay thế</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/48-invoice-issue-form.png" alt="Phát hành hóa đơn" />
+      <br /><sub>Phát hành hóa đơn từ đơn đã ghi sổ phiếu xuất; số hóa đơn cấp tự động theo series</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/49-invoice-details.png" alt="Chi tiết hóa đơn" />
+      <br /><sub>Hóa đơn snapshot bên mua – bên bán; hủy giữ số cũ và phát hành hóa đơn thay thế</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/50-print-invoice-a4.png" alt="In hóa đơn A4" />
+      <br /><sub>In A4 3 liên theo mẫu 01GTKT0/001: số 7 chữ số, thuế GTGT và tiền bằng chữ</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/51-customer-list.png" alt="Danh mục khách hàng" />
+      <br /><sub>Khách hàng có mã số thuế, người liên hệ; thông tin được snapshot lên hóa đơn tại thời điểm phát hành</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/52-archive-invoices.png" alt="Lưu trữ hóa đơn" />
+      <br /><sub>Lưu trữ hóa đơn: lọc loại/năm/trạng thái, đánh dấu thiếu bản scan và mở bản in A4</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -354,13 +394,27 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **In A4:** `/Print/StockDocument/{id}`, `/Print/MaterialIssue/{id}`, `/Print/ProductionOrder/{id}` render bằng layout in riêng + `print.css` (`@page A4`, toolbar ẩn khi in), hỗ trợ chọn mẫu, watermark **BẢN NHÁP** và in nhiều liên. Mẫu `STOCK_OUT_TRANSPORT` bám sát phiếu xuất kho kiêm vận chuyển nội bộ 03XKNB0/002 với 5 khối chữ ký và ô đóng dấu.
 - **Bản scan ký:** tệp đính kèm lưu **ngoài `wwwroot`** (mặc định `App_Data/attachments`), chỉ nhận PDF/JPG/PNG ≤ 10 MB; tải xuống qua controller có xác thực. Đánh dấu “Bản scan đã ký” để hồ sơ đủ điều kiện đối chiếu; bản ghi có thể xóa bởi Administrator.
 - **Cảnh báo thiếu scan:** khi phê duyệt chứng từ chưa có bản scan ký, hệ thống **vẫn cho duyệt** nhưng trả cảnh báo và hiển thị banner nhắc hoàn tất hồ sơ giấy (D031).
-- **Lưu trữ đối chiếu:** `/Archive` tổng hợp chứng từ kho, phiếu cấp phát và lệnh sản xuất; lọc theo loại/năm/trạng thái/có-scan/từ khóa, thống kê số hồ sơ + tổng giá trị và xuất CSV. View `vw_DocumentArchive` cung cấp cùng bộ dữ liệu cho Power BI.
+- **Lưu trữ đối chiếu:** `/Archive` tổng hợp chứng từ kho, phiếu cấp phát, lệnh sản xuất, đơn bán và hóa đơn; lọc theo loại/năm/trạng thái/có-scan/từ khóa, thống kê số hồ sơ + tổng giá trị và xuất CSV. View `vw_DocumentArchive` cung cấp cùng bộ dữ liệu cho Power BI.
+
+### Bán hàng & hóa đơn
+
+- **Khách hàng:** danh mục `Customers` có mã, MST, địa chỉ, người liên hệ, điện thoại, email và trạng thái giao dịch; khách ngừng giao dịch không chọn được trong đơn mới.
+- **Đơn bán thành phẩm:** `SalesOrders` + dòng hàng, thuế GTGT, hình thức thanh toán và kho xuất. Luồng `Nháp → Đã xác nhận → Đã xuất hóa đơn`; chỉ đơn Nháp được sửa.
+- **Sinh phiếu xuất kho:** xác nhận đơn sinh **phiếu xuất Nháp** để đi qua đúng luồng maker–checker của 2.7; hàng quản lý lô được phân bổ **FEFO** tự động, thiếu tồn lô thì để dòng trống cho thủ kho bổ sung. Phiếu cũ bị hủy có thể tạo lại khi đơn chưa xuất hóa đơn.
+- **Chặn hủy sai:** không hủy đơn khi phiếu xuất đã ghi sổ; muốn điều chỉnh phải lập chứng từ hoàn trả. Hủy đơn sẽ hủy phiếu xuất Nháp/Chờ duyệt/Đã duyệt đi kèm.
+- **Hóa đơn GTGT/bán hàng:** `Invoices` + dòng hàng snapshot mã/tên/ĐVT/đơn giá; loại GTGT (có thuế) hoặc bán hàng trực tiếp (thuế 0).
+- **Cấp số liên tục:** `NumberSequences` cấp số nguyên theo **series + năm** trong transaction; số in 7 chữ số (`0000001`), unique theo series. Số của hóa đơn hủy **không dùng lại**.
+- **Hóa đơn thay thế:** hủy hóa đơn giữ nguyên số và mở lại đơn; hóa đơn mới tham chiếu `ReplacesInvoiceId`. Unique index có lọc đảm bảo mỗi đơn chỉ có tối đa một hóa đơn đang hiệu lực.
+- **Snapshot pháp lý:** bên bán lấy từ `CompanyProfiles` hiệu lực tại ngày hóa đơn; bên mua lấy từ khách hàng tại thời điểm phát hành. Sửa danh mục/hồ sơ sau đó không làm thay đổi bản in hóa đơn cũ.
+- **In đúng quy cách:** dùng mẫu `INVOICE_VAT` (01GTKT0/001, ký hiệu AA/26E) và `INVOICE_SALES` (02GTTT0/001, BA/26E) trong thư viện mẫu; in A4 3 liên, có số hóa đơn, thuế suất, tổng thanh toán và tiền bằng chữ theo Nghị định 123/2020/NĐ-CP.
+- **Phân quyền:** vai trò `Sales` lập khách hàng/đơn bán/phát hành hóa đơn; hủy hóa đơn chỉ Administrator/Manager. E-invoice qua nhà cung cấp để Giai đoạn 4, không mock tích hợp thật.
+- **Báo cáo:** `vw_SalesRevenue` tổng hợp doanh thu, thuế và số hóa đơn hủy theo tháng/series; `vw_DocumentArchive` bổ sung đơn bán và hóa đơn cho đối chiếu.
 
 ### Phi chức năng
 
 - **Workflow:** Nháp → Chờ duyệt → Đã duyệt → Ghi sổ; hủy trước khi ghi sổ; **người duyệt phải khác người trình và nằm trong hạn mức duyệt của vai trò**.
 - **Chống ghi trùng:** kiểm tra trạng thái trong transaction SQL Server `Serializable`; rowversion trên chứng từ.
-- **Phân quyền:** ASP.NET Core Identity, vai trò Administrator / Manager / Warehouse / Production / Purchasing.
+- **Phân quyền:** ASP.NET Core Identity, vai trò Administrator / Manager / Warehouse / Production / Purchasing / Sales.
 - **Audit log:** ghi nhận CREATE, UPDATE, SUBMIT, APPROVE, POST, CANCEL, COMPLETE, IMPORT, LOGIN; lọc theo hành động, đối tượng, người dùng, khoảng ngày và xuất CSV.
 - **PWA:** manifest (`VPH ERP`), service worker, icon 192/512, trang offline. Chỉ cache tài nguyên tĩnh; **không cache trang nghiệp vụ đã đăng nhập**.
 - **Responsive:** sidebar drawer trên mobile, bảng có vùng cuộn ngang, form và KPI co giãn theo màn hình.
@@ -393,6 +447,7 @@ CV_ERP/
 - **Lô là chiều truy xuất, không phải chiều giá:** tồn và giá vốn vẫn tổng hợp từ sổ cái; lô quyết định xuất lô nào (FEFO) và hạn dùng, không thay đổi công thức bình quân theo kho.
 - **Giá thành chốt tại thời điểm hoàn thành:** `ProductionOutput.TotalCost` và giá trị nhập kho thành phẩm bằng NVL thực tế + nhân công + khấu hao + chi phí chung; chi phí sau hoàn thành bị khóa để không làm lệch giá trị tồn đã ghi sổ.
 - **Mẫu in là dữ liệu, không hard-code:** 7 section lưu JSON trong `DocumentTemplates`; thêm biến thể in chỉ cần clone và sửa cấu hình, không phát hành lại ứng dụng.
+- **Hóa đơn là chứng từ pháp lý bất biến:** bên bán/bên mua và dòng hàng được snapshot tại thời điểm phát hành; sửa danh mục hay hồ sơ công ty sau đó không làm thay đổi bản in cũ. Hủy hóa đơn giữ số, hóa đơn thay thế tham chiếu bản bị hủy và cấp số mới.
 - **Hồ sơ công ty/chức danh có chiều thời gian:** bản in chứng từ cũ dùng đúng pháp nhân và chức danh tại ngày lập; lịch sử chỉ nối tiếp, không sửa lùi.
 - **Tệp scan ngoài webroot:** nội dung do người dùng tải lên không nằm trong thư mục tĩnh; mọi lần tải xuống đều qua controller có xác thực và kiểm tra quyền.
 - **PWA an toàn:** service worker chỉ precache `offline.html`, icon và manifest; tài nguyên tĩnh dùng cache-first; navigation luôn ưu tiên mạng và trả trang offline khi mất kết nối.
@@ -434,25 +489,29 @@ Chênh lệch âm: thực tế thấp hơn định mức.
 
 ## Phân quyền
 
-| Nghiệp vụ | Administrator | Manager | Warehouse | Production | Purchasing |
-|---|:---:|:---:|:---:|:---:|:---:|
-| Xem dashboard kho / sản xuất | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Xem chênh lệch chi phí, audit log | ✓ | ✓ |  |  |  |
-| Quản lý người dùng | ✓ |  |  |  |  |
-| Tạo/sửa danh mục, BOM | ✓ | ✓ |  |  |  |
-| Lập/trình duyệt chứng từ kho | ✓ |  | ✓ |  | ✓ |
-| Phê duyệt chứng từ kho | ✓ | ✓ |  |  |  |
-| Ghi sổ chứng từ kho | ✓ |  | ✓ |  |  |
-| Lập/trình duyệt lệnh sản xuất | ✓ |  |  | ✓ |  |
-| Phê duyệt lệnh sản xuất | ✓ | ✓ |  |  |  |
-| Lập/trình duyệt phiếu cấp phát | ✓ |  |  | ✓ |  |
-| Phê duyệt phiếu cấp phát | ✓ | ✓ |  |  |  |
-| Ghi sổ phiếu cấp phát | ✓ |  | ✓ |  |  |
-| Ghi nhận hoàn thành lệnh | ✓ |  |  | ✓ |  |
-| Quản trị hồ sơ công ty, phòng ban, mẫu chứng từ | ✓ |  |  |  |  |
-| In chứng từ A4, tải bản scan ký | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Xóa tệp đính kèm | ✓ |  |  |  |  |
-| Tra cứu lưu trữ đối chiếu | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Nghiệp vụ | Administrator | Manager | Warehouse | Production | Purchasing | Sales |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Xem dashboard kho / sản xuất | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Xem chênh lệch chi phí, audit log | ✓ | ✓ |  |  |  |  |
+| Quản lý người dùng | ✓ |  |  |  |  |  |
+| Tạo/sửa danh mục, BOM | ✓ | ✓ |  |  |  |  |
+| Lập/trình duyệt chứng từ kho | ✓ |  | ✓ |  | ✓ |  |
+| Phê duyệt chứng từ kho | ✓ | ✓ |  |  |  |  |
+| Ghi sổ chứng từ kho | ✓ |  | ✓ |  |  |  |
+| Lập/trình duyệt lệnh sản xuất | ✓ |  |  | ✓ |  |  |
+| Phê duyệt lệnh sản xuất | ✓ | ✓ |  |  |  |  |
+| Lập/trình duyệt phiếu cấp phát | ✓ |  |  | ✓ |  |  |
+| Phê duyệt phiếu cấp phát | ✓ | ✓ |  |  |  |  |
+| Ghi sổ phiếu cấp phát | ✓ |  | ✓ |  |  |  |
+| Ghi nhận hoàn thành lệnh | ✓ |  |  | ✓ |  |  |
+| Quản trị hồ sơ công ty, phòng ban, mẫu chứng từ | ✓ |  |  |  |  |  |
+| In chứng từ A4, tải bản scan ký | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Xóa tệp đính kèm | ✓ |  |  |  |  |  |
+| Tra cứu lưu trữ đối chiếu | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Quản lý khách hàng, lập/sửa đơn bán | ✓ | ✓ |  |  |  | ✓ |
+| Xác nhận đơn bán (sinh phiếu xuất Nháp) | ✓ | ✓ |  |  |  | ✓ |
+| Phát hành hóa đơn | ✓ | ✓ |  |  |  | ✓ |
+| Hủy hóa đơn | ✓ | ✓ |  |  |  |  |
 
 ## Công nghệ
 
@@ -510,7 +569,7 @@ dotnet run --project src/CvErp.Web --urls http://localhost:5088
 powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 ```
 
-Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 9 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 10 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
 
 ### Backup và reset dữ liệu demo
 
@@ -557,6 +616,7 @@ powershell -ExecutionPolicy Bypass -File tools/Generate-PwaIcons.ps1
 | Warehouse | `kho` | `Kho@123` | Chứng từ kho, ghi sổ, tồn kho |
 | Production | `sanxuat` | `Sanxuat@123` | Lệnh sản xuất, cấp phát, hoàn thành |
 | Purchasing | `muahang` | `Muahang@123` | Lập/trình duyệt phiếu nhập kho |
+| Sales | `kinhdoanh` | `Kinhdoanh@123` | Khách hàng, đơn bán, phát hành hóa đơn |
 
 > Mật khẩu chỉ dùng cho môi trường demo. Không triển khai nguyên trạng tài khoản này ra Internet.
 
@@ -567,11 +627,12 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 - 20 vật tư / thành phẩm: 12 nguyên vật liệu (xơ cotton, xơ polyester, hóa chất, bao bì) và 8 thành phẩm sợi (CVCM, CVCD, TCCM, TCCD, RECY — Ne 30 và Ne 26); 3 kho, 5 nhà cung cấp.
 - 5 định mức BOM cho 5 dòng sợi Ne 30.
 - 60 lệnh sản xuất = 12 tháng × 5 dòng sợi; tháng hiện tại có đủ 5 trạng thái (Nháp → Chờ duyệt → Đã duyệt → Đang sản xuất → Hoàn thành).
-- 31 chứng từ kho (27 phiếu nhập đã ghi sổ — gồm 1 phiếu nhập lô dầu quá hạn demo, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ).
+- 33 chứng từ kho (27 phiếu nhập đã ghi sổ — gồm 1 phiếu nhập lô dầu quá hạn demo, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ, 2 phiếu xuất bán đã ghi sổ).
 - 58 phiếu cấp phát vật tư (57 đã ghi sổ, 1 chờ duyệt), 56 phiếu ghi nhận sản lượng.
 - 148 lô vật tư (xơ cotton/polyester/dầu) với hạn sử dụng; các lô được cấp phát theo FEFO, còn 1 lô dầu bôi trơn đã quá hạn 200 kg để demo cảnh báo. **8 mặt hàng sợi thành phẩm cũng quản lý lô**: tồn đầu kỳ kho TP chia 2 lô mỗi mặt hàng và mỗi lệnh hoàn thành sinh 1 lô mang số lệnh (56 lô LSX-xxxx).
 - 171 khoản chi phí vận hành (nhân công/khấu hao/chi phí chung) cho 57 lệnh đã hoặc đang sản xuất; 3 định mức chi phí (4.500 / 2.000 / 1.800 đ/kg). Lệnh LSX-2026-0001 có giá thành đầy đủ ~13,2 tỷ đ (11,56 tỷ NVL + 1,64 tỷ vận hành).
-- Khoảng 606 giao dịch sổ cái kho, tổng sản lượng tốt 12 tháng khoảng 10.973 tấn.
+- 4 khách hàng, 3 đơn bán (1 nháp, 1 đã xác nhận chờ phát hành hóa đơn, 1 đã xuất hóa đơn) và 2 hóa đơn cùng series AA/26E: 1 bản đã hủy + 1 bản thay thế đang hiệu lực.
+- Khoảng 619 giao dịch sổ cái kho, tổng sản lượng tốt 12 tháng khoảng 10.973 tấn.
 - 1 vật tư dưới định mức theo tổng tồn (dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
 - Audit log mẫu cho các thao tác chính.
 
@@ -592,18 +653,18 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-91 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+104 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ, cấp số 7 chữ số liên tục theo series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**.
 
-Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 9 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 10 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 
-- Đăng nhập cả 5 vai trò; kiểm tra menu và quyền truy cập từng route.
+- Đăng nhập cả 6 vai trò; kiểm tra menu và quyền truy cập từng route.
 - Tạo phiếu nhập kho → trình duyệt → phê duyệt → ghi sổ; xác nhận tồn kho tăng.
 - Ghi sổ lần hai: bị chặn, không phát sinh giao dịch trùng.
 - Tạo phiếu xuất vượt tồn → phê duyệt → ghi sổ: bị chặn, không phát sinh giao dịch.
@@ -637,6 +698,11 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - In A4 phiếu xuất kho kiêm vận chuyển nội bộ PX-2026-0002: 5 khối chữ ký, ô đóng dấu, logo, MST, bảng lô/hạn dùng, tổng tiền và chân trang tra cứu.
 - Đính kèm scan PDF cho PX-2026-0002 → chuyển “Đã có bản scan ký”; tải lại file thành công; thử file `.exe`/quá 10 MB → bị chặn.
 - Lưu trữ: lọc năm 2030 + “Đã có scan” → đúng 1 dòng; bỏ lọc scan → 0 dòng; xuất CSV mở được bằng Excel, có cột bản scan ký.
+- Bán hàng: tạo đơn nháp → xác nhận → sinh phiếu xuất Nháp phân bổ lô FEFO; thủ kho ghi sổ phiếu xuất; phát hành hóa đơn → số 7 chữ số cấp tự động, đơn chuyển “Đã xuất hóa đơn”.
+- Hóa đơn: hủy hóa đơn đang hiệu lực → số cũ được giữ; phát hành lại → số mới tăng liên tục và tham chiếu hóa đơn bị hủy. Sửa tên khách hàng sau đó → bản in cũ vẫn giữ tên tại thời điểm phát hành.
+- In hóa đơn A4: mẫu 01GTKT0/001, ký hiệu AA/26E, 3 liên, số 7 chữ số, thuế GTGT, tổng thanh toán và tiền bằng chữ.
+- Lưu trữ: lọc “Hóa đơn” → thấy cả hóa đơn hủy và hóa đơn thay thế, mở được bản in A4; `vw_SalesRevenue` chỉ tổng hợp hóa đơn đang hiệu lực.
+- Phân quyền: `kinhdoanh` lập được đơn/hóa đơn; `kho` mở `/SalesOrders/Create` bị chuyển AccessDenied; hủy hóa đơn chỉ admin/manager.
 - Kiểm tra PWA: manifest, service worker active, icon; dừng server và điều hướng trang nghiệp vụ → hiển thị trang offline, không lộ nội dung cũ.
 - Kiểm tra responsive ở 390×844: topbar, KPI, bảng cuộn ngang, sidebar drawer.
 

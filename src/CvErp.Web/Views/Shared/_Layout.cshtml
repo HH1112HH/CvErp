@@ -29,6 +29,7 @@
     var canApprove = isAdmin || isManager;
     var canViewVariance = isAdmin || isManager;
     var canImport = isAdmin || isManager || User.IsInRole(AppRoles.Warehouse) || User.IsInRole(AppRoles.Purchasing);
+    var canSell = isAdmin || isManager || User.IsInRole(AppRoles.Sales);
     var initial = string.IsNullOrWhiteSpace(fullName) ? "?" : fullName.Trim()[0].ToString().ToUpperInvariant();
     string NavClass(string controller, string? action = null)
     {
@@ -88,6 +89,21 @@
                     <i class="bi bi-archive"></i><span>Lưu trữ &amp; đối chiếu</span>
                 </a>
             </div>
+            @if (canSell)
+            {
+                <div class="nav-group">
+                    <div class="nav-heading">Kinh doanh</div>
+                    <a class="@NavClass("Customers")" asp-controller="Customers" asp-action="Index">
+                        <i class="bi bi-people"></i><span>Khách hàng</span>
+                    </a>
+                    <a class="@NavClass("SalesOrders")" asp-controller="SalesOrders" asp-action="Index">
+                        <i class="bi bi-cart-check"></i><span>Đơn bán hàng</span>
+                    </a>
+                    <a class="@NavClass("Invoices")" asp-controller="Invoices" asp-action="Index">
+                        <i class="bi bi-receipt-cutoff"></i><span>Hóa đơn</span>
+                    </a>
+                </div>
+            }
             <div class="nav-group">
                 <div class="nav-heading">Sản xuất</div>
                 <a class="@NavClass("ProductionOrders")" asp-controller="ProductionOrders" asp-action="Index">

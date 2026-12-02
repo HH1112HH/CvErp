@@ -83,6 +83,45 @@ public static class UiText
         _ => "text-bg-secondary"
     };
 
+    public static string SalesOrderStatusLabel(SalesOrderStatus status) => status switch
+    {
+        SalesOrderStatus.Draft => "Nháp",
+        SalesOrderStatus.Confirmed => "Đã xác nhận",
+        SalesOrderStatus.Invoiced => "Đã xuất hóa đơn",
+        SalesOrderStatus.Cancelled => "Đã hủy",
+        _ => status.ToString()
+    };
+
+    public static string SalesOrderStatusCss(SalesOrderStatus status) => status switch
+    {
+        SalesOrderStatus.Draft => "text-bg-secondary",
+        SalesOrderStatus.Confirmed => "text-bg-info",
+        SalesOrderStatus.Invoiced => "text-bg-success",
+        SalesOrderStatus.Cancelled => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+
+    public static string InvoiceStatusLabel(InvoiceStatus status) => status switch
+    {
+        InvoiceStatus.Issued => "Đã phát hành",
+        InvoiceStatus.Cancelled => "Đã hủy",
+        _ => status.ToString()
+    };
+
+    public static string InvoiceStatusCss(InvoiceStatus status) => status switch
+    {
+        InvoiceStatus.Issued => "text-bg-success",
+        InvoiceStatus.Cancelled => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+
+    public static string InvoiceTypeLabel(InvoiceType type) => type switch
+    {
+        InvoiceType.Vat => "Hóa đơn GTGT",
+        InvoiceType.Sales => "Hóa đơn bán hàng",
+        _ => type.ToString()
+    };
+
     public static string DocTypeLabel(StockDocumentType type) => type switch
     {
         StockDocumentType.Receipt => "Nhập kho",
@@ -148,6 +187,7 @@ public static class UiText
         "Warehouse" => "Thủ kho",
         "Production" => "Sản xuất",
         "Purchasing" => "Mua hàng",
+        "Sales" => "Kinh doanh",
         _ => role
     };
 

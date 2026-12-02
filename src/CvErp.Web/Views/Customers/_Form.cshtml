@@ -1,0 +1,50 @@
+@model CustomerEditViewModel
+<div class="row g-3">
+    <div class="col-md-3">
+        <label asp-for="Code" class="form-label required"></label>
+        <input asp-for="Code" class="form-control text-uppercase" placeholder="KH-001" />
+        <span asp-validation-for="Code" class="text-danger small"></span>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="Name" class="form-label required"></label>
+        <input asp-for="Name" class="form-control" placeholder="Công ty TNHH..." />
+        <span asp-validation-for="Name" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="TaxCode" class="form-label"></label>
+        <input asp-for="TaxCode" class="form-control" placeholder="0101234567" />
+        <span asp-validation-for="TaxCode" class="text-danger small"></span>
+    </div>
+    <div class="col-md-9">
+        <label asp-for="Address" class="form-label"></label>
+        <input asp-for="Address" class="form-control" placeholder="Địa chỉ ghi trên hóa đơn" />
+        <span asp-validation-for="Address" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="Phone" class="form-label"></label>
+        <input asp-for="Phone" class="form-control" />
+        <span asp-validation-for="Phone" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="ContactName" class="form-label"></label>
+        <input asp-for="ContactName" class="form-control" placeholder="Người liên hệ / người mua hàng" />
+        <span asp-validation-for="ContactName" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Email" class="form-label"></label>
+        <input asp-for="Email" class="form-control" placeholder="email@congty.vn" />
+        <span asp-validation-for="Email" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Note" class="form-label"></label>
+        <input asp-for="Note" class="form-control" placeholder="Ghi chú nội bộ" />
+        <span asp-validation-for="Note" class="text-danger small"></span>
+    </div>
+    <div class="col-12">
+        <div class="form-check">
+            <input asp-for="IsActive" class="form-check-input" />
+            <label asp-for="IsActive" class="form-check-label"></label>
+            <div class="form-text">Khách hàng ngừng giao dịch không thể chọn trong đơn bán mới.</div>
+        </div>
+    </div>
+</div>

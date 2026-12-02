@@ -19,6 +19,16 @@
         statusOptions.Add((3, "Đã ghi sổ"));
         statusOptions.Add((4, "Đã hủy"));
     }
+    else if (Model.Type == "sales")
+    {
+        statusOptions.Add((3, "Đã hủy"));
+    }
+    else if (Model.Type == "invoice")
+    {
+        statusOptions.Clear();
+        statusOptions.Add((1, "Đã phát hành"));
+        statusOptions.Add((2, "Đã hủy"));
+    }
     else
     {
         statusOptions.Add((3, "Đã ghi sổ / Đang SX"));
@@ -48,6 +58,8 @@
                 <option value="stock" selected="@(Model.Type == "stock")">Chứng từ kho</option>
                 <option value="material" selected="@(Model.Type == "material")">Phiếu cấp phát</option>
                 <option value="production" selected="@(Model.Type == "production")">Lệnh sản xuất</option>
+                <option value="sales" selected="@(Model.Type == "sales")">Đơn bán hàng</option>
+                <option value="invoice" selected="@(Model.Type == "invoice")">Hóa đơn</option>
             </select>
         </div>
         <div class="span-2">
@@ -136,6 +148,8 @@
                         AttachmentDocumentType.StockDocument => "Details",
                         AttachmentDocumentType.MaterialIssue => "Details",
                         AttachmentDocumentType.ProductionOrder => "Details",
+                        AttachmentDocumentType.SalesOrder => "Details",
+                        AttachmentDocumentType.Invoice => "Details",
                         _ => "Index"
                     };
                     var controller = row.DocumentType switch
@@ -143,6 +157,8 @@
                         AttachmentDocumentType.StockDocument => "StockDocuments",
                         AttachmentDocumentType.MaterialIssue => "MaterialIssues",
                         AttachmentDocumentType.ProductionOrder => "ProductionOrders",
+                        AttachmentDocumentType.SalesOrder => "SalesOrders",
+                        AttachmentDocumentType.Invoice => "Invoices",
                         _ => "Archive"
                     };
                     var printAction = row.DocumentType switch
@@ -150,6 +166,7 @@
                         AttachmentDocumentType.StockDocument => "StockDocument",
                         AttachmentDocumentType.MaterialIssue => "MaterialIssue",
                         AttachmentDocumentType.ProductionOrder => "ProductionOrder",
+                        AttachmentDocumentType.Invoice => "Invoice",
                         _ => null
                     };
                     <tr>

@@ -466,8 +466,107 @@ SELECT
     po.CreatedAt
 FROM dbo.ProductionOrders po
 JOIN dbo.Items i ON i.Id = po.FinishedGoodItemId
-JOIN dbo.Warehouses w ON w.Id = po.OutputWarehouseId;
+JOIN dbo.Warehouses w ON w.Id = po.OutputWarehouseId
+
+UNION ALL
+
+SELECT
+    'SALES',
+    so.Id,
+    so.OrderNo,
+    so.OrderDate,
+    so.Status,
+    CASE so.Status
+        WHEN 0 THEN N'Nháp'
+        WHEN 1 THEN N'Đã xác nhận'
+        WHEN 2 THEN N'Đã xuất hóa đơn'
+        WHEN 3 THEN N'Đã hủy'
+        ELSE N'Không xác định'
+    END,
+    w.Name,
+    c.Name,
+    so.GrandTotal,
+    (SELECT COUNT(*) FROM dbo.DocumentAttachments a
+     WHERE a.DocumentType = 4 AND a.DocumentId = so.Id),
+    CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.DocumentAttachments a
+                           WHERE a.DocumentType = 4 AND a.DocumentId = so.Id AND a.IsSignatureScan = 1)
+              THEN 1 ELSE 0 END AS bit),
+    so.CreatedAt
+FROM dbo.SalesOrders so
+JOIN dbo.Customers c ON c.Id = so.CustomerId
+JOIN dbo.Warehouses w ON w.Id = so.WarehouseId
+
+UNION ALL
+
+SELECT
+    'INVOICE',
+    inv.Id,
+    inv.InvoiceNo,
+    inv.InvoiceDate,
+    inv.Status,
+    CASE inv.Status
+        WHEN 1 THEN N'Đã phát hành'
+        WHEN 2 THEN N'Đã hủy'
+        ELSE N'Không xác định'
+    END,
+    NULL,
+    inv.BuyerName,
+    inv.TotalAmount,
+    (SELECT COUNT(*) FROM dbo.DocumentAttachments a
+     WHERE a.DocumentType = 5 AND a.DocumentId = inv.Id),
+    CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.DocumentAttachments a
+                           WHERE a.DocumentType = 5 AND a.DocumentId = inv.Id AND a.IsSignatureScan = 1)
+              THEN 1 ELSE 0 END AS bit),
+    inv.IssuedAt
+FROM dbo.Invoices inv;
 GO
 
-PRINT N'Đã tạo 9 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive';
+/* ============================================================
+   10. Doanh thu bán hàng theo tháng và series hóa đơn
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_SalesRevenue
+AS
+WITH Issued AS (
+    SELECT
+        YEAR(i.InvoiceDate)             AS RevenueYear,
+        MONTH(i.InvoiceDate)            AS RevenueMonthNo,
+        CONVERT(varchar(7), i.InvoiceDate, 126) AS RevenueMonth,
+        i.Series,
+        i.Subtotal,
+        i.TaxAmount,
+        i.TotalAmount,
+        i.CustomerId
+    FROM dbo.Invoices i
+    WHERE i.Status = 1
+),
+Cancelled AS (
+    SELECT
+        YEAR(i.InvoiceDate)             AS RevenueYear,
+        MONTH(i.InvoiceDate)            AS RevenueMonthNo,
+        i.Series,
+        COUNT(*)                        AS CancelledInvoiceCount
+    FROM dbo.Invoices i
+    WHERE i.Status = 2
+    GROUP BY YEAR(i.InvoiceDate), MONTH(i.InvoiceDate), i.Series
+)
+SELECT
+    x.RevenueMonth,
+    x.RevenueYear,
+    x.RevenueMonthNo,
+    x.Series,
+    COUNT(*)                            AS InvoiceCount,
+    COUNT(DISTINCT x.CustomerId)        AS CustomerCount,
+    CAST(SUM(x.Subtotal) AS decimal(18,4)) AS Subtotal,
+    CAST(SUM(x.TaxAmount) AS decimal(18,4)) AS TaxAmount,
+    CAST(SUM(x.TotalAmount) AS decimal(18,4)) AS TotalAmount,
+    ISNULL(MAX(c.CancelledInvoiceCount), 0) AS CancelledInvoiceCount
+FROM Issued x
+LEFT JOIN Cancelled c
+    ON c.RevenueYear = x.RevenueYear
+   AND c.RevenueMonthNo = x.RevenueMonthNo
+   AND c.Series = x.Series
+GROUP BY x.RevenueMonth, x.RevenueYear, x.RevenueMonthNo, x.Series;
+GO
+
+PRINT N'Đã tạo 10 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue';
 GO

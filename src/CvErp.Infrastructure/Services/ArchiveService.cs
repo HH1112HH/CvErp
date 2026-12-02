@@ -24,7 +24,7 @@ public class ArchiveRow
 
 public class ArchiveFilter
 {
-    /// <summary>stock | material | production | null (tất cả).</summary>
+    /// <summary>stock | material | production | sales | invoice | null (tất cả).</summary>
     public string? Type { get; set; }
     public int? Year { get; set; }
     public int? Status { get; set; }
@@ -99,8 +99,12 @@ public class ArchiveService
             .Select(x => x.IssueDate.Year).Distinct().ToListAsync();
         var orderYears = await _db.ProductionOrders.AsNoTracking()
             .Select(x => x.StartDate.Year).Distinct().ToListAsync();
+        var salesYears = await _db.SalesOrders.AsNoTracking()
+            .Select(x => x.OrderDate.Year).Distinct().ToListAsync();
+        var invoiceYears = await _db.Invoices.AsNoTracking()
+            .Select(x => x.InvoiceDate.Year).Distinct().ToListAsync();
 
-        return stockYears.Concat(issueYears).Concat(orderYears)
+        return stockYears.Concat(issueYears).Concat(orderYears).Concat(salesYears).Concat(invoiceYears)
             .Append(DateTime.Today.Year)
             .Distinct()
             .OrderByDescending(x => x)
@@ -113,6 +117,8 @@ public class ArchiveService
         var includeStock = string.IsNullOrWhiteSpace(filter.Type) || filter.Type == "stock";
         var includeMaterial = string.IsNullOrWhiteSpace(filter.Type) || filter.Type == "material";
         var includeProduction = string.IsNullOrWhiteSpace(filter.Type) || filter.Type == "production";
+        var includeSales = string.IsNullOrWhiteSpace(filter.Type) || filter.Type == "sales";
+        var includeInvoice = string.IsNullOrWhiteSpace(filter.Type) || filter.Type == "invoice";
         var search = string.IsNullOrWhiteSpace(filter.Search) ? null : filter.Search.Trim();
 
         if (includeStock)
@@ -239,6 +245,87 @@ public class ArchiveService
             }));
         }
 
+        if (includeSales)
+        {
+            var query = _db.SalesOrders.AsNoTracking()
+                .Include(x => x.Customer)
+                .Include(x => x.Warehouse)
+                .AsQueryable();
+
+            if (filter.Year is not null)
+            {
+                query = query.Where(x => x.OrderDate.Year == filter.Year);
+            }
+
+            if (filter.Status is not null)
+            {
+                query = query.Where(x => (int)x.Status == filter.Status);
+            }
+
+            if (search is not null)
+            {
+                query = query.Where(x => x.OrderNo.Contains(search)
+                                         || (x.Customer != null && x.Customer.Name.Contains(search))
+                                         || (x.Note != null && x.Note.Contains(search)));
+            }
+
+            var orders = await query.ToListAsync();
+            rows.AddRange(orders.Select(x => new ArchiveRow
+            {
+                DocumentType = AttachmentDocumentType.SalesOrder,
+                DocumentId = x.Id,
+                DocumentNo = x.OrderNo,
+                KindLabel = "Đơn bán hàng",
+                DocumentDate = x.OrderDate,
+                StatusCode = (int)x.Status,
+                StatusLabel = SalesStatusText(x.Status),
+                WarehouseName = x.Warehouse?.Name,
+                PartnerName = x.Customer?.Name,
+                TotalAmount = x.GrandTotal,
+                CreatedAt = x.CreatedAt
+            }));
+        }
+
+        if (includeInvoice)
+        {
+            var query = _db.Invoices.AsNoTracking()
+                .Include(x => x.Customer)
+                .Include(x => x.SalesOrder)
+                .AsQueryable();
+
+            if (filter.Year is not null)
+            {
+                query = query.Where(x => x.InvoiceDate.Year == filter.Year);
+            }
+
+            if (filter.Status is not null)
+            {
+                query = query.Where(x => (int)x.Status == filter.Status);
+            }
+
+            if (search is not null)
+            {
+                query = query.Where(x => x.InvoiceNo.Contains(search)
+                                         || x.BuyerName.Contains(search)
+                                         || (x.SalesOrder != null && x.SalesOrder.OrderNo.Contains(search)));
+            }
+
+            var invoices = await query.ToListAsync();
+            rows.AddRange(invoices.Select(x => new ArchiveRow
+            {
+                DocumentType = AttachmentDocumentType.Invoice,
+                DocumentId = x.Id,
+                DocumentNo = x.InvoiceNo,
+                KindLabel = x.Type == InvoiceType.Vat ? "Hóa đơn GTGT" : "Hóa đơn bán hàng",
+                DocumentDate = x.InvoiceDate,
+                StatusCode = (int)x.Status,
+                StatusLabel = InvoiceStatusText(x.Status),
+                PartnerName = x.BuyerName,
+                TotalAmount = x.TotalAmount,
+                CreatedAt = x.IssuedAt
+            }));
+        }
+
         await AttachAttachmentStatsAsync(rows);
         return rows;
     }
@@ -301,6 +388,22 @@ public class ArchiveService
         ProductionOrderStatus.InProgress => "Đang sản xuất",
         ProductionOrderStatus.Completed => "Hoàn thành",
         ProductionOrderStatus.Cancelled => "Đã hủy",
+        _ => status.ToString()
+    };
+
+    private static string SalesStatusText(SalesOrderStatus status) => status switch
+    {
+        SalesOrderStatus.Draft => "Nháp",
+        SalesOrderStatus.Confirmed => "Đã xác nhận",
+        SalesOrderStatus.Invoiced => "Đã xuất hóa đơn",
+        SalesOrderStatus.Cancelled => "Đã hủy",
+        _ => status.ToString()
+    };
+
+    private static string InvoiceStatusText(InvoiceStatus status) => status switch
+    {
+        InvoiceStatus.Issued => "Đã phát hành",
+        InvoiceStatus.Cancelled => "Đã hủy",
         _ => status.ToString()
     };
 }

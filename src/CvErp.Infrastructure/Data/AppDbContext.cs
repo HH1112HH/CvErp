@@ -36,6 +36,11 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<UserDepartment> UserDepartments => Set<UserDepartment>();
     public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
     public DbSet<DocumentAttachment> DocumentAttachments => Set<DocumentAttachment>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
+    public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -231,7 +236,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<NumberSequence>(e =>
         {
             e.HasIndex(x => new { x.Prefix, x.Year }).IsUnique();
-            e.Property(x => x.Prefix).HasMaxLength(10);
+            // Series hóa đơn dài hơn prefix chứng từ kho (ví dụ INV-AA/26E).
+            e.Property(x => x.Prefix).HasMaxLength(30);
         });
 
         builder.Entity<Notification>(e =>
@@ -336,6 +342,105 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(x => x.ContentType).HasMaxLength(100);
             e.Property(x => x.StoragePath).HasMaxLength(300);
             e.Property(x => x.UploadedById).HasMaxLength(450);
+        });
+
+        builder.Entity<Customer>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.Name);
+            e.Property(x => x.Code).HasMaxLength(30);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.TaxCode).HasMaxLength(30);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.ContactName).HasMaxLength(150);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.Property(x => x.Email).HasMaxLength(150);
+            e.Property(x => x.Note).HasMaxLength(300);
+        });
+
+        builder.Entity<SalesOrder>(e =>
+        {
+            e.HasIndex(x => x.OrderNo).IsUnique();
+            e.HasIndex(x => new { x.Status, x.OrderDate });
+            e.HasIndex(x => x.CustomerId);
+            e.HasIndex(x => x.StockDocumentId).IsUnique().HasFilter("[StockDocumentId] IS NOT NULL");
+            e.Property(x => x.OrderNo).HasMaxLength(30);
+            e.Property(x => x.PaymentMethod).HasMaxLength(50);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.CancelReason).HasMaxLength(500);
+            e.Property(x => x.RowVersion).IsRowVersion();
+
+            e.HasOne(x => x.Customer).WithMany(x => x.SalesOrders)
+                .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Warehouse).WithMany()
+                .HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.StockDocument).WithMany()
+                .HasForeignKey(x => x.StockDocumentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lines).WithOne(x => x.SalesOrder!)
+                .HasForeignKey(x => x.SalesOrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SalesOrderLine>(e =>
+        {
+            e.HasOne(x => x.Item).WithMany()
+                .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Note).HasMaxLength(300);
+        });
+
+        builder.Entity<Invoice>(e =>
+        {
+            e.HasIndex(x => x.InvoiceNo).IsUnique();
+            e.HasIndex(x => new { x.Series, x.InvoiceNumber }).IsUnique();
+            e.HasIndex(x => new { x.InvoiceDate, x.Status });
+            e.HasIndex(x => x.CustomerId);
+            // Mỗi đơn bán chỉ có tối đa một hóa đơn đang hiệu lực; hóa đơn đã hủy
+            // được giữ lại và có thể phát hành hóa đơn thay thế.
+            e.HasIndex(x => x.SalesOrderId).IsUnique()
+                .HasFilter("[SalesOrderId] IS NOT NULL AND [Status] = 1");
+            e.Property(x => x.InvoiceNo).HasMaxLength(40);
+            e.Property(x => x.Series).HasMaxLength(20);
+            e.Property(x => x.Symbol).HasMaxLength(20);
+            e.Property(x => x.FormNumber).HasMaxLength(30);
+            e.Property(x => x.SellerName).HasMaxLength(250);
+            e.Property(x => x.SellerTaxCode).HasMaxLength(30);
+            e.Property(x => x.SellerAddress).HasMaxLength(300);
+            e.Property(x => x.SellerPhone).HasMaxLength(50);
+            e.Property(x => x.SellerBankName).HasMaxLength(150);
+            e.Property(x => x.SellerBankAccount).HasMaxLength(60);
+            e.Property(x => x.SellerRepresentativeName).HasMaxLength(150);
+            e.Property(x => x.SellerRepresentativeTitle).HasMaxLength(100);
+            e.Property(x => x.BuyerName).HasMaxLength(250);
+            e.Property(x => x.BuyerTaxCode).HasMaxLength(30);
+            e.Property(x => x.BuyerAddress).HasMaxLength(300);
+            e.Property(x => x.BuyerContactName).HasMaxLength(150);
+            e.Property(x => x.BuyerPhone).HasMaxLength(30);
+            e.Property(x => x.BuyerEmail).HasMaxLength(150);
+            e.Property(x => x.PaymentMethod).HasMaxLength(50);
+            e.Property(x => x.Currency).HasMaxLength(10);
+            e.Property(x => x.ContractNumber).HasMaxLength(50);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.AmountInWords).HasMaxLength(500);
+            e.Property(x => x.CancelReason).HasMaxLength(500);
+            e.Property(x => x.RowVersion).IsRowVersion();
+
+            e.HasOne(x => x.SalesOrder).WithMany(x => x.Invoices)
+                .HasForeignKey(x => x.SalesOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ReplacesInvoice).WithMany()
+                .HasForeignKey(x => x.ReplacesInvoiceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Customer).WithMany(x => x.Invoices)
+                .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lines).WithOne(x => x.Invoice!)
+                .HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<InvoiceLine>(e =>
+        {
+            e.HasOne(x => x.Item).WithMany()
+                .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.ItemCode).HasMaxLength(30);
+            e.Property(x => x.ItemName).HasMaxLength(200);
+            e.Property(x => x.Unit).HasMaxLength(30);
+            e.Property(x => x.Note).HasMaxLength(300);
         });
 
         // Tất cả số lượng/tiền tệ dùng DECIMAL(18,4), không dùng float.

@@ -22,6 +22,20 @@ public static class ErpLookups
             x.Id == selected)).ToList();
     }
 
+    public static async Task<List<SelectListItem>> CustomerOptionsAsync(AppDbContext db, bool activeOnly = false,
+        int? selected = null)
+    {
+        var query = db.Customers.AsNoTracking();
+        if (activeOnly)
+        {
+            query = query.Where(x => x.IsActive);
+        }
+
+        var customers = await query.OrderBy(x => x.Code).ToListAsync();
+        return customers.Select(x => new SelectListItem($"{x.Code} · {x.Name}", x.Id.ToString(),
+            x.Id == selected)).ToList();
+    }
+
     public static async Task<List<SelectListItem>> ItemOptionsAsync(AppDbContext db, bool activeOnly = false,
         ItemType? type = null, int? selected = null)
     {

@@ -1,0 +1,166 @@
+@model SalesOrderEditViewModel
+@{
+    var lineIndex = 0;
+}
+<div class="row g-3">
+    <div class="col-md-3">
+        <label asp-for="OrderDate" class="form-label required"></label>
+        <input asp-for="OrderDate" type="date" class="form-control" />
+        <span asp-validation-for="OrderDate" class="text-danger small"></span>
+    </div>
+    <div class="col-md-5">
+        <label asp-for="CustomerId" class="form-label required"></label>
+        <select asp-for="CustomerId" class="form-select">
+            <option value="0">— Chọn khách hàng —</option>
+            @foreach (var option in Model.CustomerOptions)
+            {
+                <option value="@option.Value" selected="@(option.Value == Model.CustomerId.ToString() ? "selected" : null)">@option.Text</option>
+            }
+        </select>
+        <span asp-validation-for="CustomerId" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="WarehouseId" class="form-label required"></label>
+        <select asp-for="WarehouseId" class="form-select" data-warehouse-select>
+            <option value="0">— Chọn kho xuất bán —</option>
+            @foreach (var option in Model.WarehouseOptions)
+            {
+                <option value="@option.Value" selected="@(option.Value == Model.WarehouseId.ToString() ? "selected" : null)">@option.Text</option>
+            }
+        </select>
+        <span asp-validation-for="WarehouseId" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="TaxRate" class="form-label"></label>
+        <div class="input-group">
+            <input asp-for="TaxRate" type="number" step="0.01" min="0" max="100" class="form-control text-end" data-tax-rate />
+            <span class="input-group-text">%</span>
+        </div>
+        <span asp-validation-for="TaxRate" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="PaymentMethod" class="form-label"></label>
+        <select asp-for="PaymentMethod" class="form-select">
+            <option value="Chuyển khoản">Chuyển khoản</option>
+            <option value="Tiền mặt">Tiền mặt</option>
+            <option value="Bù trừ công nợ">Bù trừ công nợ</option>
+        </select>
+        <span asp-validation-for="PaymentMethod" class="text-danger small"></span>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="Note" class="form-label"></label>
+        <input asp-for="Note" class="form-control" placeholder="Ghi chú đơn bán, số hợp đồng..." />
+        <span asp-validation-for="Note" class="text-danger small"></span>
+    </div>
+</div>
+
+<div class="form-section mt-1" data-line-editor data-calc="sales" data-availability="true"
+     data-availability-url="@Url.Action("Availability", "Stock")">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <div class="form-section-title mb-0"><i class="bi bi-list-ol"></i>Hàng hóa bán</div>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-line-add>
+            <i class="bi bi-plus-lg me-1"></i>Thêm dòng
+        </button>
+    </div>
+    <div class="table-responsive">
+        <table class="table-erp line-items-table">
+            <thead>
+                <tr>
+                    <th style="width:38px;">#</th>
+                    <th style="min-width:300px;">Thành phẩm</th>
+                    <th class="text-end" style="width:120px;">Số lượng</th>
+                    <th class="text-end" style="width:140px;">Tồn khả dụng</th>
+                    <th class="text-end" style="width:140px;">Đơn giá bán</th>
+                    <th class="text-end" style="width:150px;">Thành tiền</th>
+                    <th style="min-width:150px;">Ghi chú</th>
+                    <th style="width:44px;"></th>
+                </tr>
+            </thead>
+            <tbody data-lines>
+                @foreach (var line in Model.Lines)
+                {
+                    var selectedId = line.ItemId.ToString();
+                    <tr data-line>
+                        <td class="line-index text-muted-sm">@(lineIndex + 1)</td>
+                        <td>
+                            <select name="Lines[@lineIndex].ItemId" class="form-select" data-item-select>
+                                <option value="0">— Chọn thành phẩm —</option>
+                                @foreach (var option in Model.ItemOptions)
+                                {
+                                    <option value="@option.Value" selected="@(option.Value == selectedId ? "selected" : null)">@option.Text</option>
+                                }
+                            </select>
+                        </td>
+                        <td>
+                            <input name="Lines[@lineIndex].Quantity" value="@line.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                   type="number" step="0.0001" min="0.0001" class="form-control text-end" data-qty />
+                        </td>
+                        <td class="num"><span class="qty-chip" data-availability>—</span></td>
+                        <td>
+                            <input name="Lines[@lineIndex].UnitPrice" value="@line.UnitPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                   type="number" step="0.01" min="0" class="form-control text-end" data-unit-cost-input />
+                        </td>
+                        <td class="num fw-semibold" data-amount>—</td>
+                        <td>
+                            <input name="Lines[@lineIndex].Note" value="@line.Note" class="form-control" placeholder="Ghi chú" />
+                        </td>
+                        <td class="text-end">
+                            <button type="button" class="icon-link text-danger" data-line-remove title="Xóa dòng">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    lineIndex++;
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="5" class="text-end">Tiền hàng</td>
+                    <td class="num fw-semibold" data-line-total>0 đ</td>
+                    <td colspan="2"></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <div class="row g-2 justify-content-end mt-1">
+        <div class="col-md-4">
+            <div class="d-flex justify-content-between py-1"><span>Thuế GTGT</span><strong data-tax-total>0 đ</strong></div>
+            <div class="d-flex justify-content-between py-1 border-top"><span class="fw-semibold">Tổng thanh toán</span><strong class="text-brand" data-grand-total>0 đ</strong></div>
+        </div>
+    </div>
+    <div class="form-text mt-2">
+        <i class="bi bi-info-circle me-1"></i>Chỉ bán thành phẩm. Khi xác nhận, hệ thống sinh phiếu xuất kho Nháp và phân bổ lô theo FEFO;
+        thủ kho trình duyệt, ghi sổ trước khi phát hành hóa đơn.
+    </div>
+
+    <template data-line-template>
+        <tr data-line>
+            <td class="line-index text-muted-sm"></td>
+            <td>
+                <select name="Lines[__index__].ItemId" class="form-select" data-item-select>
+                    <option value="0">— Chọn thành phẩm —</option>
+                    @foreach (var option in Model.ItemOptions)
+                    {
+                        <option value="@option.Value">@option.Text</option>
+                    }
+                </select>
+            </td>
+            <td>
+                <input name="Lines[__index__].Quantity" value="1" type="number" step="0.0001" min="0.0001"
+                       class="form-control text-end" data-qty />
+            </td>
+            <td class="num"><span class="qty-chip" data-availability>—</span></td>
+            <td>
+                <input name="Lines[__index__].UnitPrice" value="0" type="number" step="0.01" min="0"
+                       class="form-control text-end" data-unit-cost-input />
+            </td>
+            <td class="num fw-semibold" data-amount>—</td>
+            <td><input name="Lines[__index__].Note" class="form-control" placeholder="Ghi chú" /></td>
+            <td class="text-end">
+                <button type="button" class="icon-link text-danger" data-line-remove title="Xóa dòng">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </td>
+        </tr>
+    </template>
+</div>

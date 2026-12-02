@@ -1,0 +1,268 @@
+@model InvoiceDetailsViewModel
+@{
+    var invoice = Model.Invoice;
+    ViewData["Title"] = $"Hóa đơn {invoice.InvoiceNo}";
+    ViewData["Subtitle"] = $"{UiText.Date(invoice.InvoiceDate)} · {invoice.BuyerName}";
+    var isAdmin = User.IsInRole(AppRoles.Administrator);
+    var canCancel = (isAdmin || User.IsInRole(AppRoles.Manager)) && invoice.Status == InvoiceStatus.Issued;
+    string UserName(string? id) => id is not null && Model.UserNames.TryGetValue(id, out var name) ? name : "—";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">@UiText.InvoiceTypeLabel(invoice.Type) <span class="strong-code">@invoice.InvoiceNo</span></h2>
+        <p class="page-subtitle">@invoice.Lines.Count dòng hàng · tổng thanh toán @UiText.Money(invoice.TotalAmount) đ</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Danh sách</a>
+        <a class="btn btn-outline-primary" asp-controller="Print" asp-action="Invoice" asp-route-id="@invoice.Id" target="_blank">
+            <i class="bi bi-printer me-1"></i>In A4
+        </a>
+    </div>
+</div>
+
+<div class="doc-hero">
+    <div>
+        <div class="doc-number">
+            @invoice.InvoiceNo
+            <span class="badge @UiText.InvoiceStatusCss(invoice.Status) align-middle ms-1">@UiText.InvoiceStatusLabel(invoice.Status)</span>
+        </div>
+        <div class="doc-meta">
+            Số hóa đơn @invoice.InvoiceNumber.ToString("D7") · ký hiệu @invoice.Symbol · mẫu số @invoice.FormNumber
+        </div>
+        <div class="mt-2 d-flex flex-wrap gap-2">
+            <span class="badge text-bg-light"><i class="bi bi-calendar3 me-1"></i>@UiText.Date(invoice.InvoiceDate)</span>
+            @if (Model.SalesOrder is not null)
+            {
+                <a class="badge text-bg-light text-decoration-none" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.SalesOrder.Id">
+                    <i class="bi bi-link-45deg me-1"></i>Đơn bán @Model.SalesOrder.OrderNo
+                </a>
+            }
+            @if (invoice.ReplacesInvoiceId is not null)
+            {
+                <span class="badge text-bg-warning"><i class="bi bi-arrow-repeat me-1"></i>Hóa đơn thay thế</span>
+            }
+        </div>
+    </div>
+    <div class="text-end">
+        <div class="text-muted-sm">Tổng thanh toán</div>
+        <div class="doc-amount">@UiText.Money(invoice.TotalAmount) <small class="fs-6 text-muted">đ</small></div>
+        <div class="text-muted-sm">@invoice.AmountInWords</div>
+    </div>
+</div>
+
+@if (invoice.Status == InvoiceStatus.Cancelled)
+{
+    <div class="alert alert-danger d-flex gap-2 align-items-start">
+        <i class="bi bi-x-octagon-fill"></i>
+        <div>
+            <strong>Hóa đơn đã hủy.</strong>
+            Số @invoice.InvoiceNumber.ToString("D7") được giữ lại, không cấp lại.
+            @if (!string.IsNullOrWhiteSpace(invoice.CancelReason))
+            {
+                <div>Lý do: @invoice.CancelReason</div>
+            }
+            @if (Model.SalesOrder is not null)
+            {
+                <div class="mt-1 small">Đơn bán đã mở lại để có thể phát hành hóa đơn thay thế.</div>
+            }
+        </div>
+    </div>
+}
+
+@await Html.PartialAsync("_AttachmentPanel", new AttachmentPanelViewModel
+{
+    DocumentType = AttachmentDocumentType.Invoice,
+    DocumentId = invoice.Id,
+    Attachments = Model.Attachments,
+    IsAdmin = isAdmin
+})
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <div class="card mb-3">
+            <div class="card-header">Thông tin bên bán và bên mua (snapshot)</div>
+            <div class="card-body">
+                <div class="row g-4">
+                    <div class="col-md-6">
+                        <div class="form-section-title mb-2"><i class="bi bi-shop"></i>Bên bán</div>
+                        <div class="fw-semibold">@invoice.SellerName</div>
+                        <div class="text-muted-sm">MST: @(invoice.SellerTaxCode ?? "—")</div>
+                        <div class="text-muted-sm">@invoice.SellerAddress</div>
+                        <div class="text-muted-sm">ĐT: @(invoice.SellerPhone ?? "—")</div>
+                        <div class="text-muted-sm">TK: @(invoice.SellerBankAccount ?? "—") · @(invoice.SellerBankName ?? "—")</div>
+                        <div class="text-muted-sm mt-1">Đại diện: @(invoice.SellerRepresentativeName ?? "—") · @(invoice.SellerRepresentativeTitle ?? "—")</div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-section-title mb-2"><i class="bi bi-person"></i>Bên mua</div>
+                        <div class="fw-semibold">@invoice.BuyerName</div>
+                        <div class="text-muted-sm">MST: @(invoice.BuyerTaxCode ?? "—")</div>
+                        <div class="text-muted-sm">@invoice.BuyerAddress</div>
+                        <div class="text-muted-sm">Người mua: @(invoice.BuyerContactName ?? "—") · ĐT: @(invoice.BuyerPhone ?? "—")</div>
+                        <div class="text-muted-sm">Email: @(invoice.BuyerEmail ?? "—")</div>
+                        <div class="text-muted-sm mt-1">Hình thức TT: @invoice.PaymentMethod · @invoice.Currency</div>
+                        @if (!string.IsNullOrWhiteSpace(invoice.ContractNumber))
+                        {
+                            <div class="text-muted-sm">Hợp đồng: @invoice.ContractNumber</div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Hàng hóa trên hóa đơn</span>
+                <span class="text-muted-sm">@invoice.Lines.Count dòng</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Mã hàng</th>
+                            <th>Tên hàng hóa</th>
+                            <th>ĐVT</th>
+                            <th class="text-end">Số lượng</th>
+                            <th class="text-end">Đơn giá</th>
+                            <th class="text-end">Thành tiền</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{ var index = 0; }
+                        @foreach (var line in invoice.Lines.OrderBy(x => x.ItemCode))
+                        {
+                            index++;
+                            <tr>
+                                <td class="text-muted-sm">@index</td>
+                                <td class="strong-code">@line.ItemCode</td>
+                                <td class="fw-semibold">@line.ItemName</td>
+                                <td>@line.Unit</td>
+                                <td class="num">@UiText.Qty(line.Quantity)</td>
+                                <td class="num">@UiText.Money(line.UnitPrice)</td>
+                                <td class="num fw-semibold">@UiText.Money(line.Amount)</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="6" class="text-end">Tiền hàng</td>
+                            <td class="num">@UiText.Money(invoice.Subtotal)</td>
+                        </tr>
+                        <tr>
+                            <td colspan="6" class="text-end">Thuế GTGT (@invoice.TaxRate.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))%)</td>
+                            <td class="num">@UiText.Money(invoice.TaxAmount)</td>
+                        </tr>
+                        <tr>
+                            <td colspan="6" class="text-end fw-semibold">Tổng thanh toán</td>
+                            <td class="num fw-bold text-brand">@UiText.Money(invoice.TotalAmount) đ</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(invoice.Note))
+            {
+                <div class="card-body border-top">
+                    <div class="text-muted-sm"><i class="bi bi-chat-left-text me-1"></i>@invoice.Note</div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="col-xl-4">
+        <div class="card mb-3">
+            <div class="card-header">Xử lý hóa đơn</div>
+            <div class="card-body">
+                @if (invoice.Status == InvoiceStatus.Issued)
+                {
+                    <div class="alert alert-success small">
+                        <i class="bi bi-check-circle-fill me-1"></i>Hóa đơn đã phát hành và không thể sửa. Muốn điều chỉnh, hủy hóa đơn rồi phát hành hóa đơn thay thế.
+                    </div>
+                    @if (canCancel)
+                    {
+                        <button type="button" class="btn btn-light text-danger w-100" data-bs-toggle="modal" data-bs-target="#cancelInvoiceModal">
+                            <i class="bi bi-x-octagon me-1"></i>Hủy hóa đơn
+                        </button>
+                    }
+                }
+                else
+                {
+                    <div class="alert alert-danger mb-0 small">
+                        Hóa đơn đã hủy. Số đã cấp không dùng lại.
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header">Thông tin phát hành</div>
+            <div class="card-body">
+                <div class="detail-item mb-3">
+                    <label>Người phát hành</label>
+                    <div>@UserName(invoice.IssuedById)</div>
+                    <div class="text-muted-sm">@UiText.DateTimeLocal(invoice.IssuedAt)</div>
+                </div>
+                @if (invoice.CancelledById is not null)
+                {
+                    <div class="detail-item mb-3">
+                        <label>Người hủy</label>
+                        <div>@UserName(invoice.CancelledById)</div>
+                        <div class="text-muted-sm">@UiText.DateTimeLocal(invoice.CancelledAt)</div>
+                    </div>
+                }
+                @if (Model.ReplacedInvoice is not null)
+                {
+                    <div class="detail-item mb-3">
+                        <label>Hóa đơn bị thay thế</label>
+                        <div><a class="strong-code" asp-action="Details" asp-route-id="@Model.ReplacedInvoice.Id">@Model.ReplacedInvoice.InvoiceNo</a></div>
+                        <div class="text-muted-sm">@UiText.Date(Model.ReplacedInvoice.InvoiceDate) · @UiText.Money(Model.ReplacedInvoice.TotalAmount) đ</div>
+                    </div>
+                }
+                <div class="detail-item">
+                    <label>Số hóa đơn (7 chữ số)</label>
+                    <div class="strong-code">@invoice.InvoiceNumber.ToString("D7")</div>
+                    <div class="text-muted-sm">Series @invoice.Series · mẫu @invoice.FormNumber</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-body">
+                <div class="form-section-title mb-2"><i class="bi bi-lightbulb"></i>Quy tắc nghiệp vụ</div>
+                <ul class="text-muted-sm mb-0 ps-3">
+                    <li>Số hóa đơn tăng liên tục theo từng series, không dùng lại số của hóa đơn hủy.</li>
+                    <li>Thông tin bên bán/mua và hàng hóa được snapshot tại thời điểm phát hành.</li>
+                    <li>Chỉ phát hành hóa đơn khi phiếu xuất bán đã ghi sổ.</li>
+                    <li>Hủy hóa đơn mở lại đơn bán; hóa đơn thay thế tham chiếu hóa đơn bị hủy.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (canCancel)
+{
+    <div class="modal fade" id="cancelInvoiceModal" tabindex="-1" aria-labelledby="cancelInvoiceModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form asp-action="Cancel" asp-route-id="@invoice.Id" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="cancelInvoiceModalLabel">Hủy hóa đơn @invoice.InvoiceNo</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2">Số hóa đơn <strong>@invoice.InvoiceNumber.ToString("D7")</strong> sẽ được giữ lại và không cấp lại.
+                            Đơn bán mở lại để phát hành hóa đơn thay thế.</p>
+                        <label class="form-label" for="cancelReason">Lý do hủy</label>
+                        <textarea id="cancelReason" name="reason" class="form-control" rows="3" required maxlength="500"
+                                  placeholder="Sai thông tin người mua, sai đơn giá..."></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-danger">Hủy hóa đơn</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}

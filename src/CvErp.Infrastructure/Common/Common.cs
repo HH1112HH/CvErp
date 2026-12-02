@@ -17,4 +17,5 @@ public static class DocumentPrefixes
     public const string Transfer = "DC";
     public const string ProductionOrder = "LSX";
     public const string MaterialIssue = "CCP";
+    public const string SalesOrder = "SO";
 }

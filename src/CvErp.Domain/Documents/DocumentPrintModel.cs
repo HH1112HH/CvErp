@@ -52,6 +52,10 @@ public class DocumentPrintModel
     public FooterConfig Footer { get; set; } = new();
 
     public string DocumentNo { get; set; } = string.Empty;
+
+    /// <summary>Số hiển thị trên tiêu đề (hóa đơn chỉ in số, không in series).</summary>
+    public string? NumberText { get; set; }
+
     public int DocumentId { get; set; }
     public DateOnly DocumentDate { get; set; }
     public string DocumentTypeLabel { get; set; } = string.Empty;

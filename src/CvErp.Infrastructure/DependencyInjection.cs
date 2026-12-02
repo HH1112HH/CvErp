@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<DocumentPrintService>();
         services.AddScoped<AttachmentService>();
         services.AddScoped<ArchiveService>();
+        services.AddScoped<SalesService>();
 
         services.Configure<AttachmentStorageOptions>(configuration.GetSection(AttachmentStorageOptions.SectionName));
 

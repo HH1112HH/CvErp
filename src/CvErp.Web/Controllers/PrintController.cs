@@ -34,6 +34,12 @@ public class PrintController : BaseController
         return await PrintViewAsync(model);
     }
 
+    public async Task<IActionResult> Invoice(int id, string? template)
+    {
+        var model = await _print.BuildInvoiceAsync(id, template, BaseUrl);
+        return await PrintViewAsync(model);
+    }
+
     private async Task<IActionResult> PrintViewAsync(CvErp.Domain.Documents.DocumentPrintModel model)
     {
         ViewBag.Templates = await _templates.GetByKindAsync(model.Kind);

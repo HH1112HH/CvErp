@@ -1,0 +1,125 @@
+@model InvoiceCreateViewModel
+@{
+    ViewData["Title"] = $"Phát hành hóa đơn cho đơn {Model.OrderNo}";
+    ViewData["Subtitle"] = "Số hóa đơn được cấp tự động khi phát hành và không dùng lại.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Phát hành hóa đơn</h2>
+        <p class="page-subtitle">Đơn @Model.OrderNo · @Model.CustomerName · phiếu xuất @Model.StockDocumentNo</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.SalesOrderId">
+            <i class="bi bi-arrow-left me-1"></i>Quay lại đơn
+        </a>
+    </div>
+</div>
+
+<form method="post" asp-action="Create" autocomplete="off">
+    <input type="hidden" asp-for="SalesOrderId" />
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small validation-summary" role="alert"></div>
+
+    <div class="form-section">
+        <div class="form-section-title"><i class="bi bi-receipt"></i>Thông tin hóa đơn</div>
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label asp-for="InvoiceDate" class="form-label required"></label>
+                <input asp-for="InvoiceDate" type="date" class="form-control" />
+                <span asp-validation-for="InvoiceDate" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="Type" class="form-label"></label>
+                <select asp-for="Type" class="form-select">
+                    @foreach (var type in Enum.GetValues<InvoiceType>())
+                    {
+                        <option value="@type" selected="@(Model.Type == type ? "selected" : null)">@UiText.InvoiceTypeLabel(type)</option>
+                    }
+                </select>
+                <div class="form-text">GTGT có thuế; bán hàng trực tiếp không tính thuế.</div>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="PaymentMethod" class="form-label"></label>
+                <select asp-for="PaymentMethod" class="form-select">
+                    <option value="Chuyển khoản">Chuyển khoản</option>
+                    <option value="Tiền mặt">Tiền mặt</option>
+                    <option value="Bù trừ công nợ">Bù trừ công nợ</option>
+                </select>
+                <span asp-validation-for="PaymentMethod" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="ContractNumber" class="form-label"></label>
+                <input asp-for="ContractNumber" class="form-control" placeholder="Số hợp đồng / đơn đặt hàng" />
+                <span asp-validation-for="ContractNumber" class="text-danger small"></span>
+            </div>
+            <div class="col-12">
+                <label asp-for="Note" class="form-label"></label>
+                <input asp-for="Note" class="form-control" placeholder="Ghi chú trên hóa đơn" />
+                <span asp-validation-for="Note" class="text-danger small"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-section mt-1">
+        <div class="form-section-title"><i class="bi bi-list-ol"></i>Hàng hóa trên hóa đơn</div>
+        <div class="table-responsive">
+            <table class="table-erp">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Mã hàng</th>
+                        <th>Tên hàng hóa</th>
+                        <th>ĐVT</th>
+                        <th class="text-end">Số lượng</th>
+                        <th class="text-end">Đơn giá</th>
+                        <th class="text-end">Thành tiền</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @{ var index = 0; }
+                    @foreach (var line in Model.Lines)
+                    {
+                        index++;
+                        <tr>
+                            <td class="text-muted-sm">@index</td>
+                            <td class="strong-code">@line.ItemCode</td>
+                            <td class="fw-semibold">@line.ItemName</td>
+                            <td>@line.Unit</td>
+                            <td class="num">@UiText.Qty(line.Quantity)</td>
+                            <td class="num">@UiText.Money(line.UnitPrice)</td>
+                            <td class="num fw-semibold">@UiText.Money(line.Amount)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="6" class="text-end">Tiền hàng</td>
+                        <td class="num">@UiText.Money(Model.Subtotal)</td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-end">Thuế GTGT (@Model.TaxRate.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))%)</td>
+                        <td class="num">@UiText.Money(Model.TaxAmount)</td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-end fw-semibold">Tổng thanh toán</td>
+                        <td class="num fw-bold text-brand">@UiText.Money(Model.TotalAmount) đ</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        <div class="alert alert-info small mt-3 mb-0">
+            <i class="bi bi-info-circle me-1"></i>Hệ thống snapshot thông tin bên bán từ hồ sơ công ty và bên mua từ danh mục khách hàng tại thời điểm phát hành.
+            Nếu chọn hóa đơn bán hàng trực tiếp, thuế GTGT trên hóa đơn bằng 0.
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary" data-confirm="Phát hành hóa đơn? Số hóa đơn sẽ được cấp ngay và không dùng lại.">
+            <i class="bi bi-receipt me-1"></i>Phát hành hóa đơn
+        </button>
+        <a class="btn btn-light" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.SalesOrderId">Hủy</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
