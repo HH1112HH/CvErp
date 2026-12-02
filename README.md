@@ -660,7 +660,7 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 - 320 lô vật tư/thành phẩm; các lô được cấp phát/xuất bán theo FEFO, còn 1 lô dầu bôi trơn đã quá hạn 200 kg để demo cảnh báo. **8 mặt hàng sợi thành phẩm cũng quản lý lô**: tồn đầu kỳ chia 2 lô mỗi mặt hàng và mỗi lệnh hoàn thành sinh 1 lô mang số lệnh.
 - 366 khoản chi phí vận hành (nhân công/khấu hao/chi phí chung) cho 122 lệnh đã hoặc đang sản xuất; 3 định mức chi phí (4.500 / 2.000 / 1.800 đ/kg).
 - 4 khách hàng, 175 đơn bán và 175 hóa đơn trải 24 tháng; tháng hiện tại vẫn có 1 đơn nháp, 1 đơn đã xác nhận chờ phát hành và cặp hóa đơn hủy/thay thế để demo quy trình 2.9.
-- Khoảng 1.568 giao dịch sổ cái kho, tổng sản lượng tốt 24 tháng khoảng 13.206 tấn; doanh thu hóa đơn hiệu lực khoảng 1,18 nghìn tỷ đ.
+- Khoảng 1.568 giao dịch sổ cái kho, tổng sản lượng tốt 24 tháng khoảng 13.206 tấn; doanh thu hóa đơn hiệu lực khoảng 1,23 nghìn tỷ đ.
 - 2 vật tư dưới định mức theo tổng tồn (xơ cotton Brazil và dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
 - Audit log mẫu cho các thao tác chính.
 
