@@ -65,7 +65,7 @@ public class SalesOrdersController : BaseController
 
         var summary = await query.GroupBy(_ => 1).Select(g => new
         {
-            Total = g.Sum(x => x.GrandTotal),
+            Total = g.Sum(x => x.Status == SalesOrderStatus.Cancelled ? 0 : x.GrandTotal),
             Draft = g.Count(x => x.Status == SalesOrderStatus.Draft),
             Invoiced = g.Count(x => x.Status == SalesOrderStatus.Invoiced)
         }).FirstOrDefaultAsync();

@@ -343,12 +343,18 @@ public class ArchiveService
             .Select(x => x.DocumentId).ToList();
         var orderIds = rows.Where(x => x.DocumentType == AttachmentDocumentType.ProductionOrder)
             .Select(x => x.DocumentId).ToList();
+        var salesIds = rows.Where(x => x.DocumentType == AttachmentDocumentType.SalesOrder)
+            .Select(x => x.DocumentId).ToList();
+        var invoiceIds = rows.Where(x => x.DocumentType == AttachmentDocumentType.Invoice)
+            .Select(x => x.DocumentId).ToList();
 
         var attachments = await _db.DocumentAttachments.AsNoTracking()
             .Where(x =>
                 (x.DocumentType == AttachmentDocumentType.StockDocument && stockIds.Contains(x.DocumentId))
                 || (x.DocumentType == AttachmentDocumentType.MaterialIssue && issueIds.Contains(x.DocumentId))
-                || (x.DocumentType == AttachmentDocumentType.ProductionOrder && orderIds.Contains(x.DocumentId)))
+                || (x.DocumentType == AttachmentDocumentType.ProductionOrder && orderIds.Contains(x.DocumentId))
+                || (x.DocumentType == AttachmentDocumentType.SalesOrder && salesIds.Contains(x.DocumentId))
+                || (x.DocumentType == AttachmentDocumentType.Invoice && invoiceIds.Contains(x.DocumentId)))
             .Select(x => new { x.DocumentType, x.DocumentId, x.IsSignatureScan })
             .ToListAsync();
 

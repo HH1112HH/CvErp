@@ -57,7 +57,11 @@
 @for (var copy = 1; copy <= Math.Max(1, Model.CopiesCount); copy++)
 {
     <section class="print-sheet @(copy > 1 ? "page-break" : "")">
-        @if (Model.IsDraft)
+        @if (Model.IsCancelled)
+        {
+            <div class="cancelled-stamp">ĐÃ HỦY</div>
+        }
+        else if (Model.IsDraft)
         {
             <div class="draft-stamp">BẢN NHÁP</div>
         }

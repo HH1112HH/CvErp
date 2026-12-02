@@ -169,7 +169,10 @@ public class InvoicesController : BaseController
         if (!string.IsNullOrWhiteSpace(search))
         {
             var keyword = search.Trim();
-            query = query.Where(x => x.InvoiceNo.Contains(keyword) || x.BuyerName.Contains(keyword));
+            query = query.Where(x => x.InvoiceNo.Contains(keyword)
+                                     || x.Series.Contains(keyword)
+                                     || x.BuyerName.Contains(keyword)
+                                     || (x.SalesOrder != null && x.SalesOrder.OrderNo.Contains(keyword)));
         }
 
         if (status is not null) query = query.Where(x => x.Status == status);

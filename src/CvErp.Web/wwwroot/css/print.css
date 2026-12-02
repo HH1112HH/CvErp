@@ -64,6 +64,18 @@ body.print-body {
     pointer-events: none;
 }
 
+.cancelled-stamp {
+    position: absolute;
+    top: 90mm;
+    left: 50%;
+    transform: translateX(-50%) rotate(-24deg);
+    font-size: 56pt;
+    font-weight: 700;
+    color: rgba(192, 57, 43, .30);
+    letter-spacing: 6px;
+    pointer-events: none;
+}
+
 .doc-head {
     display: flex;
     justify-content: space-between;

@@ -54,7 +54,8 @@ public class DocumentPrintService
         };
 
         var model = CreateBase(template, content, company, document.DocumentNo, document.DocumentDate,
-            label, StatusText(document.Status), document.Status == DocumentStatus.Draft, baseUrl);
+            label, StatusText(document.Status), document.Status == DocumentStatus.Draft,
+            document.Status == DocumentStatus.Cancelled, baseUrl);
         model.Note = document.Note;
         model.DocumentId = document.Id;
 
@@ -139,7 +140,8 @@ public class DocumentPrintService
         var order = issue.ProductionOrder;
 
         var model = CreateBase(template, content, company, issue.IssueNo, issue.IssueDate,
-            "Phiếu cấp phát vật tư", StatusText(issue.Status), issue.Status == DocumentStatus.Draft, baseUrl);
+            "Phiếu cấp phát vật tư", StatusText(issue.Status), issue.Status == DocumentStatus.Draft,
+            issue.Status == DocumentStatus.Cancelled, baseUrl);
         model.Note = issue.Note;
         model.DocumentId = issue.Id;
 
@@ -211,7 +213,8 @@ public class DocumentPrintService
         var company = await ResolveCompanyAsync(documentDate);
 
         var model = CreateBase(template, content, company, order.OrderNo, documentDate,
-            "Lệnh sản xuất", ProductionStatusText(order.Status), order.Status == ProductionOrderStatus.Draft, baseUrl);
+            "Lệnh sản xuất", ProductionStatusText(order.Status), order.Status == ProductionOrderStatus.Draft,
+            order.Status == ProductionOrderStatus.Cancelled, baseUrl);
         model.Note = order.Note;
         model.DocumentId = order.Id;
         model.ExtraInfo = $"Kế hoạch {order.PlannedQuantity:N0} kg · Thực tế {order.ActualQuantity:N0} kg";
@@ -291,8 +294,9 @@ public class DocumentPrintService
         var company = await ResolveCompanyAsync(invoice.InvoiceDate);
         var label = invoice.Type == InvoiceType.Vat ? "Hóa đơn giá trị gia tăng" : "Hóa đơn bán hàng";
 
+        // Hóa đơn không bao giờ là bản nháp; hóa đơn đã hủy in ra phải đóng dấu "ĐÃ HỦY".
         var model = CreateBase(template, content, company, invoice.InvoiceNo, invoice.InvoiceDate,
-            label, InvoiceStatusText(invoice.Status), invoice.Status == InvoiceStatus.Cancelled, baseUrl);
+            label, InvoiceStatusText(invoice.Status), false, invoice.Status == InvoiceStatus.Cancelled, baseUrl);
         model.DocumentId = invoice.Id;
         model.NumberText = invoice.InvoiceNumber.ToString("D7");
         model.Header.FormNumber = invoice.FormNumber;
@@ -402,7 +406,7 @@ public class DocumentPrintService
 
     private static DocumentPrintModel CreateBase(DocumentTemplate template, DocumentTemplateContent content,
         CompanyProfile company, string documentNo, DateOnly documentDate, string typeLabel,
-        string? statusLabel, bool isDraft, string? baseUrl)
+        string? statusLabel, bool isDraft, bool isCancelled, string? baseUrl)
     {
         return new DocumentPrintModel
         {
@@ -419,6 +423,7 @@ public class DocumentPrintService
             DocumentTypeLabel = typeLabel,
             StatusLabel = statusLabel,
             IsDraft = isDraft,
+            IsCancelled = isCancelled,
             CompanyName = company.Name,
             CompanyAddress = company.Address,
             CompanyTaxCode = company.TaxCode,

@@ -62,6 +62,9 @@ public class DocumentPrintModel
     public string? StatusLabel { get; set; }
     public bool IsDraft { get; set; }
 
+    /// <summary>Chứng từ đã hủy — bản in đóng dấu "ĐÃ HỦY" thay vì "BẢN NHÁP".</summary>
+    public bool IsCancelled { get; set; }
+
     public string CompanyName { get; set; } = string.Empty;
     public string? CompanyAddress { get; set; }
     public string? CompanyTaxCode { get; set; }

@@ -473,4 +473,76 @@ public sealed class SalesInvoiceTests : IntegrationTestBase
         Assert.Contains("Thuế GTGT 10%", html);
         Assert.Contains(invoice.BuyerName, html);
     }
+
+    [Fact]
+    public async Task SalesAndInvoiceAttachments_UploadSuccessfully_AndArchiveCountsScan()
+    {
+        var item = await CreateItemAsync(ItemType.FinishedGood, standardCost: 25m);
+        var warehouse = await CreateWarehouseAsync();
+        var customer = await CreateCustomerAsync();
+        var (order, issue) = await CreateConfirmedOrderAsync(item, customer, warehouse);
+        await MarkIssuePostedAsync(issue.Id);
+
+        using var scope = CreateScope();
+        var sales = scope.ServiceProvider.GetRequiredService<SalesService>();
+        var invoice = await sales.IssueInvoiceAsync(order.Id,
+            new InvoiceInput(DateOnly.FromDateTime(DateTime.Today), InvoiceType.Vat, "Chuyển khoản", null, null),
+            TestUser);
+        var attachments = scope.ServiceProvider.GetRequiredService<AttachmentService>();
+
+        await using (var scanStream = new MemoryStream(new byte[] { 1, 2, 3, 4 }))
+        {
+            var saved = await attachments.SaveAsync(AttachmentDocumentType.Invoice, invoice.Id,
+                new AttachmentUpload("scan-hd.pdf", "application/pdf", 4, scanStream), true, TestUser);
+            Assert.True(saved.IsSignatureScan);
+        }
+
+        await using (var orderStream = new MemoryStream(new byte[] { 5, 6, 7, 8 }))
+        {
+            await attachments.SaveAsync(AttachmentDocumentType.SalesOrder, order.Id,
+                new AttachmentUpload("don-ban.png", "image/png", 4, orderStream), false, TestUser);
+        }
+
+        var listed = await attachments.ListAsync(AttachmentDocumentType.Invoice, invoice.Id);
+        Assert.Single(listed);
+
+        var archive = scope.ServiceProvider.GetRequiredService<ArchiveService>();
+        var invoiceRows = await archive.QueryAsync(
+            new ArchiveFilter { Type = "invoice", HasSignatureScan = true, Search = invoice.InvoiceNo }, 1, 10);
+        var row = Assert.Single(invoiceRows.Rows);
+        Assert.Equal(1, row.AttachmentCount);
+        Assert.True(row.HasSignatureScan);
+
+        var orderRows = await archive.QueryAsync(
+            new ArchiveFilter { Type = "sales", Search = order.OrderNo }, 1, 10);
+        Assert.Equal(1, Assert.Single(orderRows.Rows).AttachmentCount);
+    }
+
+    [Fact]
+    public async Task CancelledInvoice_PrintShowsCancelledStamp_NotDraftStamp()
+    {
+        var item = await CreateItemAsync(ItemType.FinishedGood, standardCost: 40m);
+        var warehouse = await CreateWarehouseAsync();
+        var customer = await CreateCustomerAsync();
+        var (order, issue) = await CreateConfirmedOrderAsync(item, customer, warehouse);
+        await MarkIssuePostedAsync(issue.Id);
+
+        int invoiceId;
+        using (var scope = CreateScope())
+        {
+            var sales = scope.ServiceProvider.GetRequiredService<SalesService>();
+            var invoice = await sales.IssueInvoiceAsync(order.Id,
+                new InvoiceInput(DateOnly.FromDateTime(DateTime.Today), InvoiceType.Vat, "Chuyển khoản", null, null),
+                TestUser);
+            invoiceId = invoice.Id;
+            await sales.CancelInvoiceAsync(invoiceId, "Sai thông tin người mua", TestUser);
+        }
+
+        var admin = await CreateLoggedInClientAsync("admin", "Admin@123");
+        var print = await admin.GetAsync($"/Print/Invoice/{invoiceId}");
+        print.EnsureSuccessStatusCode();
+        var html = WebUtility.HtmlDecode(await print.Content.ReadAsStringAsync());
+        Assert.Contains("ĐÃ HỦY", html);
+        Assert.DoesNotContain("BẢN NHÁP", html);
+    }
 }

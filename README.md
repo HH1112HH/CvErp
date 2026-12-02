@@ -300,6 +300,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Lưu trữ hóa đơn: lọc loại/năm/trạng thái, đánh dấu thiếu bản scan và mở bản in A4</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/53-print-invoice-cancelled.png" alt="In hóa đơn đã hủy" />
+      <br /><sub>Hóa đơn đã hủy in A4 đóng dấu “ĐÃ HỦY” thay vì “BẢN NHÁP”; số hóa đơn vẫn giữ nguyên để đối chiếu</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/54-archive-invoice-scan.png" alt="Lưu trữ hóa đơn có bản scan" />
+      <br /><sub>Đính kèm bản scan ký cho hóa đơn; lưu trữ lọc “Đã có scan” đếm đúng hồ sơ hóa đơn</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -391,7 +401,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Hồ sơ công ty theo phiên bản:** bảng `CompanyProfiles` chỉ cho phép nối tiếp thời gian — tạo phiên bản mới sẽ đóng phiên bản đang hiệu lực đúng ngày bắt đầu; không sửa lùi lịch sử. Khi in, hệ thống chọn đúng hồ sơ có hiệu lực tại **ngày lập chứng từ**, nên bản in lại của chứng từ cũ vẫn đúng pháp nhân/đại diện tại thời điểm đó.
 - **Phòng ban & chức danh theo thời gian:** `Departments` + `UserDepartments` lưu khoảng hiệu lực; chức danh in trên chứng từ được resolve tại ngày lập. Phân công mới tự đóng phân công cũ; chặn lùi ngày để lịch sử không chồng lấn.
 - **Thư viện mẫu in:** `DocumentTemplates` lưu 7 section dạng JSON — header, bên bán/nhận, căn cứ pháp lý, cột bảng hàng hóa, tổng tiền/thuế/bằng chữ, khối chữ ký và chân trang. Mẫu có số liên, bật/tắt, đặt mặc định theo loại và **clone** để tạo biến thể; mọi thay đổi đều ghi audit log.
-- **In A4:** `/Print/StockDocument/{id}`, `/Print/MaterialIssue/{id}`, `/Print/ProductionOrder/{id}` render bằng layout in riêng + `print.css` (`@page A4`, toolbar ẩn khi in), hỗ trợ chọn mẫu, watermark **BẢN NHÁP** và in nhiều liên. Mẫu `STOCK_OUT_TRANSPORT` bám sát phiếu xuất kho kiêm vận chuyển nội bộ 03XKNB0/002 với 5 khối chữ ký và ô đóng dấu.
+- **In A4:** `/Print/StockDocument/{id}`, `/Print/MaterialIssue/{id}`, `/Print/ProductionOrder/{id}` render bằng layout in riêng + `print.css` (`@page A4`, toolbar ẩn khi in), hỗ trợ chọn mẫu, watermark **BẢN NHÁP** cho bản nháp và **ĐÃ HỦY** cho chứng từ/hóa đơn đã hủy, in nhiều liên. Mẫu `STOCK_OUT_TRANSPORT` bám sát phiếu xuất kho kiêm vận chuyển nội bộ 03XKNB0/002 với 5 khối chữ ký và ô đóng dấu.
 - **Bản scan ký:** tệp đính kèm lưu **ngoài `wwwroot`** (mặc định `App_Data/attachments`), chỉ nhận PDF/JPG/PNG ≤ 10 MB; tải xuống qua controller có xác thực. Đánh dấu “Bản scan đã ký” để hồ sơ đủ điều kiện đối chiếu; bản ghi có thể xóa bởi Administrator.
 - **Cảnh báo thiếu scan:** khi phê duyệt chứng từ chưa có bản scan ký, hệ thống **vẫn cho duyệt** nhưng trả cảnh báo và hiển thị banner nhắc hoàn tất hồ sơ giấy (D031).
 - **Lưu trữ đối chiếu:** `/Archive` tổng hợp chứng từ kho, phiếu cấp phát, lệnh sản xuất, đơn bán và hóa đơn; lọc theo loại/năm/trạng thái/có-scan/từ khóa, thống kê số hồ sơ + tổng giá trị và xuất CSV. View `vw_DocumentArchive` cung cấp cùng bộ dữ liệu cho Power BI.
@@ -653,7 +663,7 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-104 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+107 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```

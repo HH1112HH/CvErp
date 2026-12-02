@@ -147,6 +147,8 @@ public class AttachmentService
             AttachmentDocumentType.StockDocument => await _db.StockDocuments.AnyAsync(x => x.Id == documentId),
             AttachmentDocumentType.MaterialIssue => await _db.MaterialIssues.AnyAsync(x => x.Id == documentId),
             AttachmentDocumentType.ProductionOrder => await _db.ProductionOrders.AnyAsync(x => x.Id == documentId),
+            AttachmentDocumentType.SalesOrder => await _db.SalesOrders.AnyAsync(x => x.Id == documentId),
+            AttachmentDocumentType.Invoice => await _db.Invoices.AnyAsync(x => x.Id == documentId),
             _ => false
         };
 

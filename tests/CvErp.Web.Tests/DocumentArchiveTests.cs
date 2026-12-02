@@ -337,6 +337,34 @@ public sealed class DocumentArchiveTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task CancelledStockDocument_PrintModel_IsMarkedCancelled_NotDraft()
+    {
+        var admin = await GetAdminAsync();
+        var item = await CreateItemAsync();
+        var warehouse = await CreateWarehouseAsync();
+        var document = await CreateDatedDocumentAsync(StockDocumentType.Issue,
+            DateOnly.FromDateTime(DateTime.Today), item.Id, warehouse.Id, admin.Id);
+
+        using (var scope = CreateScope())
+        {
+            var db = Db(scope);
+            var saved = await db.StockDocuments.SingleAsync(x => x.Id == document.Id);
+            saved.Status = DocumentStatus.Cancelled;
+            saved.CancelledById = admin.Id;
+            saved.CancelledAt = DateTime.UtcNow;
+            saved.CancelReason = "Kiểm thử hủy chứng từ";
+            await db.SaveChangesAsync();
+        }
+
+        using var printScope = CreateScope();
+        var service = printScope.ServiceProvider.GetRequiredService<DocumentPrintService>();
+        var model = await service.BuildStockDocumentAsync(document.Id, null, null);
+        Assert.True(model.IsCancelled);
+        Assert.False(model.IsDraft);
+        Assert.Equal("Đã hủy", model.StatusLabel);
+    }
+
+    [Fact]
     public async Task PrintPage_RendersA4_AndAdminPagesAreProtected()
     {
         var admin = await GetAdminAsync();
