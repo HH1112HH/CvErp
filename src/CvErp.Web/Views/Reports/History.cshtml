@@ -1,0 +1,231 @@
+@model HistoryReportViewModel
+@{
+    ViewData["Title"] = "Lịch sử nhu cầu 24 tháng";
+    ViewData["Subtitle"] = "Sản lượng, lượng bán và mùa vụ — dữ liệu nền cho dự báo 3.1.";
+    var data = Model.Data;
+    var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+    var completeMonths = data.Months.Count(x => x.PeriodStart < currentMonth && x.Output > 0);
+    var chartMonths = data.Months.Where(x => x.PeriodStart < currentMonth).ToList();
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Lịch sử nhu cầu 24 tháng</h2>
+        <p class="page-subtitle">Kỳ @UiText.Date(data.From) – @UiText.Date(data.To) · @data.CoveredMonths tháng có giao dịch kho</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Báo cáo</a>
+        <a class="btn btn-outline-primary" asp-action="ExportHistory">
+            <i class="bi bi-file-earmark-excel me-1"></i>Xuất CSV
+        </a>
+        <button class="btn btn-outline-primary" type="button" onclick="window.print()"><i class="bi bi-printer me-1"></i>In</button>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-blue"><i class="bi bi-calendar3"></i></div>
+        <div>
+            <div class="kpi-label">Độ phủ lịch sử</div>
+            <div class="kpi-value">@data.CoveredMonths<small> tháng</small></div>
+            <div class="kpi-note">Từ @(data.FirstTransactionDate is null ? "—" : UiText.Date(data.FirstTransactionDate.Value))</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-teal"><i class="bi bi-box-seam"></i></div>
+        <div>
+            <div class="kpi-label">Sản lượng 24 tháng</div>
+            <div class="kpi-value">@UiText.Qty(data.TotalOutput)<small> kg</small></div>
+            <div class="kpi-note">@data.CompletedOrderCount lệnh hoàn thành trong kỳ</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-amber"><i class="bi bi-cart-check"></i></div>
+        <div>
+            <div class="kpi-label">Lượng bán 24 tháng</div>
+            <div class="kpi-value">@UiText.Qty(data.TotalSoldQuantity)<small> kg</small></div>
+            <div class="kpi-note">@completeMonths tháng có sản lượng hoàn chỉnh</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-violet"><i class="bi bi-cash-stack"></i></div>
+        <div>
+            <div class="kpi-label">Doanh thu hóa đơn</div>
+            <div class="kpi-value">@UiText.Money(data.TotalRevenue)<small> đ</small></div>
+            <div class="kpi-note">Biên độ mùa vụ @UiText.Percent(data.SeasonalityAmplitudePct)</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-8">
+        <div class="chart-card h-100">
+            <div class="chart-title">Sản lượng và lượng bán theo tháng</div>
+            <div class="chart-sub">Cột: sản lượng tốt nhập kho · Đường: lượng bán trên hóa đơn hiệu lực (tháng hiện tại chưa đủ dữ liệu)</div>
+            <div class="chart-box"><canvas id="historyDemandChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="chart-card h-100">
+            <div class="chart-title">Chỉ số mùa vụ</div>
+            <div class="chart-sub">Sản lượng bình quân từng tháng / bình quân 24 tháng (100 = trung bình)</div>
+            <div class="chart-box"><canvas id="historySeasonChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-7">
+        <div class="card h-100">
+            <div class="card-header">Sản lượng và tiêu thụ theo sản phẩm</div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead>
+                        <tr>
+                            <th>Sản phẩm</th>
+                            <th class="text-end">Sản lượng</th>
+                            <th class="text-end">Đã bán</th>
+                            <th class="text-end">Doanh thu</th>
+                            <th class="text-end">Tỷ lệ tiêu thụ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var product in data.Products)
+                        {
+                            var rate = product.Output > 0 ? product.SoldQuantity / product.Output * 100 : 0;
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@product.Name</div>
+                                    <div class="text-muted-sm strong-code">@product.Code · @product.Unit</div>
+                                </td>
+                                <td class="num">@UiText.Qty(product.Output)</td>
+                                <td class="num stock-positive">@UiText.Qty(product.SoldQuantity)</td>
+                                <td class="num">@UiText.Money(product.Revenue)</td>
+                                <td class="num">@UiText.Percent(rate)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card h-100">
+            <div class="card-header">Chỉ số mùa vụ theo tháng</div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead>
+                        <tr><th>Tháng</th><th class="text-end">Sản lượng bình quân</th><th class="text-end">Chỉ số</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var season in data.Seasons)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@season.Label</td>
+                                <td class="num">@UiText.Qty(season.AverageOutput)</td>
+                                <td class="num">
+                                    <span class="badge @(season.IndexPct >= 105 ? "text-bg-success" : season.IndexPct < 95 ? "text-bg-warning" : "text-bg-secondary")">
+                                        @UiText.Percent(season.IndexPct)
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Chi tiết 24 tháng</span>
+        <span class="text-muted-sm">Nguồn: sổ cái kho, sản lượng hoàn thành và hóa đơn hiệu lực</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table-erp">
+            <thead>
+                <tr>
+                    <th>Tháng</th>
+                    <th class="text-end">Sản lượng tốt</th>
+                    <th class="text-end">Lượng bán</th>
+                    <th class="text-end">Doanh thu</th>
+                    <th class="text-end">Số hóa đơn</th>
+                    <th class="text-end">Lũy kế SX − bán</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{
+                    decimal running = 0;
+                }
+                @foreach (var month in data.Months)
+                {
+                    running += month.Output - month.SalesQuantity;
+                    <tr>
+                        <td class="fw-semibold">@month.Month</td>
+                        <td class="num">@UiText.Qty(month.Output)</td>
+                        <td class="num">@UiText.Qty(month.SalesQuantity)</td>
+                        <td class="num">@UiText.Money(month.Revenue)</td>
+                        <td class="num">@month.SalesOrderCount</td>
+                        <td class="num @(running < 0 ? "stock-zero" : "")">@UiText.Qty(running)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-body border-top">
+        <p class="text-muted-sm mb-0">
+            <i class="bi bi-info-circle me-1"></i>
+            Dữ liệu lịch sử được sinh theo mùa vụ ngành sợi (cao điểm tháng 3–4 và 9–11, thấp điểm sau Tết).
+            View <code>vw_SalesDemandMonthly</code> cung cấp cùng chuỗi nhu cầu theo tháng/sản phẩm cho Power BI và mô hình dự báo 3.1.
+        </p>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            if (!window.Chart) return;
+            const history = @Html.Raw(JsonSerializer.Serialize(new
+            {
+                labels = chartMonths.Select(x => x.Month).ToList(),
+                output = chartMonths.Select(x => x.Output).ToList(),
+                sales = chartMonths.Select(x => x.SalesQuantity).ToList(),
+                seasons = data.Seasons.Select(x => new { label = x.Label, index = Math.Round(x.IndexPct, 1) }).ToList()
+            }));
+
+            new Chart(document.getElementById('historyDemandChart'), {
+                type: 'bar',
+                data: {
+                    labels: history.labels,
+                    datasets: [
+                        { label: 'Sản lượng tốt', data: history.output, backgroundColor: '#178a74', borderRadius: 5, maxBarThickness: 24 },
+                        {
+                            label: 'Lượng bán', data: history.sales, type: 'line', borderColor: '#d99a3e',
+                            backgroundColor: '#d99a3e', tension: 0.3, pointRadius: 2.5, borderWidth: 2, fill: false
+                        }
+                    ]
+                },
+                options: erpCharts.barOptions('')
+            });
+
+            new Chart(document.getElementById('historySeasonChart'), {
+                type: 'line',
+                data: {
+                    labels: history.seasons.map(x => x.label),
+                    datasets: [
+                        {
+                            label: 'Chỉ số mùa vụ', data: history.seasons.map(x => x.index), borderColor: '#146c8a',
+                            backgroundColor: 'rgba(20, 108, 138, .12)', tension: 0.3, pointRadius: 3, borderWidth: 2, fill: true
+                        },
+                        {
+                            label: 'Trung bình (100)', data: history.seasons.map(() => 100), borderColor: '#9db4c6',
+                            borderDash: [6, 4], pointRadius: 0, borderWidth: 1
+                        }
+                    ]
+                },
+                options: erpCharts.lineOptions('')
+            });
+        })();
+    </script>
+}

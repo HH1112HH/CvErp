@@ -14,8 +14,12 @@ public partial class DbSeeder
     private readonly AppDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
+    /// <summary>Số tháng lịch sử hoàn chỉnh dùng cho backfill và dự báo 3.1.</summary>
+    private const int HistoryMonths = 24;
+
     private readonly Random _random = new(20261124);
     private readonly Dictionary<(string Prefix, int Year), int> _sequences = new();
+    private readonly Dictionary<(string Prefix, int Year), int> _invoiceSequences = new();
     private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
 
     private ApplicationUser _admin = null!;
@@ -52,16 +56,20 @@ public partial class DbSeeder
 
         if (await _db.Items.AnyAsync())
         {
+            await LoadMasterDataAsync();
+            await InitializeSequencesAsync();
+            await SeedHistoricalBackfillAsync();
             await SeedSalesAsync();
             return;
         }
 
         await SeedMasterDataAsync();
+        await SeedCustomersAsync();
         await SeedOpeningStockAsync();
-        await SeedInventoryDocumentsAsync();
-        await SeedProductionAsync();
+        await SeedHistoricalOperationsAsync(-HistoryMonths, -1);
+        await SeedCurrentOperationsAsync();
         await SeedExpiredLotDemoAsync();
-        await SeedNumberSequencesAsync();
+        await PersistSequencesAsync();
         await SeedSalesAsync();
         await SeedAuditLogsAsync();
     }
@@ -320,18 +328,10 @@ public partial class DbSeeder
 
     private async Task SeedOpeningStockAsync()
     {
-        var openingDate = MonthStart(-11).AddDays(3);
-        var opening = new (string Code, decimal Qty, string Warehouse)[]
-        {
-            ("COT-US", 700_000, "NVL"), ("COT-BR", 500_000, "NVL"), ("COT-VN", 600_000, "NVL"),
-            ("PES-14", 400_000, "NVL"), ("PES-12", 250_000, "NVL"), ("RECY-F", 200_000, "NVL"),
-            ("OIL-SP", 3_000, "NVL"),
-            ("CONE", 120_000, "NVL"), ("BAG-PP", 60_000, "NVL"), ("LABEL", 200_000, "NVL"),
-            ("WRAP-PE", 8_000, "NVL"), ("STRAP", 30_000, "NVL"),
-            ("CVCM-30", 20_000, "TP"), ("CVCD-30", 12_000, "TP"), ("TCCM-30", 18_000, "TP"),
-            ("TCCD-30", 15_000, "TP"), ("RECY-30", 10_000, "TP"),
-            ("CVCM-26", 8_000, "TP"), ("TCCM-26", 6_000, "TP"), ("RECY-26", 5_000, "TP")
-        };
+        // Tồn đầu kỳ đặt tại tháng -24 để toàn bộ 24 tháng lịch sử có hàng
+        // để sản xuất/bán trước khi các phiếu nhập của tháng đầu tiên về.
+        var openingDate = MonthStart(-HistoryMonths).AddDays(3);
+        var opening = OpeningStockLines();
 
         foreach (var (code, qty, warehouseCode) in opening)
         {
@@ -354,16 +354,28 @@ public partial class DbSeeder
             DateOnly? secondExpiry = isFinishedGood ? null
                 : item.Code == "OIL-SP" ? openingDate.AddMonths(18) : openingDate.AddMonths(18);
 
-            var firstLot = CreateLot(item, $"LOT-{item.Code}-OPEN-A", openingDate, firstExpiry,
-                "Tồn đầu kỳ - lô A");
-            var secondLot = CreateLot(item, $"LOT-{item.Code}-OPEN-B", openingDate, secondExpiry,
-                "Tồn đầu kỳ - lô B");
+            var firstLot = CreateLot(item, $"LOT-{item.Code}-OPEN-{openingDate:yyMMdd}-A", openingDate, firstExpiry,
+                "Tồn đầu kỳ 24 tháng - lô A");
+            var secondLot = CreateLot(item, $"LOT-{item.Code}-OPEN-{openingDate:yyMMdd}-B", openingDate, secondExpiry,
+                "Tồn đầu kỳ 24 tháng - lô B");
             AddOpeningTransaction(item, _warehouses[warehouseCode].Id, firstQuantity, openingDate, firstLot);
             AddOpeningTransaction(item, _warehouses[warehouseCode].Id, secondQuantity, openingDate, secondLot);
         }
 
         await _db.SaveChangesAsync();
     }
+
+    private static (string Code, decimal Qty, string Warehouse)[] OpeningStockLines() =>
+    [
+        ("COT-US", 280_000, "NVL"), ("COT-BR", 140_000, "NVL"), ("COT-VN", 480_000, "NVL"),
+        ("PES-14", 210_000, "NVL"), ("PES-12", 170_000, "NVL"), ("RECY-F", 260_000, "NVL"),
+        ("OIL-SP", 12_000, "NVL"),
+        ("CONE", 70_000, "NVL"), ("BAG-PP", 45_000, "NVL"), ("LABEL", 100_000, "NVL"),
+        ("WRAP-PE", 6_000, "NVL"), ("STRAP", 25_000, "NVL"),
+        ("CVCM-30", 90_000, "TP"), ("CVCD-30", 75_000, "TP"), ("TCCM-30", 85_000, "TP"),
+        ("TCCD-30", 65_000, "TP"), ("RECY-30", 60_000, "TP"),
+        ("CVCM-26", 8_000, "TP"), ("TCCM-26", 6_000, "TP"), ("RECY-26", 5_000, "TP")
+    ];
 
     private void AddOpeningTransaction(Item item, int warehouseId, decimal quantity, DateOnly date, ItemLot? lot)
     {
@@ -400,45 +412,48 @@ public partial class DbSeeder
         return lot;
     }
 
-    private async Task SeedInventoryDocumentsAsync()
+    /// <summary>
+    /// Nhập vật tư của một tháng lịch sử. Lượng nhập bám theo định mức BOM của
+    /// 5 dòng sợi chủ lực và chừa biên an toàn cho tháng cao điểm.
+    /// </summary>
+    private async Task SeedMonthlyPurchasesAsync(int month)
     {
-        // Nhập xơ hàng tháng (đã ghi sổ) — đủ nguyên liệu cho 12 tháng sản xuất.
-        for (var m = -11; m <= -1; m++)
+        var receiptDate = MonthStart(month).AddDays(1);
+
+        await AddStockDocumentAsync(StockDocumentType.Receipt, receiptDate,
+            "NVL", null, "COT", new (string ItemCode, decimal Qty, string? Note)[]
+            {
+                ("COT-US", 112_000m, "Nhập xơ cotton Mỹ"),
+                ("COT-BR", 57_000m, "Nhập xơ cotton Brazil"),
+                ("COT-VN", 220_000m, "Nhập xơ cotton Việt Nam")
+            }, DocumentStatus.Posted, _purchasing, _purchasing, _manager, _warehouse,
+            "Nhập xơ cotton tháng " + receiptDate.ToString("MM/yyyy"));
+
+        await AddStockDocumentAsync(StockDocumentType.Receipt, receiptDate.AddDays(1),
+            "NVL", null, "PES", new (string ItemCode, decimal Qty, string? Note)[]
+            {
+                ("PES-14", 84_000m, null),
+                ("PES-12", 54_000m, null),
+                ("RECY-F", 79_000m, null),
+                ("OIL-SP", 4_500m, "Dầu bôi trơn cọc sợi")
+            }, DocumentStatus.Posted, _purchasing, _purchasing, _manager, _warehouse,
+            "Nhập xơ polyester, xơ tái chế và dầu bôi trơn tháng " + receiptDate.ToString("MM/yyyy"));
+
+        if (month % 3 == 0)
         {
-            var receiptDate = MonthStart(m).AddDays(4);
-
-            await AddStockDocumentAsync(StockDocumentType.Receipt, receiptDate,
-                "NVL", null, "COT", new (string ItemCode, decimal Qty, string? Note)[]
-                {
-                    ("COT-US", 220_000m, "Nhập xơ cotton Mỹ"),
-                    ("COT-BR", 110_000m, "Nhập xơ cotton Brazil"),
-                    ("COT-VN", 340_000m, "Nhập xơ cotton Việt Nam")
-                }, DocumentStatus.Posted, _purchasing, _purchasing, _manager, _warehouse,
-                "Nhập xơ cotton tháng " + receiptDate.ToString("MM/yyyy"));
-
-            await AddStockDocumentAsync(StockDocumentType.Receipt, receiptDate.AddDays(1),
-                "NVL", null, "PES", new (string ItemCode, decimal Qty, string? Note)[]
-                {
-                    ("PES-14", 145_000m, null),
-                    ("PES-12", 120_000m, null),
-                    ("RECY-F", 180_000m, null),
-                    ("OIL-SP", 9_000m, "Dầu bôi trơn cọc sợi")
-                }, DocumentStatus.Posted, _purchasing, _purchasing, _manager, _warehouse,
-                "Nhập xơ polyester, xơ tái chế và dầu bôi trơn tháng " + receiptDate.ToString("MM/yyyy"));
-        }
-
-        // Nhập bao bì theo quý.
-        for (var m = -11; m <= -1; m += 3)
-        {
-            await AddStockDocumentAsync(StockDocumentType.Receipt, MonthStart(m).AddDays(6),
+            await AddStockDocumentAsync(StockDocumentType.Receipt, receiptDate.AddDays(2),
                 "NVL", null, "PK", new (string ItemCode, decimal Qty, string? Note)[]
                 {
-                    ("CONE", 120_000m, null), ("BAG-PP", 60_000m, null), ("LABEL", 200_000m, null),
-                    ("WRAP-PE", 4_000m, null), ("STRAP", 15_000m, null)
+                    ("CONE", 70_000m, null), ("BAG-PP", 40_000m, null), ("LABEL", 45_000m, null),
+                    ("WRAP-PE", 2_500m, null), ("STRAP", 9_000m, null)
                 }, DocumentStatus.Posted, _purchasing, _purchasing, _manager, _warehouse,
-                "Nhập bao bì quý " + MonthStart(m).ToString("MM/yyyy"));
+                "Nhập bao bì quý " + receiptDate.ToString("MM/yyyy"));
         }
+    }
 
+    /// <summary>Các chứng từ đang dở của tháng hiện tại để demo quy trình duyệt.</summary>
+    private async Task SeedCurrentOperationsAsync()
+    {
         // Phiếu nhập đang chờ duyệt.
         await AddStockDocumentAsync(StockDocumentType.Receipt, _today.AddDays(-1),
             "NVL", null, "PK", new (string ItemCode, decimal Qty, string? Note)[]
@@ -473,6 +488,9 @@ public partial class DbSeeder
                 ("OIL-SP", 50m, "Xuất bảo trì cọc sợi")
             }, DocumentStatus.Approved, _warehouse, _warehouse, _manager, null,
             "Xuất dầu bôi trơn bảo trì thiết bị");
+
+        // Lệnh sản xuất của tháng hiện tại: đủ trạng thái để demo quy trình.
+        await SeedProductionMonthAsync(0);
     }
 
     private async Task<StockDocument> AddStockDocumentAsync(StockDocumentType type, DateOnly date,
@@ -623,71 +641,60 @@ public partial class DbSeeder
         await _db.SaveChangesAsync();
     }
 
-    private async Task SeedProductionAsync()
+    /// <summary>
+    /// Sinh lệnh sản xuất cho một tháng. Tháng lịch sử hoàn thành toàn bộ;
+    /// tháng hiện tại giữ đủ trạng thái Nháp → Hoàn thành để demo quy trình.
+    /// </summary>
+    private async Task SeedProductionMonthAsync(int month)
     {
         var costRates = await _db.ProductionCostRates.AsNoTracking()
             .ToDictionaryAsync(x => x.Category, x => x.RatePerUnit);
-        var definitions = new List<OrderSeed>();
         var products = new[] { "CVCM-30", "CVCD-30", "TCCM-30", "TCCD-30", "RECY-30" };
 
-        // 12 tháng × 5 dòng sợi; tháng hiện tại có đủ trạng thái để demo quy trình duyệt.
-        for (var month = -11; month <= 0; month++)
+        for (var p = 0; p < products.Length; p++)
         {
-            for (var p = 0; p < products.Length; p++)
-            {
-                var status = month < 0
-                    ? ProductionOrderStatus.Completed
-                    : p switch
-                    {
-                        0 => ProductionOrderStatus.Completed,
-                        1 => ProductionOrderStatus.InProgress,
-                        2 => ProductionOrderStatus.Approved,
-                        3 => ProductionOrderStatus.Submitted,
-                        _ => ProductionOrderStatus.Draft
-                    };
+            var status = month < 0
+                ? ProductionOrderStatus.Completed
+                : p switch
+                {
+                    0 => ProductionOrderStatus.Completed,
+                    1 => ProductionOrderStatus.InProgress,
+                    2 => ProductionOrderStatus.Approved,
+                    3 => ProductionOrderStatus.Submitted,
+                    _ => ProductionOrderStatus.Draft
+                };
 
-                var dueDate = month < 0
-                    ? MonthDay(month, 20)
-                    : _today.AddDays(p switch { 0 => -6, 1 => -2, 2 => 5, 3 => 10, _ => 15 });
+            var dueDate = month < 0
+                ? MonthStart(month).AddDays(11)
+                : _today.AddDays(p switch { 0 => -6, 1 => -2, 2 => 5, 3 => 10, _ => 15 });
 
-                var plannedQuantity = month < 0
-                    ? 201_400m
-                    : 180_000m + p * 10_000m;
-
-                definitions.Add(new OrderSeed(products[p], plannedQuantity, dueDate, status));
-            }
-        }
-
-        var index = 0;
-        foreach (var definition in definitions)
-        {
-            index++;
-            var product = _items[definition.ProductCode];
-            var bom = _boms[definition.ProductCode];
-            var startDate = definition.DueDate.AddDays(-12);
+            var plannedQuantity = PlannedOutput(products[p], dueDate, month);
+            var product = _items[products[p]];
+            var bom = _boms[products[p]];
+            var startDate = dueDate.AddDays(-12);
             var order = new ProductionOrder
             {
-                OrderNo = NextNo(DocumentPrefixes.ProductionOrder, definition.DueDate),
+                OrderNo = NextNo(DocumentPrefixes.ProductionOrder, dueDate),
                 FinishedGoodItemId = product.Id,
                 BomId = bom.Id,
                 OutputWarehouseId = _warehouses["TP"].Id,
-                PlannedQuantity = definition.PlannedQuantity,
+                PlannedQuantity = plannedQuantity,
                 StartDate = startDate,
-                DueDate = definition.DueDate,
-                Status = definition.Status,
+                DueDate = dueDate,
+                Status = status,
                 Note = $"Lệnh sản xuất {product.Name} theo BOM {bom.Code}",
                 CreatedById = _production.Id,
                 CreatedAt = Stamp(startDate, 8)
             };
 
-            if (definition.Status is ProductionOrderStatus.Submitted or ProductionOrderStatus.Approved
+            if (status is ProductionOrderStatus.Submitted or ProductionOrderStatus.Approved
                 or ProductionOrderStatus.InProgress or ProductionOrderStatus.Completed)
             {
                 order.SubmittedById = _production.Id;
                 order.SubmittedAt = Stamp(startDate, 10);
             }
 
-            if (definition.Status is ProductionOrderStatus.Approved or ProductionOrderStatus.InProgress
+            if (status is ProductionOrderStatus.Approved or ProductionOrderStatus.InProgress
                 or ProductionOrderStatus.Completed)
             {
                 order.ApprovedById = _manager.Id;
@@ -698,7 +705,7 @@ public partial class DbSeeder
             {
                 var component = _items.Values.First(x => x.Id == line.ComponentItemId);
                 var standardQty = decimal.Round(
-                    definition.PlannedQuantity * line.QuantityPerUnit * (1 + line.ScrapPercent / 100m), 4,
+                    plannedQuantity * line.QuantityPerUnit * (1 + line.ScrapPercent / 100m), 4,
                     MidpointRounding.AwayFromZero);
                 var standardAmount = decimal.Round(standardQty * component.StandardCost, 4,
                     MidpointRounding.AwayFromZero);
@@ -716,34 +723,28 @@ public partial class DbSeeder
             _db.ProductionOrders.Add(order);
             await _db.SaveChangesAsync();
 
-            if (definition.Status is ProductionOrderStatus.InProgress or ProductionOrderStatus.Completed)
+            if (status is ProductionOrderStatus.InProgress or ProductionOrderStatus.Completed)
             {
-                var issueDate = definition.Status == ProductionOrderStatus.Completed
-                    ? definition.DueDate.AddDays(-8)
+                var issueDate = status == ProductionOrderStatus.Completed
+                    ? dueDate.AddDays(-8)
                     : _today.AddDays(-3);
                 if (issueDate > _today)
                 {
                     issueDate = _today.AddDays(-1);
                 }
 
-                var factorBase = definition.Status == ProductionOrderStatus.Completed ? 1m : 0.55m;
+                var factorBase = status == ProductionOrderStatus.Completed ? 1m : 0.55m;
                 var issueLines = new List<(Item Item, decimal Quantity, decimal UnitCost, string? Note)>();
 
                 foreach (var material in order.Materials)
                 {
                     var component = _items.Values.First(x => x.Id == material.ItemId);
-                    decimal factor;
-                    if (definition.Status == ProductionOrderStatus.Completed)
+                    var factor = status == ProductionOrderStatus.Completed
+                        ? 0.92m + (decimal)_random.NextDouble() * 0.25m
+                        : factorBase;
+                    if (status == ProductionOrderStatus.Completed && (p + Math.Abs(month)) % 7 == 0)
                     {
-                        factor = 0.92m + (decimal)_random.NextDouble() * 0.25m;
-                        if (index is 2 or 5)
-                        {
-                            factor += 0.04m;
-                        }
-                    }
-                    else
-                    {
-                        factor = factorBase;
+                        factor += 0.04m;
                     }
 
                     var qty = decimal.Round(material.StandardQuantity * factor, 4, MidpointRounding.AwayFromZero);
@@ -759,9 +760,9 @@ public partial class DbSeeder
                     $"Cấp phát vật tư cho {order.OrderNo}");
 
                 var nonMaterialCost = 0m;
-                if (definition.Status is ProductionOrderStatus.InProgress or ProductionOrderStatus.Completed)
+                if (status is ProductionOrderStatus.InProgress or ProductionOrderStatus.Completed)
                 {
-                    var factor = definition.Status == ProductionOrderStatus.Completed
+                    var factor = status == ProductionOrderStatus.Completed
                         ? 0.96m + (decimal)_random.NextDouble() * 0.10m
                         : 0.55m;
                     nonMaterialCost = await AddProductionCostsAsync(order, costRates, factor, issueDate);
@@ -769,20 +770,20 @@ public partial class DbSeeder
                     await _db.SaveChangesAsync();
                 }
 
-                if (definition.Status == ProductionOrderStatus.Completed)
+                if (status == ProductionOrderStatus.Completed)
                 {
-                    var goodQty = decimal.Round(definition.PlannedQuantity * (0.94m + (decimal)_random.NextDouble() * 0.07m),
+                    var goodQty = decimal.Round(plannedQuantity * (0.94m + (decimal)_random.NextDouble() * 0.07m),
                         0, MidpointRounding.AwayFromZero);
                     var defectQty = decimal.Round(goodQty * (0.01m + (decimal)_random.NextDouble() * 0.03m),
                         0, MidpointRounding.AwayFromZero);
                     if (goodQty <= 0)
                     {
-                        goodQty = definition.PlannedQuantity;
+                        goodQty = plannedQuantity;
                     }
 
                     var totalCost = postedCost + nonMaterialCost;
                     var unitCost = goodQty > 0 ? decimal.Round(totalCost / goodQty, 4) : 0;
-                    var outputDate = definition.DueDate > _today ? _today : definition.DueDate;
+                    var outputDate = dueDate > _today ? _today : dueDate;
                     var outputLot = CreateLot(product, order.OrderNo, outputDate, null,
                         $"Thành phẩm lệnh {order.OrderNo}");
                     _db.ProductionOutputs.Add(new ProductionOutput
@@ -813,7 +814,7 @@ public partial class DbSeeder
                     await _db.SaveChangesAsync();
                 }
             }
-            else if (definition.Status == ProductionOrderStatus.Approved)
+            else if (status == ProductionOrderStatus.Approved)
             {
                 var issueLines = order.Materials.Select(material =>
                 {
@@ -1029,10 +1030,34 @@ public partial class DbSeeder
         });
     }
 
-    private async Task SeedNumberSequencesAsync()
+    /// <summary>
+    /// Ghi số kế tiếp vào bảng NumberSequences theo kiểu upsert để seed lại
+    /// trên database cũ không vi phạm unique index (Prefix, Year).
+    /// </summary>
+    private async Task PersistSequencesAsync()
     {
-        foreach (var ((prefix, year), last) in _sequences)
+        var merged = new Dictionary<(string Prefix, int Year), int>(_sequences);
+        foreach (var ((prefix, year), last) in _invoiceSequences)
         {
+            if (!merged.TryGetValue((prefix, year), out var current) || last > current)
+            {
+                merged[(prefix, year)] = last;
+            }
+        }
+
+        var existing = await _db.NumberSequences.ToDictionaryAsync(x => (x.Prefix, x.Year));
+        foreach (var ((prefix, year), last) in merged)
+        {
+            if (existing.TryGetValue((prefix, year), out var sequence))
+            {
+                if (last > sequence.LastNumber)
+                {
+                    sequence.LastNumber = last;
+                }
+
+                continue;
+            }
+
             _db.NumberSequences.Add(new NumberSequence { Prefix = prefix, Year = year, LastNumber = last });
         }
 
@@ -1071,16 +1096,9 @@ public partial class DbSeeder
         return month;
     }
 
-    private DateOnly MonthDay(int monthsFromCurrent, int day)
-    {
-        var month = MonthStart(monthsFromCurrent);
-        var days = DateTime.DaysInMonth(month.Year, month.Month);
-        return month.AddDays(Math.Min(day, days) - 1);
-    }
+    private int MonthsAgo(DateOnly date)
+        => (date.Year - _today.Year) * 12 + date.Month - _today.Month;
 
     private static DateTime Stamp(DateOnly date, int hour)
         => date.ToDateTime(new TimeOnly(hour, 0), DateTimeKind.Utc);
-
-    private sealed record OrderSeed(string ProductCode, decimal PlannedQuantity, DateOnly DueDate,
-        ProductionOrderStatus Status);
 }

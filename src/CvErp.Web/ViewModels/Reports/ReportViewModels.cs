@@ -70,3 +70,8 @@ public class VarianceReportViewModel
     public DateOnly To { get; set; }
     public VarianceOverview Data { get; set; } = new();
 }
+
+public class HistoryReportViewModel
+{
+    public HistoryOverview Data { get; set; } = new();
+}

@@ -5,7 +5,7 @@
     [switch]$Force
 )
 
-# Xóa database demo, để ứng dụng tạo lại + seed + tạo 10 view.
+# Xóa database demo, để ứng dụng tạo lại + seed + tạo 11 view.
 # Dùng: powershell -ExecutionPolicy Bypass -File tools\reset-db.ps1 -Force
 # CẢNH BÁO: toàn bộ dữ liệu hiện có trong database sẽ mất.
 
@@ -47,7 +47,7 @@ try {
         Start-Sleep -Seconds 1
         if ($process.HasExited) { break }
 
-        $raw = & sqlcmd -S $Server -E -C -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT CASE WHEN (SELECT COUNT(*) FROM [$Database].dbo.Items) >= 20 AND (SELECT COUNT(*) FROM [$Database].dbo.ProductionOrders) >= 60 THEN 1 ELSE 0 END;" 2>&1
+        $raw = & sqlcmd -S $Server -E -C -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT CASE WHEN (SELECT COUNT(*) FROM [$Database].dbo.Items) >= 20 AND (SELECT COUNT(*) FROM [$Database].dbo.ProductionOrders) >= 120 AND (SELECT COUNT(*) FROM [$Database].dbo.SalesOrders) >= 120 AND (SELECT COUNT(DISTINCT CONCAT(YEAR(TransactionDate), '-', MONTH(TransactionDate))) FROM [$Database].dbo.InventoryTransactions) >= 24 THEN 1 ELSE 0 END;" 2>&1
         $readyText = @($raw) | Where-Object { $_ -match '^\s*[01]\s*$' } | Select-Object -Last 1
         if ($LASTEXITCODE -eq 0 -and $readyText -eq '1') {
             $seeded = $true
@@ -68,7 +68,7 @@ try {
     $orders = sqlcmd -S $Server -E -C -d $Database -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.ProductionOrders;"
 
     Write-Host ''
-    Write-Host "Đã tạo lại database ${Database}: $items vật tư, $orders lệnh sản xuất, 10 view."
+    Write-Host "Đã tạo lại database ${Database}: $items vật tư, $orders lệnh sản xuất, 11 view."
     Write-Host 'Chạy demo bằng: powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1'
 }
 finally {

@@ -568,5 +568,34 @@ LEFT JOIN Cancelled c
 GROUP BY x.RevenueMonth, x.RevenueYear, x.RevenueMonthNo, x.Series;
 GO
 
-PRINT N'Đã tạo 10 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue';
+/* ============================================================
+   11. Nhu cầu bán hàng theo tháng và sản phẩm (đầu vào dự báo 3.1)
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_SalesDemandMonthly
+AS
+SELECT
+    YEAR(inv.InvoiceDate)               AS DemandYear,
+    MONTH(inv.InvoiceDate)              AS DemandMonthNo,
+    CONVERT(varchar(7), inv.InvoiceDate, 126) AS DemandMonth,
+    il.ItemId,
+    il.ItemCode,
+    il.ItemName,
+    i.Category,
+    il.Unit,
+    CAST(SUM(il.Quantity) AS decimal(18,4)) AS SoldQuantity,
+    CAST(SUM(il.Amount) AS decimal(18,4))   AS Revenue,
+    COUNT(DISTINCT inv.Id)              AS InvoiceCount,
+    COUNT(DISTINCT inv.CustomerId)      AS CustomerCount
+FROM dbo.Invoices inv
+JOIN dbo.InvoiceLines il ON il.InvoiceId = inv.Id
+LEFT JOIN dbo.Items i ON i.Id = il.ItemId
+WHERE inv.Status = 1
+GROUP BY
+    YEAR(inv.InvoiceDate),
+    MONTH(inv.InvoiceDate),
+    CONVERT(varchar(7), inv.InvoiceDate, 126),
+    il.ItemId, il.ItemCode, il.ItemName, i.Category, il.Unit;
+GO
+
+PRINT N'Đã tạo 11 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly';
 GO

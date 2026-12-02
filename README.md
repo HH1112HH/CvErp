@@ -14,7 +14,7 @@
 
 ## Dashboard Power BI — 3 trang
 
-Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 10 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
+Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 11 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
 
 | Trang | Nội dung chính |
 |---|---|
@@ -310,6 +310,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Đính kèm bản scan ký cho hóa đơn; lưu trữ lọc “Đã có scan” đếm đúng hồ sơ hóa đơn</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/55-history-report.png" alt="Báo cáo dữ liệu lịch sử 24 tháng" />
+      <br /><sub>Báo cáo lịch sử 24 tháng: độ phủ, sản lượng/lượng bán/doanh thu, chỉ số mùa vụ và xuất CSV</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/56-sales-orders-history.png" alt="Đơn bán lịch sử 24 tháng" />
+      <br /><sub>Đơn bán lịch sử trải 24 tháng, sinh từ cùng chuỗi lệnh sản xuất → nhập thành phẩm → xuất bán FEFO</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -419,6 +429,14 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **In đúng quy cách:** dùng mẫu `INVOICE_VAT` (01GTKT0/001, ký hiệu AA/26E) và `INVOICE_SALES` (02GTTT0/001, BA/26E) trong thư viện mẫu; in A4 3 liên, có số hóa đơn, thuế suất, tổng thanh toán và tiền bằng chữ theo Nghị định 123/2020/NĐ-CP.
 - **Phân quyền:** vai trò `Sales` lập khách hàng/đơn bán/phát hành hóa đơn; hủy hóa đơn chỉ Administrator/Manager. E-invoice qua nhà cung cấp để Giai đoạn 4, không mock tích hợp thật.
 - **Báo cáo:** `vw_SalesRevenue` tổng hợp doanh thu, thuế và số hóa đơn hủy theo tháng/series; `vw_DocumentArchive` bổ sung đơn bán và hóa đơn cho đối chiếu.
+
+### Dữ liệu lịch sử & dự báo
+
+- **24 tháng lịch sử theo mùa vụ:** seeder sinh chuỗi nhập NVL → cấp phát → nhập thành phẩm → xuất bán → hóa đơn cho 24 tháng hoàn chỉnh; cao điểm tháng 3–4 và 9–11, thấp điểm sau Tết/giữa hè, xu hướng tăng nhẹ để dự báo có tín hiệu rõ.
+- **Backfill database cũ:** nếu database demo mới chỉ có 12 tháng, ứng dụng tự bổ sung phần thiếu trong một transaction; bổ sung cả doanh số cho các tháng cũ chưa có đơn bán. Chạy lại không nhân đôi dữ liệu vì kiểm tra độ phủ theo tháng.
+- **Sổ cái nhất quán:** mọi giao dịch lịch sử đều có lô FEFO, giá vốn xuất bán lấy theo giá thành thực tế của lô sản xuất (không dùng `StandardCost`), nên tồn kho không âm cả về số lượng lẫn giá trị.
+- **Báo cáo:** `/Reports/History` hiển thị độ phủ, sản lượng/lượng bán/doanh thu 24 tháng, chỉ số mùa vụ và xuất CSV. View `vw_SalesDemandMonthly` cung cấp chuỗi nhu cầu theo tháng/sản phẩm cho Power BI và mô hình SARIMA/Prophet ở 3.1.
+- **Kiểm thử:** 6 test mới kiểm tra độ phủ ≥ 24 tháng, biên độ mùa vụ, tồn không âm, số hóa đơn liên tục, backfill idempotent và trang báo cáo/CSV.
 
 ### Phi chức năng
 
@@ -579,7 +597,7 @@ dotnet run --project src/CvErp.Web --urls http://localhost:5088
 powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 ```
 
-Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 10 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 11 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
 
 ### Backup và reset dữ liệu demo
 
@@ -636,14 +654,14 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 
 - 20 vật tư / thành phẩm: 12 nguyên vật liệu (xơ cotton, xơ polyester, hóa chất, bao bì) và 8 thành phẩm sợi (CVCM, CVCD, TCCM, TCCD, RECY — Ne 30 và Ne 26); 3 kho, 5 nhà cung cấp.
 - 5 định mức BOM cho 5 dòng sợi Ne 30.
-- 60 lệnh sản xuất = 12 tháng × 5 dòng sợi; tháng hiện tại có đủ 5 trạng thái (Nháp → Chờ duyệt → Đã duyệt → Đang sản xuất → Hoàn thành).
-- 33 chứng từ kho (27 phiếu nhập đã ghi sổ — gồm 1 phiếu nhập lô dầu quá hạn demo, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ, 2 phiếu xuất bán đã ghi sổ).
-- 58 phiếu cấp phát vật tư (57 đã ghi sổ, 1 chờ duyệt), 56 phiếu ghi nhận sản lượng.
-- 148 lô vật tư (xơ cotton/polyester/dầu) với hạn sử dụng; các lô được cấp phát theo FEFO, còn 1 lô dầu bôi trơn đã quá hạn 200 kg để demo cảnh báo. **8 mặt hàng sợi thành phẩm cũng quản lý lô**: tồn đầu kỳ kho TP chia 2 lô mỗi mặt hàng và mỗi lệnh hoàn thành sinh 1 lô mang số lệnh (56 lô LSX-xxxx).
-- 171 khoản chi phí vận hành (nhân công/khấu hao/chi phí chung) cho 57 lệnh đã hoặc đang sản xuất; 3 định mức chi phí (4.500 / 2.000 / 1.800 đ/kg). Lệnh LSX-2026-0001 có giá thành đầy đủ ~13,2 tỷ đ (11,56 tỷ NVL + 1,64 tỷ vận hành).
-- 4 khách hàng, 3 đơn bán (1 nháp, 1 đã xác nhận chờ phát hành hóa đơn, 1 đã xuất hóa đơn) và 2 hóa đơn cùng series AA/26E: 1 bản đã hủy + 1 bản thay thế đang hiệu lực.
-- Khoảng 619 giao dịch sổ cái kho, tổng sản lượng tốt 12 tháng khoảng 10.973 tấn.
-- 1 vật tư dưới định mức theo tổng tồn (dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
+- **3.0 — 24 tháng lịch sử theo mùa vụ:** 125 lệnh sản xuất (120 lệnh lịch sử đã hoàn thành + 5 lệnh tháng hiện tại đủ trạng thái Nháp → Hoàn thành); sản lượng cao điểm tháng 3–4 và 9–11, thấp điểm sau Tết và giữa hè.
+- 236 chứng từ kho: 56 phiếu nhập NVL/bao bì theo tháng-quý, 175 phiếu xuất bán đã ghi sổ, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ và 1 phiếu nhập lô dầu quá hạn demo.
+- 123 phiếu cấp phát vật tư (121 đã ghi sổ, 1 chờ duyệt, 1 đang sản xuất), 121 phiếu ghi nhận sản lượng.
+- 320 lô vật tư/thành phẩm; các lô được cấp phát/xuất bán theo FEFO, còn 1 lô dầu bôi trơn đã quá hạn 200 kg để demo cảnh báo. **8 mặt hàng sợi thành phẩm cũng quản lý lô**: tồn đầu kỳ chia 2 lô mỗi mặt hàng và mỗi lệnh hoàn thành sinh 1 lô mang số lệnh.
+- 366 khoản chi phí vận hành (nhân công/khấu hao/chi phí chung) cho 122 lệnh đã hoặc đang sản xuất; 3 định mức chi phí (4.500 / 2.000 / 1.800 đ/kg).
+- 4 khách hàng, 175 đơn bán và 175 hóa đơn trải 24 tháng; tháng hiện tại vẫn có 1 đơn nháp, 1 đơn đã xác nhận chờ phát hành và cặp hóa đơn hủy/thay thế để demo quy trình 2.9.
+- Khoảng 1.568 giao dịch sổ cái kho, tổng sản lượng tốt 24 tháng khoảng 13.206 tấn; doanh thu hóa đơn hiệu lực khoảng 1,18 nghìn tỷ đ.
+- 2 vật tư dưới định mức theo tổng tồn (xơ cotton Brazil và dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
 - Audit log mẫu cho các thao tác chính.
 
 > Số liệu trên là của lần seed gần nhất; seeder dùng ngày chạy làm mốc nên một vài con số (giao dịch, cảnh báo tồn) có thể lệch nhẹ giữa các lần tạo database.
@@ -663,14 +681,14 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-107 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+113 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ, cấp số 7 chữ số liên tục theo series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ, cấp số 7 chữ số liên tục theo series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV**.
 
-Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 10 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 11 view, độ phủ lịch sử ≥ 24 tháng, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 

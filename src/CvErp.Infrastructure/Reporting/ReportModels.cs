@@ -79,3 +79,28 @@ public sealed class VarianceOverview
     public List<OrderVarianceRow> Orders { get; init; } = new();
     public List<MonthlyVariancePoint> Monthly { get; init; } = new();
 }
+
+public record HistoryMonthPoint(string Month, DateOnly PeriodStart, decimal Output, decimal SalesQuantity,
+    decimal Revenue, int SalesOrderCount);
+
+public record HistoryProductRow(int ItemId, string Code, string Name, string Unit, decimal Output,
+    decimal SoldQuantity, decimal Revenue);
+
+public record HistorySeasonPoint(int Month, string Label, decimal AverageOutput, decimal IndexPct);
+
+public sealed class HistoryOverview
+{
+    public DateOnly From { get; init; }
+    public DateOnly To { get; init; }
+    public DateOnly? FirstTransactionDate { get; init; }
+    public int CoveredMonths { get; init; }
+    public int CompletedOrderCount { get; init; }
+    public decimal TotalOutput { get; init; }
+    public decimal TotalSoldQuantity { get; init; }
+    public decimal TotalRevenue { get; init; }
+    public decimal AverageMonthlyOutput { get; init; }
+    public decimal SeasonalityAmplitudePct { get; init; }
+    public List<HistoryMonthPoint> Months { get; init; } = new();
+    public List<HistoryProductRow> Products { get; init; } = new();
+    public List<HistorySeasonPoint> Seasons { get; init; } = new();
+}

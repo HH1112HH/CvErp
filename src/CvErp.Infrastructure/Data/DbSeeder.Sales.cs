@@ -10,9 +10,74 @@ namespace CvErp.Infrastructure.Data;
 /// <summary>Seed dữ liệu demo cho 2.9: khách hàng, đơn bán và hóa đơn.</summary>
 public partial class DbSeeder
 {
+    private async Task SeedCustomersAsync()
+    {
+        if (await _db.Customers.AnyAsync())
+        {
+            return;
+        }
+
+        var customers = new List<Customer>
+        {
+            new()
+            {
+                Code = "KH-DETPHU",
+                Name = "Công ty CP Dệt Phú Xuân",
+                TaxCode = "3301234567",
+                Address = "Khu công nghiệp Phú Bài, thị xã Hương Thủy, TP Huế",
+                ContactName = "Nguyễn Văn Bình",
+                Phone = "0234 3856 999",
+                Email = "mua@detphuxuan.vn",
+                Note = "Khách hàng dệt may truyền thống",
+                CreatedAt = DateTime.UtcNow.AddMonths(-30)
+            },
+            new()
+            {
+                Code = "KH-MAYAN",
+                Name = "Công ty TNHH May An Phú",
+                TaxCode = "3302345678",
+                Address = "Cụm công nghiệp An Hòa, TP Huế",
+                ContactName = "Trần Thị Mai",
+                Phone = "0234 3951 888",
+                Email = "vattu@mayanphu.vn",
+                Note = "Đặt sợi theo quý, thanh toán chuyển khoản",
+                CreatedAt = DateTime.UtcNow.AddMonths(-30)
+            },
+            new()
+            {
+                Code = "KH-XNKMT",
+                Name = "Công ty CP Xuất nhập khẩu Miền Trung",
+                TaxCode = "3303456789",
+                Address = "Số 12 Lê Lợi, TP Huế",
+                ContactName = "Lê Quốc Hưng",
+                Phone = "0234 3822 111",
+                Email = "sales@xnkmientrung.vn",
+                Note = "Khách xuất khẩu, cần hóa đơn GTGT",
+                CreatedAt = DateTime.UtcNow.AddMonths(-30)
+            },
+            new()
+            {
+                Code = "KH-BAOAN",
+                Name = "Công ty TNHH Bao bì An Khang",
+                TaxCode = "3304567890",
+                Address = "KCN Hòa Khánh, Đà Nẵng",
+                ContactName = "Phạm Anh Khoa",
+                Phone = "0236 3737 555",
+                Email = "info@baobiankhang.vn",
+                Note = "Mua sợi làm dây đai bao bì",
+                CreatedAt = DateTime.UtcNow.AddMonths(-30)
+            }
+        };
+        _db.Customers.AddRange(customers);
+        await _db.SaveChangesAsync();
+    }
+
     private async Task SeedSalesAsync()
     {
-        if (await _db.SalesOrders.AnyAsync() || await _db.Customers.AnyAsync())
+        // Danh mục khách hàng phải có trước khi sinh lịch sử bán hàng;
+        // đơn bán hiện tại chỉ tạo khi database chưa có đơn nào.
+        await SeedCustomersAsync();
+        if (await _db.SalesOrders.AnyAsync())
         {
             return;
         }
@@ -36,64 +101,16 @@ public partial class DbSeeder
             return;
         }
 
-        var customers = new List<Customer>
+        var customers = await _db.Customers.Where(x => x.IsActive).OrderBy(x => x.Id).ToListAsync();
+        if (customers.Count < 4)
         {
-            new()
-            {
-                Code = "KH-DETPHU",
-                Name = "Công ty CP Dệt Phú Xuân",
-                TaxCode = "3301234567",
-                Address = "Khu công nghiệp Phú Bài, thị xã Hương Thủy, TP Huế",
-                ContactName = "Nguyễn Văn Bình",
-                Phone = "0234 3856 999",
-                Email = "mua@detphuxuan.vn",
-                Note = "Khách hàng dệt may truyền thống",
-                CreatedAt = DateTime.UtcNow.AddMonths(-8)
-            },
-            new()
-            {
-                Code = "KH-MAYAN",
-                Name = "Công ty TNHH May An Phú",
-                TaxCode = "3302345678",
-                Address = "Cụm công nghiệp An Hòa, TP Huế",
-                ContactName = "Trần Thị Mai",
-                Phone = "0234 3951 888",
-                Email = "vattu@mayanphu.vn",
-                Note = "Đặt sợi theo quý, thanh toán chuyển khoản",
-                CreatedAt = DateTime.UtcNow.AddMonths(-6)
-            },
-            new()
-            {
-                Code = "KH-XNKMT",
-                Name = "Công ty CP Xuất nhập khẩu Miền Trung",
-                TaxCode = "3303456789",
-                Address = "Số 12 Lê Lợi, TP Huế",
-                ContactName = "Lê Quốc Hưng",
-                Phone = "0234 3822 111",
-                Email = "sales@xnkmientrung.vn",
-                Note = "Khách xuất khẩu, cần hóa đơn GTGT",
-                CreatedAt = DateTime.UtcNow.AddMonths(-4)
-            },
-            new()
-            {
-                Code = "KH-BAOAN",
-                Name = "Công ty TNHH Bao bì An Khang",
-                TaxCode = "3304567890",
-                Address = "KCN Hòa Khánh, Đà Nẵng",
-                ContactName = "Phạm Anh Khoa",
-                Phone = "0236 3737 555",
-                Email = "info@baobiankhang.vn",
-                Note = "Mua sợi làm dây đai bao bì",
-                CreatedAt = DateTime.UtcNow.AddMonths(-2)
-            }
-        };
-        _db.Customers.AddRange(customers);
-        await _db.SaveChangesAsync();
+            return;
+        }
 
         var order1Date = _today.AddDays(-5);
         var order1 = new SalesOrder
         {
-            OrderNo = $"SO-{order1Date.Year}-0001",
+            OrderNo = NextNo(DocumentPrefixes.SalesOrder, order1Date),
             Status = SalesOrderStatus.Invoiced,
             OrderDate = order1Date,
             CustomerId = customers[0].Id,
@@ -116,8 +133,10 @@ public partial class DbSeeder
         order1.StockDocumentId = issue1.Id;
         await _db.SaveChangesAsync();
 
+        var invoiceSeries = $"AA/{order1Date:yy}E";
         var cancelledInvoice = BuildInvoice(order1, customers[0], profile, InvoiceType.Vat,
-            order1Date.AddDays(1), 1, "Hủy do sai địa chỉ người mua");
+            order1Date.AddDays(1), NextInvoiceNumber(invoiceSeries, order1Date.AddDays(1).Year),
+            "Hủy do sai địa chỉ người mua", invoiceSeries);
         cancelledInvoice.Status = InvoiceStatus.Cancelled;
         cancelledInvoice.CancelledById = _manager.Id;
         cancelledInvoice.CancelledAt = Stamp(order1Date.AddDays(1), 15);
@@ -125,16 +144,15 @@ public partial class DbSeeder
         await _db.SaveChangesAsync();
 
         var issuedInvoice = BuildInvoice(order1, customers[0], profile, InvoiceType.Vat,
-            order1Date.AddDays(2), 2, null);
+            order1Date.AddDays(2), NextInvoiceNumber(invoiceSeries, order1Date.AddDays(2).Year), null, invoiceSeries);
         issuedInvoice.ReplacesInvoiceId = cancelledInvoice.Id;
         _db.Invoices.Add(issuedInvoice);
         await _db.SaveChangesAsync();
-        await EnsureSequenceAsync("INV-AA/26E", issuedInvoice.InvoiceDate.Year, 2);
 
         var order2Date = _today.AddDays(-3);
         var order2 = new SalesOrder
         {
-            OrderNo = $"SO-{order2Date.Year}-0002",
+            OrderNo = NextNo(DocumentPrefixes.SalesOrder, order2Date),
             Status = SalesOrderStatus.Confirmed,
             OrderDate = order2Date,
             CustomerId = customers[1].Id,
@@ -159,7 +177,7 @@ public partial class DbSeeder
         var order3Date = _today.AddDays(-1);
         var order3 = new SalesOrder
         {
-            OrderNo = $"SO-{order3Date.Year}-0003",
+            OrderNo = NextNo(DocumentPrefixes.SalesOrder, order3Date),
             Status = SalesOrderStatus.Draft,
             OrderDate = order3Date,
             CustomerId = customers[3].Id,
@@ -174,15 +192,13 @@ public partial class DbSeeder
         RecalculateSalesOrder(order3);
         _db.SalesOrders.Add(order3);
         await _db.SaveChangesAsync();
-
-        await EnsureSequenceAsync(DocumentPrefixes.SalesOrder, order3Date.Year, 3);
     }
 
     private async Task<StockDocument> CreatePostedSalesIssueAsync(SalesOrder order, DateOnly date, string note)
     {
         var document = new StockDocument
         {
-            DocumentNo = await NextSeedNumberAsync(DocumentPrefixes.Issue, date),
+            DocumentNo = NextNo(DocumentPrefixes.Issue, date),
             Type = StockDocumentType.Issue,
             Status = DocumentStatus.Posted,
             DocumentDate = date,
@@ -198,35 +214,93 @@ public partial class DbSeeder
             PostedAt = Stamp(date, 10)
         };
 
+        var issuedLots = new List<(StockDocumentLine Line, ItemLot? Lot)>();
         foreach (var line in order.Lines)
         {
             var item = await _db.Items.FirstAsync(x => x.Id == line.ItemId);
-            var lot = await _db.ItemLots.AsNoTracking()
-                .Where(x => x.ItemId == item.Id)
-                .OrderBy(x => x.ExpiryDate)
-                .ThenBy(x => x.Id)
-                .FirstOrDefaultAsync();
-            document.Lines.Add(new StockDocumentLine
+            if (!item.IsLotTracked)
             {
-                ItemId = item.Id,
-                Quantity = line.Quantity,
-                UnitCost = item.StandardCost,
-                Amount = decimal.Round(line.Quantity * item.StandardCost, 4),
-                LotId = item.IsLotTracked ? lot?.Id : null,
-                Note = line.Note
-            });
+                var plainLine = new StockDocumentLine
+                {
+                    ItemId = item.Id,
+                    Quantity = line.Quantity,
+                    UnitCost = item.StandardCost,
+                    Amount = decimal.Round(line.Quantity * item.StandardCost, 4),
+                    Note = line.Note
+                };
+                document.Lines.Add(plainLine);
+                issuedLots.Add((plainLine, null));
+                continue;
+            }
+
+            // Xuất bán cũng đi FEFO trên các lô còn tồn, tách dòng nếu một lô
+            // không đủ số lượng — giữ đúng quy tắc của 2.5 khi backfill.
+            var remaining = line.Quantity;
+            var availableLots = await GetAvailableLotsForSeedAsync(item.Id, order.WarehouseId);
+            foreach (var (lot, lotQuantity) in availableLots)
+            {
+                if (remaining <= 0)
+                {
+                    break;
+                }
+
+                var take = Math.Min(remaining, lotQuantity);
+                if (take <= 0)
+                {
+                    continue;
+                }
+
+                var lotLine = new StockDocumentLine
+                {
+                    ItemId = item.Id,
+                    Quantity = take,
+                    UnitCost = item.StandardCost,
+                    Amount = decimal.Round(take * item.StandardCost, 4),
+                    Lot = lot,
+                    Note = line.Note
+                };
+                document.Lines.Add(lotLine);
+                issuedLots.Add((lotLine, lot));
+                remaining = decimal.Round(remaining - take, 4);
+            }
+
+            if (remaining > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Không đủ tồn thành phẩm {item.Code} để xuất bán đơn {order.OrderNo} (thiếu {remaining:N0} {item.Unit}).");
+            }
+        }
+
+        // Giá vốn xuất bán lấy đúng giá thành thực tế của lô sản xuất, không
+        // dùng StandardCost — nếu không giá trị tồn sẽ âm khi giá thành thấp
+        // hơn giá chuẩn. Lô tồn đầu kỳ không có ProductionOutput dùng giá chuẩn.
+        var lotIds = issuedLots.Where(x => x.Lot is not null).Select(x => x.Lot!.Id).Distinct().ToList();
+        var lotCosts = lotIds.Count == 0
+            ? new Dictionary<int, decimal>()
+            : await _db.ProductionOutputs.AsNoTracking()
+                .Where(x => x.LotId != null && lotIds.Contains(x.LotId.Value))
+                .Select(x => new { LotId = x.LotId!.Value, x.UnitCost })
+                .ToDictionaryAsync(x => x.LotId, x => x.UnitCost);
+
+        foreach (var (line, lot) in issuedLots)
+        {
+            var item = await _db.Items.FirstAsync(x => x.Id == line.ItemId);
+            var unitCost = lot is not null && lotCosts.TryGetValue(lot.Id, out var productionCost)
+                ? productionCost
+                : item.StandardCost;
+            line.UnitCost = unitCost;
+            line.Amount = decimal.Round(line.Quantity * unitCost, 4);
         }
 
         document.TotalAmount = document.Lines.Sum(x => x.Amount);
         _db.StockDocuments.Add(document);
         await _db.SaveChangesAsync();
 
-        foreach (var line in document.Lines)
+        foreach (var (line, lot) in issuedLots)
         {
             AddLedgerTransaction(date, line.ItemId, document.WarehouseId, InventoryTransactionType.GoodsIssue,
                 -line.Quantity, line.UnitCost, ReferenceType.StockDocument, document.Id, document.DocumentNo,
-                note, _warehouse.Id,
-                lot: line.LotId is null ? null : await _db.ItemLots.FirstOrDefaultAsync(x => x.Id == line.LotId));
+                note, _warehouse.Id, lot: lot);
         }
 
         await _db.SaveChangesAsync();
@@ -253,9 +327,10 @@ public partial class DbSeeder
     }
 
     private Invoice BuildInvoice(SalesOrder order, Customer customer, CompanyProfile profile, InvoiceType type,
-        DateOnly date, int number, string? cancelReason)
+        DateOnly date, int number, string? cancelReason, string? series = null)
     {
-        const string series = "AA/26E";
+        series ??= type == InvoiceType.Vat ? $"AA/{date:yy}E" : $"BA/{date:yy}E";
+        var formNumber = type == InvoiceType.Vat ? "01GTKT0/001" : "02GTTT0/001";
         var subtotal = order.TotalAmount;
         var taxRate = type == InvoiceType.Vat ? order.TaxRate : 0m;
         var taxAmount = decimal.Round(subtotal * taxRate / 100m, 0, MidpointRounding.AwayFromZero);
@@ -267,7 +342,7 @@ public partial class DbSeeder
             InvoiceNumber = number,
             Series = series,
             Symbol = series,
-            FormNumber = "01GTKT0/001",
+            FormNumber = formNumber,
             Type = type,
             Status = InvoiceStatus.Issued,
             InvoiceDate = date,
@@ -320,39 +395,5 @@ public partial class DbSeeder
         }
 
         return invoice;
-    }
-
-    private async Task EnsureSequenceAsync(string prefix, int year, int lastNumber)
-    {
-        var sequence = await _db.NumberSequences.FirstOrDefaultAsync(x => x.Prefix == prefix && x.Year == year);
-        if (sequence is null)
-        {
-            _db.NumberSequences.Add(new NumberSequence { Prefix = prefix, Year = year, LastNumber = lastNumber });
-        }
-        else if (sequence.LastNumber < lastNumber)
-        {
-            sequence.LastNumber = lastNumber;
-        }
-
-        await _db.SaveChangesAsync();
-    }
-
-    private async Task<string> NextSeedNumberAsync(string prefix, DateOnly date)
-    {
-        var sequence = await _db.NumberSequences.FirstOrDefaultAsync(x => x.Prefix == prefix && x.Year == date.Year);
-        int next;
-        if (sequence is null)
-        {
-            next = 1;
-            _db.NumberSequences.Add(new NumberSequence { Prefix = prefix, Year = date.Year, LastNumber = next });
-        }
-        else
-        {
-            next = sequence.LastNumber + 1;
-            sequence.LastNumber = next;
-        }
-
-        await _db.SaveChangesAsync();
-        return $"{prefix}-{date.Year}-{next:D4}";
     }
 }

@@ -99,6 +99,23 @@ public class ReportsController : BaseController
         return View(new ProductionReportViewModel { From = start, To = end, Data = data });
     }
 
+    public async Task<IActionResult> History()
+    {
+        var data = await _reporting.GetHistoryOverviewAsync();
+        return View(new HistoryReportViewModel { Data = data });
+    }
+
+    public async Task<IActionResult> ExportHistory()
+    {
+        var data = await _reporting.GetHistoryOverviewAsync();
+        return Csv.Export($"lich-su-nhu-cau-{data.From:yyyyMMdd}-{data.To:yyyyMMdd}.csv",
+            new[] { "Tháng", "Sản lượng tốt (kg)", "Lượng bán (kg)", "Doanh thu", "Số hóa đơn" },
+            data.Months.Select(x => (IReadOnlyList<object?>)new object?[]
+            {
+                x.Month, x.Output, x.SalesQuantity, x.Revenue, x.SalesOrderCount
+            }));
+    }
+
     [Authorize(Roles = "Administrator,Manager")]
     public async Task<IActionResult> Variance(DateOnly? from, DateOnly? to)
     {

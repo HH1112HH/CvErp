@@ -62,7 +62,8 @@ jobs:
             'vw_LotExpiry',
             'vw_ProductionCost',
             'vw_DocumentArchive',
-            'vw_SalesRevenue'
+            'vw_SalesRevenue',
+            'vw_SalesDemandMonthly'
           )
           foreach ($view in $views) {
             $count = sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.$view;"
@@ -72,6 +73,19 @@ jobs:
             }
             Write-Host "$view = $countText rows"
           }
+
+          # 3.0: seed phải phủ tối thiểu 24 tháng lịch sử và có nhu cầu bán hàng.
+          $historyMonths = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(DISTINCT CONCAT(YEAR(TransactionDate), '-', RIGHT('0' + CAST(MONTH(TransactionDate) AS varchar(2)), 2))) FROM dbo.InventoryTransactions WHERE TransactionDate < DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1);") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $historyMonths -or [int]$historyMonths -lt 24) {
+            throw "Historical seed covers only $historyMonths months; expected at least 24."
+          }
+          $demandMonths = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(DISTINCT DemandMonth) FROM dbo.vw_SalesDemandMonthly;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $demandMonths -or [int]$demandMonths -lt 24) {
+            throw "Sales demand view covers only $demandMonths months; expected at least 24."
+          }
+          Write-Host "Historical coverage: $historyMonths inventory months, $demandMonths demand months."
 
           # vw_InventoryOnHand phải cảnh báo theo TỔNG tồn toàn hệ thống
           # (giống dashboard, báo cáo LowStock và job thông báo), không theo từng kho.

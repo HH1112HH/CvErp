@@ -198,6 +198,128 @@ public class ReportingService
         };
     }
 
+    /// <summary>
+    /// Tổng hợp 24 tháng gần nhất cho báo cáo lịch sử và kiểm chứng dữ liệu
+    /// đầu vào của 3.1: sản lượng, lượng bán, doanh thu và chỉ số mùa vụ.
+    /// </summary>
+    public async Task<HistoryOverview> GetHistoryOverviewAsync()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var currentMonth = new DateOnly(today.Year, today.Month, 1);
+        var from = currentMonth.AddMonths(-24);
+        var to = currentMonth.AddDays(-1);
+
+        var firstTransaction = await _db.InventoryTransactions.AsNoTracking()
+            .MinAsync(x => (DateOnly?)x.TransactionDate);
+
+        var coveredMonths = await _db.InventoryTransactions.AsNoTracking()
+            .Where(x => x.TransactionDate < currentMonth)
+            .Select(x => new { x.TransactionDate.Year, x.TransactionDate.Month })
+            .Distinct()
+            .CountAsync();
+
+        var outputs = await _db.ProductionOutputs.AsNoTracking()
+            .Where(x => x.OutputDate >= from && x.OutputDate < currentMonth)
+            .Select(x => new
+            {
+                x.ProductionOrderId,
+                x.OutputDate,
+                x.GoodQuantity,
+                x.ProductionOrder!.FinishedGoodItemId,
+                Code = x.ProductionOrder!.FinishedGoodItem!.Code,
+                Name = x.ProductionOrder!.FinishedGoodItem!.Name,
+                Unit = x.ProductionOrder!.FinishedGoodItem!.Unit
+            })
+            .ToListAsync();
+
+        var sales = await _db.InvoiceLines.AsNoTracking()
+            .Where(x => x.Invoice!.Status == InvoiceStatus.Issued
+                        && x.Invoice.InvoiceDate >= from
+                        && x.Invoice.InvoiceDate < currentMonth)
+            .Select(x => new
+            {
+                x.InvoiceId,
+                x.Invoice!.InvoiceDate,
+                x.ItemId,
+                x.ItemCode,
+                x.ItemName,
+                x.Unit,
+                x.Quantity,
+                x.Amount
+            })
+            .ToListAsync();
+
+        var outputByMonth = outputs
+            .GroupBy(x => (x.OutputDate.Year, x.OutputDate.Month))
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.GoodQuantity));
+        var salesByMonth = sales
+            .GroupBy(x => (x.InvoiceDate.Year, x.InvoiceDate.Month))
+            .ToDictionary(g => g.Key, g => new
+            {
+                Quantity = g.Sum(x => x.Quantity),
+                Revenue = g.Sum(x => x.Amount),
+                Orders = g.Select(x => x.InvoiceId).Distinct().Count()
+            });
+
+        var months = new List<HistoryMonthPoint>();
+        for (var i = 0; i < 24; i++)
+        {
+            var period = from.AddMonths(i);
+            outputByMonth.TryGetValue((period.Year, period.Month), out var output);
+            salesByMonth.TryGetValue((period.Year, period.Month), out var sale);
+            months.Add(new HistoryMonthPoint(period.ToString("MM/yyyy"), period, output,
+                sale?.Quantity ?? 0, sale?.Revenue ?? 0, sale?.Orders ?? 0));
+        }
+
+        var completeMonths = months.Where(x => x.PeriodStart < currentMonth && x.Output > 0).ToList();
+        var totalOutput = months.Sum(x => x.Output);
+        var averageMonthlyOutput = completeMonths.Count > 0
+            ? completeMonths.Average(x => x.Output)
+            : 0;
+        var amplitude = completeMonths.Count > 0 && averageMonthlyOutput > 0
+            ? (completeMonths.Max(x => x.Output) - completeMonths.Min(x => x.Output)) / averageMonthlyOutput * 100
+            : 0;
+
+        var products = outputs
+            .GroupBy(x => new { x.FinishedGoodItemId, x.Code, x.Name, x.Unit })
+            .Select(g => new HistoryProductRow(g.Key.FinishedGoodItemId, g.Key.Code, g.Key.Name, g.Key.Unit,
+                g.Sum(x => x.GoodQuantity),
+                sales.Where(s => s.ItemId == g.Key.FinishedGoodItemId).Sum(s => s.Quantity),
+                sales.Where(s => s.ItemId == g.Key.FinishedGoodItemId).Sum(s => s.Amount)))
+            .OrderByDescending(x => x.Output)
+            .ToList();
+
+        var seasons = new List<HistorySeasonPoint>();
+        for (var month = 1; month <= 12; month++)
+        {
+            var values = months
+                .Where(x => x.PeriodStart.Month == month && x.PeriodStart < currentMonth)
+                .Select(x => x.Output)
+                .Where(x => x > 0)
+                .ToList();
+            var average = values.Count > 0 ? values.Average() : 0;
+            seasons.Add(new HistorySeasonPoint(month, $"Tháng {month}", average,
+                averageMonthlyOutput > 0 ? average / averageMonthlyOutput * 100 : 0));
+        }
+
+        return new HistoryOverview
+        {
+            From = from,
+            To = to,
+            FirstTransactionDate = firstTransaction,
+            CoveredMonths = coveredMonths,
+            CompletedOrderCount = outputs.Select(x => x.ProductionOrderId).Distinct().Count(),
+            TotalOutput = totalOutput,
+            TotalSoldQuantity = months.Sum(x => x.SalesQuantity),
+            TotalRevenue = months.Sum(x => x.Revenue),
+            AverageMonthlyOutput = averageMonthlyOutput,
+            SeasonalityAmplitudePct = amplitude,
+            Months = months,
+            Products = products,
+            Seasons = seasons
+        };
+    }
+
     public async Task<VarianceOverview> GetVarianceOverviewAsync(DateOnly from, DateOnly to)
     {
         var orders = await _db.ProductionOrders.AsNoTracking()
