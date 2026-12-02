@@ -376,5 +376,98 @@ LEFT JOIN CostByOrder c ON c.ProductionOrderId = po.Id
 WHERE po.Status <> 5;
 GO
 
-PRINT N'Đã tạo 8 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost';
+/* ============================================================
+   9. Lưu trữ đối chiếu chứng từ + bản scan ký
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_DocumentArchive
+AS
+SELECT
+    'STOCK'                             AS DocumentType,
+    d.Id                                AS DocumentId,
+    d.DocumentNo,
+    d.DocumentDate,
+    d.Status                            AS StatusCode,
+    CASE d.Status
+        WHEN 0 THEN N'Nháp'
+        WHEN 1 THEN N'Chờ duyệt'
+        WHEN 2 THEN N'Đã duyệt'
+        WHEN 3 THEN N'Đã ghi sổ'
+        WHEN 4 THEN N'Đã hủy'
+        ELSE N'Không xác định'
+    END                                 AS StatusName,
+    w.Name                              AS WarehouseName,
+    ISNULL(s.Name, dw.Name)             AS PartnerName,
+    d.TotalAmount,
+    (SELECT COUNT(*) FROM dbo.DocumentAttachments a
+     WHERE a.DocumentType = 1 AND a.DocumentId = d.Id) AS AttachmentCount,
+    CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.DocumentAttachments a
+                           WHERE a.DocumentType = 1 AND a.DocumentId = d.Id AND a.IsSignatureScan = 1)
+              THEN 1 ELSE 0 END AS bit) AS HasSignatureScan,
+    d.CreatedAt
+FROM dbo.StockDocuments d
+JOIN dbo.Warehouses w  ON w.Id = d.WarehouseId
+LEFT JOIN dbo.Suppliers s ON s.Id = d.SupplierId
+LEFT JOIN dbo.Warehouses dw ON dw.Id = d.DestinationWarehouseId
+
+UNION ALL
+
+SELECT
+    'MATERIAL',
+    mi.Id,
+    mi.IssueNo,
+    mi.IssueDate,
+    mi.Status,
+    CASE mi.Status
+        WHEN 0 THEN N'Nháp'
+        WHEN 1 THEN N'Chờ duyệt'
+        WHEN 2 THEN N'Đã duyệt'
+        WHEN 3 THEN N'Đã ghi sổ'
+        WHEN 4 THEN N'Đã hủy'
+        ELSE N'Không xác định'
+    END,
+    w.Name,
+    po.OrderNo,
+    mi.TotalAmount,
+    (SELECT COUNT(*) FROM dbo.DocumentAttachments a
+     WHERE a.DocumentType = 2 AND a.DocumentId = mi.Id),
+    CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.DocumentAttachments a
+                           WHERE a.DocumentType = 2 AND a.DocumentId = mi.Id AND a.IsSignatureScan = 1)
+              THEN 1 ELSE 0 END AS bit),
+    mi.CreatedAt
+FROM dbo.MaterialIssues mi
+JOIN dbo.Warehouses w ON w.Id = mi.WarehouseId
+JOIN dbo.ProductionOrders po ON po.Id = mi.ProductionOrderId
+
+UNION ALL
+
+SELECT
+    'PRODUCTION',
+    po.Id,
+    po.OrderNo,
+    po.StartDate,
+    po.Status,
+    CASE po.Status
+        WHEN 0 THEN N'Nháp'
+        WHEN 1 THEN N'Chờ duyệt'
+        WHEN 2 THEN N'Đã duyệt'
+        WHEN 3 THEN N'Đang sản xuất'
+        WHEN 4 THEN N'Hoàn thành'
+        WHEN 5 THEN N'Đã hủy'
+        ELSE N'Không xác định'
+    END,
+    w.Name,
+    i.Name,
+    po.ActualTotalCost,
+    (SELECT COUNT(*) FROM dbo.DocumentAttachments a
+     WHERE a.DocumentType = 3 AND a.DocumentId = po.Id),
+    CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.DocumentAttachments a
+                           WHERE a.DocumentType = 3 AND a.DocumentId = po.Id AND a.IsSignatureScan = 1)
+              THEN 1 ELSE 0 END AS bit),
+    po.CreatedAt
+FROM dbo.ProductionOrders po
+JOIN dbo.Items i ON i.Id = po.FinishedGoodItemId
+JOIN dbo.Warehouses w ON w.Id = po.OutputWarehouseId;
+GO
+
+PRINT N'Đã tạo 9 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive';
 GO

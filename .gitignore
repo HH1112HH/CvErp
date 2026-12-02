@@ -25,6 +25,7 @@ appsettings.Local.json
 *.db-shm
 *.db-wal
 backups/
+src/CvErp.Web/App_Data/
 
 ## Personal application notes (do not publish)
 CV_ERP_VAULT/

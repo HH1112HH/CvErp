@@ -7,6 +7,12 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace CvErp.Infrastructure.Services;
 
+/// <summary>Kết quả phê duyệt: cảnh báo nếu chưa có bản scan bản giấy đã ký.</summary>
+public sealed record ApprovalResult(bool HasSignatureScan)
+{
+    public bool MissingSignatureScan => !HasSignatureScan;
+}
+
 /// <summary>
 /// Điều khiển luồng duyệt chứng từ: Nháp → Chờ duyệt → Đã duyệt → Ghi sổ.
 /// Quy tắc (D029):
@@ -45,7 +51,7 @@ public class WorkflowService
             $"Trình duyệt chứng từ {document.DocumentNo}");
     }
 
-    public async Task ApproveStockDocumentAsync(int id, UserContext user)
+    public async Task<ApprovalResult> ApproveStockDocumentAsync(int id, UserContext user)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
@@ -60,12 +66,15 @@ public class WorkflowService
         EnsureDifferentApprover(document.SubmittedById, user, $"chứng từ {document.DocumentNo}");
         await EnsureWithinApprovalLimitAsync(user, document.TotalAmount, $"chứng từ {document.DocumentNo}");
 
+        var hasSignatureScan = await HasSignatureScanAsync(AttachmentDocumentType.StockDocument, id);
+
         document.Status = DocumentStatus.Approved;
         document.ApprovedById = user.UserId;
         document.ApprovedAt = DateTime.UtcNow;
 
         await CommitWorkflowAsync(transaction, user, "APPROVE", nameof(StockDocument), document.Id.ToString(),
-            $"Phê duyệt chứng từ {document.DocumentNo}");
+            $"Phê duyệt chứng từ {document.DocumentNo}{ApprovalSuffix(hasSignatureScan)}");
+        return new ApprovalResult(hasSignatureScan);
     }
 
     public async Task CancelStockDocumentAsync(int id, string? reason, UserContext user)
@@ -113,7 +122,7 @@ public class WorkflowService
             $"Trình duyệt phiếu cấp phát {issue.IssueNo}");
     }
 
-    public async Task ApproveMaterialIssueAsync(int id, UserContext user)
+    public async Task<ApprovalResult> ApproveMaterialIssueAsync(int id, UserContext user)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
@@ -128,12 +137,15 @@ public class WorkflowService
         EnsureDifferentApprover(issue.SubmittedById, user, $"phiếu cấp phát {issue.IssueNo}");
         await EnsureWithinApprovalLimitAsync(user, issue.TotalAmount, $"phiếu cấp phát {issue.IssueNo}");
 
+        var hasSignatureScan = await HasSignatureScanAsync(AttachmentDocumentType.MaterialIssue, id);
+
         issue.Status = DocumentStatus.Approved;
         issue.ApprovedById = user.UserId;
         issue.ApprovedAt = DateTime.UtcNow;
 
         await CommitWorkflowAsync(transaction, user, "APPROVE", nameof(MaterialIssue), issue.Id.ToString(),
-            $"Phê duyệt phiếu cấp phát {issue.IssueNo}");
+            $"Phê duyệt phiếu cấp phát {issue.IssueNo}{ApprovalSuffix(hasSignatureScan)}");
+        return new ApprovalResult(hasSignatureScan);
     }
 
     public async Task CancelMaterialIssueAsync(int id, string? reason, UserContext user)
@@ -181,7 +193,7 @@ public class WorkflowService
             $"Trình duyệt lệnh sản xuất {order.OrderNo}");
     }
 
-    public async Task ApproveProductionOrderAsync(int id, UserContext user)
+    public async Task<ApprovalResult> ApproveProductionOrderAsync(int id, UserContext user)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
@@ -196,12 +208,15 @@ public class WorkflowService
         EnsureDifferentApprover(order.SubmittedById, user, $"lệnh sản xuất {order.OrderNo}");
         await EnsureWithinApprovalLimitAsync(user, order.StandardMaterialCost, $"lệnh sản xuất {order.OrderNo}");
 
+        var hasSignatureScan = await HasSignatureScanAsync(AttachmentDocumentType.ProductionOrder, id);
+
         order.Status = ProductionOrderStatus.Approved;
         order.ApprovedById = user.UserId;
         order.ApprovedAt = DateTime.UtcNow;
 
         await CommitWorkflowAsync(transaction, user, "APPROVE", nameof(ProductionOrder), order.Id.ToString(),
-            $"Phê duyệt lệnh sản xuất {order.OrderNo}");
+            $"Phê duyệt lệnh sản xuất {order.OrderNo}{ApprovalSuffix(hasSignatureScan)}");
+        return new ApprovalResult(hasSignatureScan);
     }
 
     public async Task CancelProductionOrderAsync(int id, string? reason, UserContext user)
@@ -254,6 +269,13 @@ public class WorkflowService
                 $"Không thể phê duyệt {reference}: người phê duyệt phải khác người trình duyệt (tách bạch người tạo và người duyệt).");
         }
     }
+
+    private Task<bool> HasSignatureScanAsync(AttachmentDocumentType documentType, int documentId) =>
+        _db.DocumentAttachments.AsNoTracking()
+            .AnyAsync(x => x.DocumentType == documentType && x.DocumentId == documentId && x.IsSignatureScan);
+
+    private static string ApprovalSuffix(bool hasSignatureScan) =>
+        hasSignatureScan ? " · đã có bản scan ký" : " · chưa có bản scan ký";
 
     /// <summary>
     /// Kiểm tra hạn mức duyệt: lấy hạn mức lớn nhất trong các vai trò của người dùng.

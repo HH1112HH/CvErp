@@ -1,0 +1,122 @@
+@model CompanyProfileListViewModel
+@{
+    ViewData["Title"] = "Hồ sơ công ty";
+    ViewData["Subtitle"] = "Thông tin pháp lý in trên chứng từ, lưu theo phiên bản hiệu lực.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Hồ sơ công ty</h2>
+        <p class="page-subtitle">Sửa thông tin không làm thay đổi chứng từ đã lập — hệ thống tạo phiên bản mới.</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg me-1"></i>Tạo phiên bản mới</a>
+    </div>
+</div>
+
+@if (Model.Current is { } current)
+{
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-building me-1"></i>Phiên bản đang hiệu lực</span>
+            <span class="badge text-bg-success">Từ @UiText.Date(current.EffectiveFrom)</span>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <div class="detail-item">
+                        <label>Tên công ty</label>
+                        <div class="fs-5 fw-semibold">@current.Name</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="detail-item">
+                        <label>Mã số thuế</label>
+                        <div class="strong-code">@current.TaxCode</div>
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    <div class="detail-item">
+                        <label>Địa chỉ</label>
+                        <div>@current.Address</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="detail-item">
+                        <label>Điện thoại / Fax</label>
+                        <div>@current.Phone @(string.IsNullOrWhiteSpace(current.Fax) ? "" : $"· {current.Fax}")</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="detail-item">
+                        <label>Người đại diện</label>
+                        <div>@current.RepresentativeName — @current.RepresentativeTitle</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="detail-item">
+                        <label>Ngân hàng</label>
+                        <div>@current.BankName</div>
+                        <div class="text-muted-sm">STK: @current.BankAccount</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="detail-item">
+                        <label>Email / Website</label>
+                        <div>@current.Email</div>
+                        <div class="text-muted-sm">@current.Website</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="alert alert-warning">Chưa có hồ sơ công ty. Hãy tạo phiên bản đầu tiên trước khi in chứng từ.</div>
+}
+
+<div class="card">
+    <div class="card-header"><i class="bi bi-clock-history me-1"></i>Lịch sử phiên bản</div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Tên công ty</th>
+                    <th>MST</th>
+                    <th>Hiệu lực</th>
+                    <th>Người đại diện</th>
+                    <th>Ngày tạo</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var version in Model.Versions)
+                {
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">@version.Name</div>
+                            <div class="text-muted-sm">@version.Address</div>
+                        </td>
+                        <td>@version.TaxCode</td>
+                        <td>
+                            @UiText.Date(version.EffectiveFrom)
+                            @if (version.EffectiveTo is { } to)
+                            {
+                                <span class="text-muted"> → @UiText.Date(to)</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-success ms-1">Đang hiệu lực</span>
+                            }
+                        </td>
+                        <td>@version.RepresentativeName</td>
+                        <td class="text-muted-sm">@UiText.DateTimeLocal(version.CreatedAt)</td>
+                        <td class="text-end">
+                            <span class="badge text-bg-light">#@version.Id</span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

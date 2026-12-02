@@ -68,3 +68,25 @@ public enum NotificationSeverity
     Warning = 1,
     Critical = 2
 }
+
+/// <summary>Loại chứng từ mà một mẫu in phục vụ (một loại có thể có nhiều mẫu).</summary>
+public enum DocumentTemplateKind
+{
+    StockReceipt = 1,
+    StockIssue = 2,
+    StockTransfer = 3,
+    MaterialIssue = 4,
+    ProductionOrder = 5,
+    InvoiceVat = 6,
+    InvoiceSales = 7
+}
+
+/// <summary>Loại chứng từ mà tệp đính kèm tham chiếu tới (khóa ngoại đa hình).</summary>
+public enum AttachmentDocumentType
+{
+    StockDocument = 1,
+    MaterialIssue = 2,
+    ProductionOrder = 3,
+    SalesOrder = 4,
+    Invoice = 5
+}

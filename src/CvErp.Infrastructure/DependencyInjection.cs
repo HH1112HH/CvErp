@@ -31,6 +31,14 @@ public static class DependencyInjection
         services.AddScoped<InventoryCostingService>();
         services.AddScoped<InventoryQueryService>();
         services.AddScoped<LotService>();
+        services.AddScoped<CompanyProfileService>();
+        services.AddScoped<DepartmentService>();
+        services.AddScoped<DocumentTemplateService>();
+        services.AddScoped<DocumentPrintService>();
+        services.AddScoped<AttachmentService>();
+        services.AddScoped<ArchiveService>();
+
+        services.Configure<AttachmentStorageOptions>(configuration.GetSection(AttachmentStorageOptions.SectionName));
 
         return services;
     }

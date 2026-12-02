@@ -53,6 +53,7 @@ public class ProductionOrderCreateViewModel
 public class ProductionOrderDetailsViewModel
 {
     public ProductionOrder Order { get; set; } = new();
+    public List<CvErp.Domain.Entities.DocumentAttachment> Attachments { get; set; } = new();
     public List<MaterialRequirementRow> Requirements { get; set; } = new();
     public Dictionary<string, string> UserNames { get; set; } = new();
     public List<MaterialIssue> MaterialIssues { get; set; } = new();
@@ -204,5 +205,6 @@ public class MaterialIssueDetailsViewModel
 {
     public MaterialIssue Issue { get; set; } = new();
     public Dictionary<string, string> UserNames { get; set; } = new();
+    public List<CvErp.Domain.Entities.DocumentAttachment> Attachments { get; set; } = new();
     public List<MaterialRequirementRow> Requirements { get; set; } = new();
 }

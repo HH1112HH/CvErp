@@ -19,15 +19,17 @@ public class MaterialIssuesController : BaseController
     private readonly WorkflowService _workflow;
     private readonly InventoryService _inventory;
     private readonly AuditService _audit;
+    private readonly AttachmentService _attachments;
 
     public MaterialIssuesController(AppDbContext db, NumberSequenceService numbers, WorkflowService workflow,
-        InventoryService inventory, AuditService audit)
+        InventoryService inventory, AuditService audit, AttachmentService attachments)
     {
         _db = db;
         _numbers = numbers;
         _workflow = workflow;
         _inventory = inventory;
         _audit = audit;
+        _attachments = attachments;
     }
 
     public async Task<IActionResult> Index(DocumentStatus? status, string? search, DateOnly? from, DateOnly? to,
@@ -121,7 +123,8 @@ public class MaterialIssuesController : BaseController
         {
             Issue = issue,
             UserNames = users,
-            Requirements = requirements
+            Requirements = requirements,
+            Attachments = await _attachments.ListAsync(AttachmentDocumentType.MaterialIssue, id)
         });
     }
 
@@ -376,8 +379,16 @@ public class MaterialIssuesController : BaseController
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id)
     {
-        await _workflow.ApproveMaterialIssueAsync(id, CurrentUser);
-        Success("Đã phê duyệt phiếu cấp phát. Thủ kho có thể ghi sổ xuất kho.");
+        var result = await _workflow.ApproveMaterialIssueAsync(id, CurrentUser);
+        if (result.MissingSignatureScan)
+        {
+            Warning("Đã phê duyệt nhưng phiếu cấp phát chưa có bản scan bản giấy đã ký.");
+        }
+        else
+        {
+            Success("Đã phê duyệt phiếu cấp phát. Thủ kho có thể ghi sổ xuất kho.");
+        }
+
         return RedirectToAction(nameof(Details), new { id });
     }
 

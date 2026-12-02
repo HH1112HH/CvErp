@@ -14,7 +14,7 @@
 
 ## Dashboard Power BI — 3 trang
 
-Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 8 view báo cáo, 2 bảng chiều, 8 quan hệ và 30 measure DAX.
+Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 9 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
 
 | Trang | Nội dung chính |
 |---|---|
@@ -220,6 +220,46 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Ghi sổ xuất lô quá hạn: vẫn cho ghi sổ, cảnh báo + audit ghi lô quá hạn</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/37-company-profile-history.png" alt="Hồ sơ công ty theo phiên bản" />
+      <br /><sub>Hồ sơ công ty có lịch sử hiệu lực; in chứng từ lấy đúng phiên bản tại ngày lập</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/38-departments-job-titles.png" alt="Phòng ban và chức danh theo thời gian" />
+      <br /><sub>Phòng ban và phân công chức danh có hiệu lực theo ngày; chức danh in trên chứng từ lấy tại ngày lập</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/39-document-template-library.png" alt="Thư viện mẫu chứng từ" />
+      <br /><sub>Thư viện mẫu in: mẫu mặc định, số liên, clone và bật/tắt theo loại chứng từ</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/40-document-template-editor.png" alt="Cấu hình 7 section mẫu in" />
+      <br /><sub>Cấu hình 7 section bằng JSON: header, bên bán/nhận, căn cứ pháp lý, cột hàng hóa, tổng tiền, chữ ký, chân trang</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/41-document-attachment-panel.png" alt="Đính kèm bản scan chứng từ" />
+      <br /><sub>Panel đính kèm trên chứng từ: tải bản scan PDF/JPG/PNG tối đa 10 MB và đánh dấu bản ký tay</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/42-document-scan-uploaded.png" alt="Chứng từ đã có bản scan ký" />
+      <br /><sub>Sau khi tải scan: hồ sơ chuyển “Đã có bản scan ký”, tệp tải lại được và audit log ghi nhận</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/43-print-a4-transport.png" alt="In A4 phiếu xuất kho kiêm vận chuyển nội bộ" />
+      <br /><sub>In A4 phiếu xuất kho kiêm vận chuyển nội bộ (mẫu 03XKNB0/002): 5 khối chữ ký + ô đóng dấu</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/44-document-archive.png" alt="Lưu trữ đối chiếu chứng từ" />
+      <br /><sub>Lưu trữ đối chiếu: lọc loại/năm/trạng thái/bản scan, thống kê hồ sơ và xuất CSV</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -306,6 +346,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **An toàn:** Submit/Approve chạy trong transaction; xử lý trùng (double-click, hai người duyệt cùng lúc) bị chặn bằng `rowversion`.
 - **Kiểm tra giá trị cho lệnh sản xuất:** dùng `StandardMaterialCost` (chi phí định mức NVL); phiếu kho và cấp phát dùng `TotalAmount`.
 
+### Chứng từ in ký & lưu trữ đối chiếu
+
+- **Hồ sơ công ty theo phiên bản:** bảng `CompanyProfiles` chỉ cho phép nối tiếp thời gian — tạo phiên bản mới sẽ đóng phiên bản đang hiệu lực đúng ngày bắt đầu; không sửa lùi lịch sử. Khi in, hệ thống chọn đúng hồ sơ có hiệu lực tại **ngày lập chứng từ**, nên bản in lại của chứng từ cũ vẫn đúng pháp nhân/đại diện tại thời điểm đó.
+- **Phòng ban & chức danh theo thời gian:** `Departments` + `UserDepartments` lưu khoảng hiệu lực; chức danh in trên chứng từ được resolve tại ngày lập. Phân công mới tự đóng phân công cũ; chặn lùi ngày để lịch sử không chồng lấn.
+- **Thư viện mẫu in:** `DocumentTemplates` lưu 7 section dạng JSON — header, bên bán/nhận, căn cứ pháp lý, cột bảng hàng hóa, tổng tiền/thuế/bằng chữ, khối chữ ký và chân trang. Mẫu có số liên, bật/tắt, đặt mặc định theo loại và **clone** để tạo biến thể; mọi thay đổi đều ghi audit log.
+- **In A4:** `/Print/StockDocument/{id}`, `/Print/MaterialIssue/{id}`, `/Print/ProductionOrder/{id}` render bằng layout in riêng + `print.css` (`@page A4`, toolbar ẩn khi in), hỗ trợ chọn mẫu, watermark **BẢN NHÁP** và in nhiều liên. Mẫu `STOCK_OUT_TRANSPORT` bám sát phiếu xuất kho kiêm vận chuyển nội bộ 03XKNB0/002 với 5 khối chữ ký và ô đóng dấu.
+- **Bản scan ký:** tệp đính kèm lưu **ngoài `wwwroot`** (mặc định `App_Data/attachments`), chỉ nhận PDF/JPG/PNG ≤ 10 MB; tải xuống qua controller có xác thực. Đánh dấu “Bản scan đã ký” để hồ sơ đủ điều kiện đối chiếu; bản ghi có thể xóa bởi Administrator.
+- **Cảnh báo thiếu scan:** khi phê duyệt chứng từ chưa có bản scan ký, hệ thống **vẫn cho duyệt** nhưng trả cảnh báo và hiển thị banner nhắc hoàn tất hồ sơ giấy (D031).
+- **Lưu trữ đối chiếu:** `/Archive` tổng hợp chứng từ kho, phiếu cấp phát và lệnh sản xuất; lọc theo loại/năm/trạng thái/có-scan/từ khóa, thống kê số hồ sơ + tổng giá trị và xuất CSV. View `vw_DocumentArchive` cung cấp cùng bộ dữ liệu cho Power BI.
+
 ### Phi chức năng
 
 - **Workflow:** Nháp → Chờ duyệt → Đã duyệt → Ghi sổ; hủy trước khi ghi sổ; **người duyệt phải khác người trình và nằm trong hạn mức duyệt của vai trò**.
@@ -342,6 +392,9 @@ CV_ERP/
 - **Giá vốn bình quân di động:** suy ra từ sổ cái theo từng kho; xuất kho/điều chuyển/cấp phát chốt lại đơn giá thực tế khi ghi sổ, tránh lệch giá do đơn giá chuẩn cũ.
 - **Lô là chiều truy xuất, không phải chiều giá:** tồn và giá vốn vẫn tổng hợp từ sổ cái; lô quyết định xuất lô nào (FEFO) và hạn dùng, không thay đổi công thức bình quân theo kho.
 - **Giá thành chốt tại thời điểm hoàn thành:** `ProductionOutput.TotalCost` và giá trị nhập kho thành phẩm bằng NVL thực tế + nhân công + khấu hao + chi phí chung; chi phí sau hoàn thành bị khóa để không làm lệch giá trị tồn đã ghi sổ.
+- **Mẫu in là dữ liệu, không hard-code:** 7 section lưu JSON trong `DocumentTemplates`; thêm biến thể in chỉ cần clone và sửa cấu hình, không phát hành lại ứng dụng.
+- **Hồ sơ công ty/chức danh có chiều thời gian:** bản in chứng từ cũ dùng đúng pháp nhân và chức danh tại ngày lập; lịch sử chỉ nối tiếp, không sửa lùi.
+- **Tệp scan ngoài webroot:** nội dung do người dùng tải lên không nằm trong thư mục tĩnh; mọi lần tải xuống đều qua controller có xác thực và kiểm tra quyền.
 - **PWA an toàn:** service worker chỉ precache `offline.html`, icon và manifest; tài nguyên tĩnh dùng cache-first; navigation luôn ưu tiên mạng và trả trang offline khi mất kết nối.
 
 ## Luồng nghiệp vụ
@@ -396,6 +449,10 @@ Chênh lệch âm: thực tế thấp hơn định mức.
 | Phê duyệt phiếu cấp phát | ✓ | ✓ |  |  |  |
 | Ghi sổ phiếu cấp phát | ✓ |  | ✓ |  |  |
 | Ghi nhận hoàn thành lệnh | ✓ |  |  | ✓ |  |
+| Quản trị hồ sơ công ty, phòng ban, mẫu chứng từ | ✓ |  |  |  |  |
+| In chứng từ A4, tải bản scan ký | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Xóa tệp đính kèm | ✓ |  |  |  |  |
+| Tra cứu lưu trữ đối chiếu | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Công nghệ
 
@@ -453,7 +510,7 @@ dotnet run --project src/CvErp.Web --urls http://localhost:5088
 powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 ```
 
-Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 8 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 9 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
 
 ### Backup và reset dữ liệu demo
 
@@ -535,14 +592,14 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-77 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+91 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**.
 
-Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 8 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 9 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 
@@ -574,6 +631,12 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Giá thành đầy đủ: mở lệnh hoàn thành → thấy cơ cấu NVL + nhân công + khấu hao + chi phí chung và giá thành/đơn vị; mở lệnh đang sản xuất → ghi nhận thêm 1.000.000 đ nhân công, tổng giá thành tăng đúng; lệnh hoàn thành không còn nút ghi nhận/xóa chi phí.
 - Trang `/ProductionOrders/CostRates`: sửa 3 định mức chi phí, lưu thành công và audit log ghi `COST_RATE`.
 - `vw_ProductionCost`: 60 dòng lệnh, tổng giá thành = NVL + 3 cấu phần vận hành.
+- Hồ sơ công ty: tạo phiên bản mới hiệu lực hôm nay → bản cũ tự đóng; mở bản in chứng từ 2024 → hiển thị đúng pháp nhân cũ.
+- Phòng ban/chức danh: gán chức danh mới cho tài khoản kho → in lại phiếu cũ vẫn giữ chức danh tại ngày lập; thử lùi ngày phân công → bị chặn.
+- Mẫu chứng từ: sửa JSON section, clone `STOCK_OUT_TRANSPORT`, đặt mặc định → mở in thấy đúng mẫu/số liên.
+- In A4 phiếu xuất kho kiêm vận chuyển nội bộ PX-2026-0002: 5 khối chữ ký, ô đóng dấu, logo, MST, bảng lô/hạn dùng, tổng tiền và chân trang tra cứu.
+- Đính kèm scan PDF cho PX-2026-0002 → chuyển “Đã có bản scan ký”; tải lại file thành công; thử file `.exe`/quá 10 MB → bị chặn.
+- Lưu trữ: lọc năm 2030 + “Đã có scan” → đúng 1 dòng; bỏ lọc scan → 0 dòng; xuất CSV mở được bằng Excel, có cột bản scan ký.
 - Kiểm tra PWA: manifest, service worker active, icon; dừng server và điều hướng trang nghiệp vụ → hiển thị trang offline, không lộ nội dung cũ.
 - Kiểm tra responsive ở 390×844: topbar, KPI, bảng cuộn ngang, sidebar drawer.
 
@@ -581,25 +644,31 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 
 ```
 src/CvErp.Domain/
-  Entities/            # Item, Warehouse, Supplier, Bom, StockDocument, ...
-  Enums/               # DocumentStatus, ProductionOrderStatus, ...
+  Entities/            # Item, Warehouse, Supplier, Bom, StockDocument, CompanyProfile,
+                       # Department, UserDepartment, DocumentTemplate, DocumentAttachment, ...
+  Documents/           # DocumentPrintModel và cấu hình 7 section mẫu in
+  Enums/               # DocumentStatus, ProductionOrderStatus, DocumentTemplateKind, ...
   Constants/           # AppRoles
 
 src/CvErp.Infrastructure/
-  Data/                # AppDbContext, AppDbContextFactory, DbSeeder
-  Migrations/          # InitialCreate, AddNotifications, AddApprovalLimits, AddLotTracking, AddProductionCosts
+  Data/                # AppDbContext, AppDbContextFactory, DbSeeder (+ DbSeeder.Documents)
+  Migrations/          # InitialCreate, AddNotifications, AddApprovalLimits, AddLotTracking,
+                       # AddProductionCosts, AddDocumentPrintingAndArchive
   Services/            # InventoryService, ProductionService, WorkflowService,
                        # NumberSequenceService, AuditService, ReportingService,
                        # NotificationService, LotService, InventoryQueryService,
                        # ExcelImportService (facade), ItemExcelImportService,
-                       # ReceiptExcelImportService, InventoryCostingService
+                       # ReceiptExcelImportService, InventoryCostingService,
+                       # CompanyProfileService, DepartmentService, DocumentTemplateService,
+                       # DocumentPrintService, AttachmentService, ArchiveService
   Reporting/           # Report models
   Common/              # BusinessRuleException, UserContext
 
 src/CvErp.Web/
   Controllers/         # Account, Dashboard, Items, StockDocuments, Stock,
                        # ProductionOrders, MaterialIssues, Reports, AuditLogs,
-                       # Notifications, Imports, Users
+                       # Notifications, Imports, Users, CompanyProfiles, Departments,
+                       # DocumentTemplates, Print, Attachments, Archive
   Hosting/             # LowStockAlertHostedService (IHostedService)
   ViewComponents/      # NotificationBellViewComponent
   ViewModels/
@@ -608,6 +677,7 @@ src/CvErp.Web/
   Filters/             # BusinessRuleExceptionFilter
   wwwroot/
     css/site.css
+    css/print.css      # Khổ A4, toolbar ẩn khi in
     js/site.js         # line editor, BOM preview, charts, shell, PWA
     manifest.webmanifest
     sw.js
@@ -624,7 +694,9 @@ src/CvErp.Web/
 - Hạn mức duyệt hiện cấu hình **theo vai trò** (chưa theo từng người dùng, chi nhánh hoặc loại chứng từ).
 - Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
 - Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
-- Kiểm thử tự động phủ 77 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
+- **Chứng từ in ký:** mẫu in cấu hình JSON và in A4 bằng trình duyệt; **chưa có chữ ký số/PKI**, chưa OCR bản scan và chưa đồng bộ sang kho lưu trữ pháp lý bên ngoài. Tệp đính kèm lưu trên đĩa cục bộ (`App_Data/attachments`), phù hợp demo một máy; triển khai thật nên chuyển sang object storage.
+- **Bán hàng & hóa đơn:** chưa có khách hàng, đơn bán, phiếu xuất bán và hóa đơn GTGT NĐ 123/2020 (hạng mục 2.9); tích hợp hóa đơn điện tử qua nhà cung cấp để Giai đoạn 4.
+- Kiểm thử tự động phủ 91 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

@@ -31,6 +31,11 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ApprovalLimit> ApprovalLimits => Set<ApprovalLimit>();
     public DbSet<ProductionCost> ProductionCosts => Set<ProductionCost>();
     public DbSet<ProductionCostRate> ProductionCostRates => Set<ProductionCostRate>();
+    public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<UserDepartment> UserDepartments => Set<UserDepartment>();
+    public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
+    public DbSet<DocumentAttachment> DocumentAttachments => Set<DocumentAttachment>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -269,6 +274,68 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         {
             e.HasIndex(x => x.Category).IsUnique();
             e.Property(x => x.Description).HasMaxLength(200);
+        });
+
+        builder.Entity<CompanyProfile>(e =>
+        {
+            // Tại một thời điểm chỉ có tối đa một bản đang hiệu lực (EffectiveTo = null).
+            e.HasIndex(x => x.EffectiveTo).IsUnique().HasFilter("[EffectiveTo] IS NULL");
+            e.HasIndex(x => new { x.EffectiveFrom, x.EffectiveTo });
+            e.Property(x => x.Name).HasMaxLength(250);
+            e.Property(x => x.ShortName).HasMaxLength(100);
+            e.Property(x => x.TaxCode).HasMaxLength(30);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.Phone).HasMaxLength(50);
+            e.Property(x => x.Fax).HasMaxLength(50);
+            e.Property(x => x.Email).HasMaxLength(150);
+            e.Property(x => x.Website).HasMaxLength(150);
+            e.Property(x => x.BankName).HasMaxLength(150);
+            e.Property(x => x.BankAccount).HasMaxLength(60);
+            e.Property(x => x.RepresentativeName).HasMaxLength(150);
+            e.Property(x => x.RepresentativeTitle).HasMaxLength(100);
+            e.Property(x => x.LogoPath).HasMaxLength(300);
+            e.Property(x => x.CreatedById).HasMaxLength(450);
+        });
+
+        builder.Entity<Department>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => new { x.EffectiveFrom, x.EffectiveTo });
+            e.Property(x => x.Code).HasMaxLength(30);
+            e.Property(x => x.Name).HasMaxLength(150);
+        });
+
+        builder.Entity<UserDepartment>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.EffectiveFrom });
+            e.HasIndex(x => x.DepartmentId);
+            e.Property(x => x.JobTitle).HasMaxLength(150);
+
+            e.HasOne(x => x.User).WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Department).WithMany()
+                .HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<DocumentTemplate>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            // Mỗi loại chứng từ chỉ có tối đa một mẫu mặc định.
+            e.HasIndex(x => x.Kind).IsUnique().HasFilter("[IsDefault] = 1");
+            e.Property(x => x.Code).HasMaxLength(50);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.PaperSize).HasMaxLength(20);
+            e.Property(x => x.Orientation).HasMaxLength(20);
+        });
+
+        builder.Entity<DocumentAttachment>(e =>
+        {
+            e.HasIndex(x => new { x.DocumentType, x.DocumentId });
+            e.HasIndex(x => x.IsSignatureScan);
+            e.Property(x => x.FileName).HasMaxLength(255);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.StoragePath).HasMaxLength(300);
+            e.Property(x => x.UploadedById).HasMaxLength(450);
         });
 
         // Tất cả số lượng/tiền tệ dùng DECIMAL(18,4), không dùng float.

@@ -1,0 +1,267 @@
+@model DocumentPrintModel
+@{
+    Layout = "_PrintLayout";
+    ViewData["Title"] = $"{Model.DocumentTypeLabel} {Model.DocumentNo}";
+    var columnKeys = Model.Columns.Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var hasLot = columnKeys.Contains("LotNumber") || columnKeys.Contains("ExpiryDate");
+    string Align(string value) => value switch
+    {
+        "right" => "text-end",
+        "center" => "text-center",
+        _ => "text-start"
+    };
+
+    object? CellValue(DocumentPrintLine line, string key) => key switch
+    {
+        "Index" => line.Index,
+        "ItemCode" => line.ItemCode,
+        "ItemName" => line.ItemName,
+        "Unit" => line.Unit,
+        "LotNumber" => line.LotNumber,
+        "ExpiryDate" => line.ExpiryDate,
+        "Quantity" => UiText.Qty(line.Quantity),
+        "UnitPrice" => UiText.Money(line.UnitPrice),
+        "Amount" => UiText.Money(line.Amount),
+        _ => null
+    };
+}
+
+<div class="print-toolbar no-print">
+    <div class="print-toolbar-inner">
+        <div>
+            <strong>@Model.DocumentTypeLabel @Model.DocumentNo</strong>
+            <span class="text-muted">· mẫu @Model.TemplateCode · @Model.CopiesCount liên</span>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            @if (ViewBag.Templates is List<CvErp.Domain.Entities.DocumentTemplate> templates && templates.Count > 1)
+            {
+                <select class="form-select form-select-sm" style="width:auto"
+                        onchange="location.href='?template=' + encodeURIComponent(this.value)">
+                    @foreach (var template in templates)
+                    {
+                        <option value="@template.Code" selected="@(template.Code == Model.TemplateCode)">@template.Name</option>
+                    }
+                </select>
+            }
+            <a class="btn btn-light btn-sm" asp-controller="Home" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Quay lại</a>
+            <button class="btn btn-primary btn-sm" type="button" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i>In A4
+            </button>
+        </div>
+    </div>
+    <div class="print-hint text-muted">
+        Mẹo: trong hộp thoại in chọn khổ A4, lề mặc định, tắt header/footer để bản in cân đối.
+    </div>
+</div>
+
+@for (var copy = 1; copy <= Math.Max(1, Model.CopiesCount); copy++)
+{
+    <section class="print-sheet @(copy > 1 ? "page-break" : "")">
+        @if (Model.IsDraft)
+        {
+            <div class="draft-stamp">BẢN NHÁP</div>
+        }
+
+        <header class="doc-head">
+            <div class="doc-company">
+                @if (!string.IsNullOrWhiteSpace(Model.LogoPath))
+                {
+                    <img class="doc-logo" src="@Model.LogoPath" alt="Logo" />
+                }
+                <div>
+                    <div class="company-name">@Model.CompanyName</div>
+                    @if (!string.IsNullOrWhiteSpace(Model.CompanyAddress))
+                    {
+                        <div class="company-line">@Model.CompanyAddress</div>
+                    }
+                    <div class="company-line">
+                        @if (!string.IsNullOrWhiteSpace(Model.CompanyPhone))
+                        {
+                            <span>ĐT: @Model.CompanyPhone</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.CompanyFax))
+                        {
+                            <span> · Fax: @Model.CompanyFax</span>
+                        }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(Model.CompanyTaxCode))
+                    {
+                        <div class="company-line">MST: @Model.CompanyTaxCode</div>
+                    }
+                </div>
+            </div>
+            <div class="doc-form">
+                @if (!string.IsNullOrWhiteSpace(Model.Header.FormNumber))
+                {
+                    <div>Mẫu số: <strong>@Model.Header.FormNumber</strong></div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.Header.Symbol))
+                {
+                    <div>Ký hiệu: <strong>@Model.Header.Symbol</strong></div>
+                }
+                <div class="form-copy">Liên @copy/@Math.Max(1, Model.CopiesCount)</div>
+            </div>
+        </header>
+
+        <div class="doc-title">
+            @foreach (var title in Model.Header.TitleLines)
+            {
+                <div class="doc-title-main">@title</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Header.SubTitle))
+            {
+                <div class="doc-title-sub">@Model.Header.SubTitle</div>
+            }
+            <div class="doc-date">
+                Ngày <strong>@Model.DayText</strong> tháng <strong>@Model.MonthText</strong> năm <strong>@Model.YearText</strong>
+            </div>
+            <div class="doc-number" style="color:@Model.Header.NumberColor">
+                Số: <strong>@Model.DocumentNo</strong>
+            </div>
+        </div>
+
+        <section class="doc-section legal">
+            @foreach (var field in Model.LegalFields.Where(x => !string.IsNullOrWhiteSpace(x.Value)))
+            {
+                <div class="legal-row">
+                    <span class="legal-label">@field.Label:</span>
+                    <span class="legal-value">@field.Value</span>
+                </div>
+            }
+        </section>
+
+        <section class="doc-section parties">
+            @if (!string.IsNullOrWhiteSpace(Model.SellerLabel))
+            {
+                <div class="party-block">
+                    <div class="party-title">@Model.SellerLabel</div>
+                    @foreach (var field in Model.SellerFields.Where(x => !string.IsNullOrWhiteSpace(x.Value)))
+                    {
+                        <div class="party-row"><span>@field.Label:</span> <strong>@field.Value</strong></div>
+                    }
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.CounterpartyLabel))
+            {
+                <div class="party-block">
+                    <div class="party-title">@Model.CounterpartyLabel</div>
+                    @foreach (var field in Model.CounterpartyFields.Where(x => !string.IsNullOrWhiteSpace(x.Value)))
+                    {
+                        <div class="party-row"><span>@field.Label:</span> <strong>@field.Value</strong></div>
+                    }
+                </div>
+            }
+        </section>
+
+        <table class="doc-table">
+            <thead>
+                <tr>
+                    @foreach (var column in Model.Columns)
+                    {
+                        <th class="@Align(column.Align)" style="@(column.Width is null ? null : $"width:{column.Width}")">@column.Label</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in Model.Lines)
+                {
+                    <tr>
+                        @foreach (var column in Model.Columns)
+                        {
+                            <td class="@Align(column.Align)">@CellValue(line, column.Key)</td>
+                        }
+                    </tr>
+                }
+                @if (Model.Lines.Count == 0)
+                {
+                    <tr><td colspan="@Math.Max(1, Model.Columns.Count)" class="text-center">Không có dòng hàng hóa</td></tr>
+                }
+            </tbody>
+        </table>
+
+        <section class="totals">
+            <div class="totals-row">
+                <span>Tổng số lượng:</span>
+                <strong>@UiText.Qty(Model.TotalQuantity)</strong>
+            </div>
+            @if (Model.Totals.ShowTotal)
+            {
+                <div class="totals-row totals-amount">
+                    <span>Tổng cộng:</span>
+                    <strong>@UiText.Money(Model.TotalAmount) đ</strong>
+                </div>
+            }
+            @if (Model.Totals.ShowTax)
+            {
+                <div class="totals-row">
+                    <span>Thuế GTGT:</span>
+                    <strong>@UiText.Money(Model.TaxAmount) đ</strong>
+                </div>
+                <div class="totals-row totals-amount">
+                    <span>Tổng thanh toán:</span>
+                    <strong>@UiText.Money(Model.GrandTotal) đ</strong>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.AmountInWords))
+            {
+                <div class="totals-words">Bằng chữ: <em>@Model.AmountInWords</em></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Totals.Note))
+            {
+                <div class="totals-words">@Model.Totals.Note</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.ExtraInfo))
+            {
+                <div class="totals-words">@Model.ExtraInfo</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Note))
+            {
+                <div class="totals-words">Ghi chú: @Model.Note</div>
+            }
+        </section>
+
+        <section class="signatures">
+            @foreach (var signature in Model.Signatures)
+            {
+                <div class="signature-block">
+                    <div class="signature-label">@signature.Label</div>
+                    @if (!string.IsNullOrWhiteSpace(signature.SubLabel))
+                    {
+                        <div class="signature-sub">@signature.SubLabel</div>
+                    }
+                    @if (signature.Stamp)
+                    {
+                        <div class="stamp-box">ĐÓNG DẤU</div>
+                    }
+                    else
+                    {
+                        <div class="signature-space"></div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(signature.PersonName))
+                    {
+                        <div class="signature-name">@signature.PersonName</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(signature.PersonTitle))
+                    {
+                        <div class="signature-title">@signature.PersonTitle</div>
+                    }
+                </div>
+            }
+        </section>
+
+        <footer class="doc-footer">
+            @foreach (var note in Model.Footer.Notes)
+            {
+                <div>@note</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.LookupUrl))
+            {
+                <div>Tra cứu: @Model.LookupUrl</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.LookupCode))
+            {
+                <div>Mã tra cứu: @Model.LookupCode</div>
+            }
+        </footer>
+    </section>
+}

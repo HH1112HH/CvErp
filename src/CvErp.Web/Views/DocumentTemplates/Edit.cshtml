@@ -1,0 +1,101 @@
+@model DocumentTemplateEditModel
+@{
+    ViewData["Title"] = $"Mẫu {Model.Code}";
+    ViewData["Subtitle"] = "Cấu hình 7 section dưới dạng JSON. Mọi thay đổi được ghi nhật ký.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">@Model.Code <span class="badge text-bg-light ms-1">@Model.KindLabel</span></h2>
+        <p class="page-subtitle">@Model.Name</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Danh sách mẫu</a>
+    </div>
+</div>
+
+<form method="post" asp-action="Edit" asp-route-id="@Model.Id">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="Code" />
+    <input type="hidden" asp-for="KindLabel" />
+    <input type="hidden" asp-for="IsDefault" />
+    <div asp-validation-summary="All" class="alert alert-danger py-2 small validation-summary"></div>
+
+    <div class="form-section">
+        <div class="form-section-title"><i class="bi bi-sliders"></i>Thông tin chung</div>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="Name" class="form-label required"></label>
+                <input asp-for="Name" class="form-control" />
+                <span asp-validation-for="Name" class="text-danger small"></span>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="CopiesCount" class="form-label"></label>
+                <input asp-for="CopiesCount" type="number" min="1" max="10" class="form-control" />
+                <span asp-validation-for="CopiesCount" class="text-danger small"></span>
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <div class="form-check form-switch mb-2">
+                    <input asp-for="IsActive" class="form-check-input" role="switch" />
+                    <label asp-for="IsActive" class="form-check-label"></label>
+                </div>
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                @if (Model.IsDefault)
+                {
+                    <span class="badge text-bg-primary mb-2">Mẫu mặc định</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="form-section h-100">
+                <div class="form-section-title">① Header</div>
+                <textarea asp-for="HeaderConfig" class="form-control font-monospace" rows="8"></textarea>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="form-section h-100">
+                <div class="form-section-title">② Bên bán / bên nhận</div>
+                <textarea asp-for="PartyConfig" class="form-control font-monospace" rows="8"></textarea>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="form-section h-100">
+                <div class="form-section-title">③ Căn cứ pháp lý</div>
+                <textarea asp-for="LegalBasisFields" class="form-control font-monospace" rows="8"></textarea>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="form-section h-100">
+                <div class="form-section-title">④ Cột bảng hàng hóa</div>
+                <textarea asp-for="TableColumns" class="form-control font-monospace" rows="8"></textarea>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="form-section h-100">
+                <div class="form-section-title">⑤ Tổng tiền / thuế / bằng chữ</div>
+                <textarea asp-for="TotalsConfig" class="form-control font-monospace" rows="8"></textarea>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="form-section h-100">
+                <div class="form-section-title">⑥ Khối chữ ký</div>
+                <textarea asp-for="SignatureBlocks" class="form-control font-monospace" rows="8"></textarea>
+            </div>
+        </div>
+        <div class="col-12">
+            <div class="form-section">
+                <div class="form-section-title">⑦ Chân trang / tra cứu</div>
+                <textarea asp-for="FooterConfig" class="form-control font-monospace" rows="5"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Lưu cấu hình</button>
+        <a class="btn btn-light" asp-action="Index">Hủy</a>
+    </div>
+</form>

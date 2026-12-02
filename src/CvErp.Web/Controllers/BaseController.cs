@@ -26,6 +26,7 @@ public abstract class BaseController : Controller
     protected bool CanManageMasterData => IsAdmin || IsManager;
 
     protected void Success(string message) => TempData["Success"] = message;
+    protected void Warning(string message) => TempData["Warning"] = message;
     protected void Error(string message) => TempData["Error"] = message;
 
     protected string RoleDisplayName

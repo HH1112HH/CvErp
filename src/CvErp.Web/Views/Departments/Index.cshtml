@@ -1,0 +1,170 @@
+@model DepartmentListViewModel
+@{
+    ViewData["Title"] = "Phòng ban & chức danh";
+    ViewData["Subtitle"] = "Lịch sử phòng ban/chức danh dùng để in đúng người ký tại ngày lập chứng từ.";
+    var today = DateOnly.FromDateTime(DateTime.Today);
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Phòng ban &amp; chức danh</h2>
+        <p class="page-subtitle">@Model.Departments.Count phòng ban · @Model.Assignments.Count phân công đang hiệu lực</p>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-7">
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-diagram-3 me-1"></i>Danh sách phòng ban</div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Mã</th>
+                            <th>Tên phòng ban</th>
+                            <th>Hiệu lực</th>
+                            <th>Trạng thái</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var department in Model.Departments)
+                        {
+                            <tr>
+                                <td class="strong-code">@department.Code</td>
+                                <td>@department.Name</td>
+                                <td class="text-muted-sm">
+                                    @UiText.Date(department.EffectiveFrom)
+                                    @if (department.EffectiveTo is { } to)
+                                    {
+                                        <span> → @UiText.Date(to)</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (department.EffectiveTo is null)
+                                    {
+                                        <span class="badge text-bg-success">Đang hoạt động</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-secondary">Đã đóng</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    @if (department.EffectiveTo is null)
+                                    {
+                                        <form method="post" asp-action="Close" class="d-flex gap-1 justify-content-end"
+                                              onsubmit="return confirm('Đóng phòng ban @department.Code? Các phân công đang mở cũng sẽ kết thúc.');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@department.Id" />
+                                            <input type="date" name="effectiveTo" class="form-control form-control-sm"
+                                                   style="width:150px" value="@today.ToString("yyyy-MM-dd")" required />
+                                            <button class="btn btn-sm btn-outline-danger" type="submit">Đóng</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><i class="bi bi-plus-circle me-1"></i>Thêm phòng ban</div>
+            <div class="card-body">
+                <form method="post" asp-action="Create">
+                    @Html.AntiForgeryToken()
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label required">Mã phòng ban</label>
+                            <input name="Code" class="form-control" maxlength="30" placeholder="VD: QC" required />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label required">Tên phòng ban</label>
+                            <input name="Name" class="form-control" maxlength="150" placeholder="Phòng Quản lý chất lượng" required />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Hiệu lực từ</label>
+                            <input type="date" name="EffectiveFrom" class="form-control" value="@today.ToString("yyyy-MM-dd")" />
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-primary w-100" type="submit">Thêm</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-5">
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-person-badge me-1"></i>Phân công chức danh</div>
+            <div class="card-body">
+                <form method="post" asp-action="Assign">
+                    @Html.AntiForgeryToken()
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label required">Người dùng</label>
+                            <select name="UserId" class="form-select" required>
+                                <option value="">- Chọn người dùng -</option>
+                                @foreach (var option in Model.UserOptions)
+                                {
+                                    <option value="@option.Value">@option.Text</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label required">Phòng ban</label>
+                            <select name="DepartmentId" class="form-select" required>
+                                <option value="">- Chọn phòng ban -</option>
+                                @foreach (var department in Model.Departments.Where(x => x.EffectiveTo is null))
+                                {
+                                    <option value="@department.Id">@department.Code · @department.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-7">
+                            <label class="form-label required">Chức danh</label>
+                            <input name="JobTitle" class="form-control" maxlength="150" placeholder="VD: Thủ kho" required />
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label">Hiệu lực từ</label>
+                            <input type="date" name="EffectiveFrom" class="form-control" value="@today.ToString("yyyy-MM-dd")" />
+                        </div>
+                        <div class="col-12">
+                            <button class="btn btn-primary w-100" type="submit">
+                                <i class="bi bi-check-lg me-1"></i>Ghi nhận phân công
+                            </button>
+                        </div>
+                    </div>
+                </form>
+                <div class="text-muted-sm mt-3">
+                    Khi phân công mới bắt đầu, phân công cũ của cùng người dùng tự động kết thúc đúng ngày hiệu lực mới.
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><i class="bi bi-people me-1"></i>Đang hiệu lực hôm nay</div>
+            <div class="list-group list-group-flush">
+                @foreach (var assignment in Model.Assignments)
+                {
+                    <div class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-semibold">@(assignment.User?.FullName ?? assignment.UserId)</div>
+                            <div class="text-muted-sm">@assignment.User?.UserName · @assignment.Department?.Code</div>
+                        </div>
+                        <div class="text-end">
+                            <div class="badge text-bg-light">@assignment.JobTitle</div>
+                            <div class="text-muted-sm">từ @UiText.Date(assignment.EffectiveFrom)</div>
+                        </div>
+                    </div>
+                }
+                @if (Model.Assignments.Count == 0)
+                {
+                    <div class="list-group-item text-muted">Chưa có phân công nào đang hiệu lực.</div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

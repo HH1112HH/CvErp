@@ -12,7 +12,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 - [x] Đồng bộ README với seed sợi hiện tại.
 - [x] Integration tests: ghi sổ kho, chặn xuất vượt tồn, điều chuyển, luồng lệnh sản xuất, chặn hoàn thành hai lần, hủy chứng từ, BOM snapshot, phân quyền.
-- [x] CI GitHub Actions: build + test + chạy 8 view + validate PBIP.
+- [x] CI GitHub Actions: build + test + chạy 9 view + validate PBIP.
 - [x] Script chạy demo một lệnh (SQL + migrate + seed + view + app).
 - [x] Script backup/reset database demo.
 
@@ -20,7 +20,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 ## Giai đoạn 2 — Nghiệp vụ sâu (1–2 tháng)
 
-> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** 2.7, 2.5 và 2.6 **đã hoàn thành**; 2.8 khung chứng từ in ký làm tiếp theo; 2.9 bán hàng & hóa đơn kế tiếp.
+> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** 2.7, 2.5, 2.6 và **2.8 đã hoàn thành**; 2.9 bán hàng & hóa đơn là hạng mục tiếp theo.
 
 - [x] 2.1 Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
 - [x] 2.2 Barcode/QR vật tư: dùng `Item.Code` làm payload `CVERP:ITEM:<Code>`, in nhãn QR A4, quét bằng súng USB hoặc camera để thêm dòng trong phiếu nhập/xuất/điều chuyển và cấp phát.
@@ -29,7 +29,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 - [x] **2.7 (làm trước) Tách bắt buộc người tạo và người duyệt; phê duyệt theo hạn mức giá trị:** kiểm tra `SubmittedById ≠ ApprovedById`, hạn mức theo vai trò (bảng `ApprovalLimits`, Admin = 0 = không giới hạn), bọc Submit/Approve trong transaction và chống double-click bằng RowVersion; trang quản trị hạn mức tại `/Users/ApprovalLimits`.
 - [x] **2.5 Quản lý lô/serial và hạn sử dụng:** `Item.IsLotTracked`, bảng `ItemLots`, `LotId` trên dòng chứng từ và sổ cái; xuất gợi ý FEFO; lô quá hạn **cảnh báo nhưng vẫn cho xuất**; **giá vốn giữ bình quân theo kho** (D028) — lô chỉ phục vụ truy xuất nguồn gốc và hạn dùng; thêm view `vw_LotExpiry`, cột lô trong Excel, 14 test mới (tổng 62). **Rà soát sau (D034):** thành phẩm cũng quản lý lô — mỗi lệnh hoàn thành sinh 1 lô thành phẩm mang số lệnh; chỉ tạo lô đầu ra khi thành phẩm bật quản lý lô; chống race tạo lô trùng; phiếu xuất dầu seed gán lô quá hạn để ghi sổ được; +6 test (tổng 77).
 - [x] **2.6 Giá thành đầy đủ:** NVL + nhân công + khấu hao + chi phí sản xuất chung; bảng `ProductionCosts`/`ProductionCostRates`, ghi nhận chi phí trên trang lệnh, chốt tổng giá thành và đơn giá khi hoàn thành; view `vw_ProductionCost`; 9 test mới (tổng 71).
-- [ ] **2.8 Khung chứng từ in ký & lưu trữ đối chiếu (7–9 ngày):** hồ sơ công ty theo khoảng hiệu lực (`CompanyProfiles`) + phòng ban hiệu lực theo thời gian; thư viện mẫu chứng từ cấu hình khối chữ ký và clone được (tham chiếu mẫu thật `docs/references/hoadonmau.png` — phiếu xuất kho kiêm vận chuyển nội bộ mẫu 03XKNB0/002); view in A4; đính kèm scan bản ký + cảnh báo khi duyệt chưa có scan; trang lưu trữ tra cứu đối chiếu hằng năm. Chi tiết: [`docs/PLAN-2.8-ChungTuInKy.md`](PLAN-2.8-ChungTuInKy.md).
+- [x] **2.8 Khung chứng từ in ký & lưu trữ đối chiếu:** hồ sơ công ty theo khoảng hiệu lực (`CompanyProfiles`) + phòng ban/chức danh theo thời gian (`Departments`, `UserDepartments`); thư viện mẫu in 7 section JSON (`DocumentTemplates`) sửa/clone/đặt mặc định; in A4 theo mẫu, có watermark nháp và nhiều liên; phiếu xuất kho kiêm vận chuyển nội bộ 03XKNB0/002 với 5 khối chữ ký + ô đóng dấu; đính kèm scan PDF/JPG/PNG ≤ 10 MB ngoài `wwwroot`, cảnh báo khi duyệt thiếu scan nhưng vẫn cho duyệt (D031); trang `/Archive` lọc loại/năm/trạng thái/có-scan/từ khóa + CSV; view `vw_DocumentArchive`; 14 test mới (tổng 91); ảnh demo 37–44.
 - [ ] **2.9 Bán hàng & hóa đơn (5–7 ngày):** khách hàng, đơn hàng bán, phiếu xuất bán, hóa đơn GTGT/bán hàng đủ trường pháp lý (MST người mua, hình thức thanh toán, thuế suất, tiền bằng chữ, số hóa đơn liên tục) in đúng quy cách NĐ 123/2020; tích hợp hóa đơn điện tử qua nhà cung cấp để Giai đoạn 4.
 
 ## Giai đoạn 3 — Dữ liệu & AI (2–3 tháng)

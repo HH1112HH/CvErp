@@ -98,6 +98,28 @@ public static class UiText
         _ => "text-bg-primary"
     };
 
+    public static string TemplateKindLabel(DocumentTemplateKind kind) => kind switch
+    {
+        DocumentTemplateKind.StockReceipt => "Phiếu nhập kho",
+        DocumentTemplateKind.StockIssue => "Phiếu xuất kho",
+        DocumentTemplateKind.StockTransfer => "Phiếu điều chuyển kho",
+        DocumentTemplateKind.MaterialIssue => "Phiếu cấp phát vật tư",
+        DocumentTemplateKind.ProductionOrder => "Lệnh sản xuất",
+        DocumentTemplateKind.InvoiceVat => "Hóa đơn GTGT",
+        DocumentTemplateKind.InvoiceSales => "Hóa đơn bán hàng",
+        _ => kind.ToString()
+    };
+
+    public static string AttachmentTypeLabel(AttachmentDocumentType type) => type switch
+    {
+        AttachmentDocumentType.StockDocument => "Chứng từ kho",
+        AttachmentDocumentType.MaterialIssue => "Phiếu cấp phát",
+        AttachmentDocumentType.ProductionOrder => "Lệnh sản xuất",
+        AttachmentDocumentType.SalesOrder => "Đơn bán hàng",
+        AttachmentDocumentType.Invoice => "Hóa đơn",
+        _ => type.ToString()
+    };
+
     public static string ItemTypeLabel(ItemType type) => type switch
     {
         ItemType.RawMaterial => "Nguyên vật liệu",
@@ -142,6 +164,9 @@ public static class UiText
         "COMPLETE" => "Hoàn thành",
         "SEED" => "Khởi tạo dữ liệu",
         "IMPORT" => "Nhập Excel",
+        "UPLOAD" => "Tải tệp",
+        "DELETE" => "Xóa",
+        "CLONE" => "Sao chép",
         _ => action
     };
 
@@ -158,6 +183,11 @@ public static class UiText
         "Warehouse" => "Kho hàng",
         "Supplier" => "Nhà cung cấp",
         "Bom" => "Định mức BOM",
+        "CompanyProfile" => "Hồ sơ công ty",
+        "Department" => "Phòng ban",
+        "UserDepartment" => "Phân công chức danh",
+        "DocumentTemplate" => "Mẫu chứng từ",
+        "DocumentAttachment" => "Tệp đính kèm",
         _ => entity ?? "—"
     };
 

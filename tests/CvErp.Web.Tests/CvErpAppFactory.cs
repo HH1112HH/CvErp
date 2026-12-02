@@ -27,6 +27,10 @@ public sealed class CvErpAppFactory : WebApplicationFactory<Program>
         // Test chủ động gọi NotificationService thay vì để job nền quét,
         // tránh thông báo xuất hiện lệch thời điểm giữa các test.
         Environment.SetEnvironmentVariable("LowStockAlerts__Enabled", "false");
+
+        // Tệp đính kèm của test ghi vào thư mục tạm, không làm bẩn repo.
+        Environment.SetEnvironmentVariable("Attachments__RootPath",
+            Path.Combine(Path.GetTempPath(), "cverp-attachments-test"));
     }
 
     public static string SqlServer =>

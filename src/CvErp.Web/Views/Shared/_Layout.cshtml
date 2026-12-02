@@ -84,6 +84,9 @@
                 <a class="@NavClass("Stock")" asp-controller="Stock" asp-action="Index">
                     <i class="bi bi-boxes"></i><span>Tồn kho &amp; thẻ kho</span>
                 </a>
+                <a class="@NavClass("Archive")" asp-controller="Archive" asp-action="Index">
+                    <i class="bi bi-archive"></i><span>Lưu trữ &amp; đối chiếu</span>
+                </a>
             </div>
             <div class="nav-group">
                 <div class="nav-heading">Sản xuất</div>
@@ -132,6 +135,15 @@
                         </a>
                         <a class="@NavClass("Users", "ApprovalLimits")" asp-controller="Users" asp-action="ApprovalLimits">
                             <i class="bi bi-shield-lock"></i><span>Hạn mức duyệt</span>
+                        </a>
+                        <a class="@NavClass("CompanyProfiles")" asp-controller="CompanyProfiles" asp-action="Index">
+                            <i class="bi bi-building-gear"></i><span>Hồ sơ công ty</span>
+                        </a>
+                        <a class="@NavClass("Departments")" asp-controller="Departments" asp-action="Index">
+                            <i class="bi bi-diagram-2"></i><span>Phòng ban &amp; chức danh</span>
+                        </a>
+                        <a class="@NavClass("DocumentTemplates")" asp-controller="DocumentTemplates" asp-action="Index">
+                            <i class="bi bi-file-earmark-ruled"></i><span>Mẫu chứng từ</span>
                         </a>
                     }
                 </div>
@@ -200,6 +212,13 @@
             {
                 <div class="alert alert-success alert-dismissible fade show app-alert" role="alert">
                     <i class="bi bi-check-circle-fill me-2"></i>@success
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+                </div>
+            }
+            @if (TempData["Warning"] is string warning)
+            {
+                <div class="alert alert-warning alert-dismissible fade show app-alert" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>@warning
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
                 </div>
             }

@@ -1,6 +1,6 @@
 # PLAN 2.8 — Khung chứng từ in ký & lưu trữ đối chiếu (kèm 2.9 Bán hàng & hóa đơn)
 
-> **Trạng thái:** thiết kế đã chốt (D031, 02/12/2026) — chưa triển khai.
+> **Trạng thái:** 2.8 **đã triển khai xong** (D035, 02/12/2026); 2.9 là bước tiếp theo.
 > **Thứ tự thực hiện:** 2.5 → 2.6 → **2.8** → 2.9.
 > **Mẫu tham chiếu thực tế:** [`docs/references/hoadonmau.png`](references/hoadonmau.png).
 

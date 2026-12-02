@@ -38,7 +38,8 @@
         {
             <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@document.Id"><i class="bi bi-pencil me-1"></i>Sửa</a>
         }
-        <button class="btn btn-outline-primary" type="button" onclick="window.print()"><i class="bi bi-printer me-1"></i>In</button>
+        <a class="btn btn-outline-primary" asp-controller="Print" asp-action="StockDocument" asp-route-id="@document.Id"
+           target="_blank"><i class="bi bi-printer me-1"></i>In A4</a>
     </div>
 </div>
 
@@ -69,6 +70,14 @@
         <div class="text-muted-sm">@UiText.Qty(totalQuantity) đơn vị vật tư</div>
     </div>
 </div>
+
+@await Html.PartialAsync("_AttachmentPanel", new AttachmentPanelViewModel
+{
+    DocumentType = AttachmentDocumentType.StockDocument,
+    DocumentId = document.Id,
+    Attachments = Model.Attachments,
+    IsAdmin = isAdmin
+})
 
 <div class="row g-3">
     <div class="col-xl-8">

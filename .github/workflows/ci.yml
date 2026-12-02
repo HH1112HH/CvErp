@@ -60,7 +60,8 @@ jobs:
             'vw_StockMovement',
             'vw_OutputMonthly',
             'vw_LotExpiry',
-            'vw_ProductionCost'
+            'vw_ProductionCost',
+            'vw_DocumentArchive'
           )
           foreach ($view in $views) {
             $count = sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.$view;"

@@ -1,0 +1,38 @@
+@model DocumentTemplateCloneModel
+@{
+    ViewData["Title"] = "Clone mẫu chứng từ";
+    ViewData["Subtitle"] = "Tạo mẫu mới kế thừa toàn bộ 7 section cấu hình.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Clone mẫu @Model.SourceCode</h2>
+        <p class="page-subtitle">@Model.SourceName</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Edit" asp-route-id="@Model.SourceId"><i class="bi bi-arrow-left me-1"></i>Quay lại mẫu nguồn</a>
+    </div>
+</div>
+
+<form method="post" asp-action="Clone" class="form-section" style="max-width:720px">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="SourceId" />
+    <input type="hidden" asp-for="SourceCode" />
+    <input type="hidden" asp-for="SourceName" />
+    <div asp-validation-summary="All" class="alert alert-danger py-2 small validation-summary"></div>
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label asp-for="NewCode" class="form-label required"></label>
+            <input asp-for="NewCode" class="form-control text-uppercase" />
+            <span asp-validation-for="NewCode" class="text-danger small"></span>
+        </div>
+        <div class="col-md-8">
+            <label asp-for="NewName" class="form-label required"></label>
+            <input asp-for="NewName" class="form-control" />
+            <span asp-validation-for="NewName" class="text-danger small"></span>
+        </div>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-copy me-1"></i>Tạo bản sao</button>
+        <a class="btn btn-light" asp-action="Index">Hủy</a>
+    </div>
+</form>

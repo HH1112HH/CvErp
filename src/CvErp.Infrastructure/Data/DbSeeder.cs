@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CvErp.Infrastructure.Data;
 
 /// <summary>Khởi tạo dữ liệu mẫu cho nhà máy kéo sợi (Vinatex Phú Hưng — KCN Phú Bài, Huế).</summary>
-public class DbSeeder
+public partial class DbSeeder
 {
     private readonly AppDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
@@ -43,12 +43,17 @@ public class DbSeeder
         await SeedApprovalLimitsAsync();
         await SeedProductionCostRatesAsync();
 
+        // Các danh mục nền của 2.8 cũng phải được bổ sung vào database demo cũ.
+        await SeedIdentityAsync();
+        await SeedCompanyProfilesAsync();
+        await SeedDepartmentsAsync();
+        await SeedDocumentTemplatesAsync();
+
         if (await _db.Items.AnyAsync())
         {
             return;
         }
 
-        await SeedIdentityAsync();
         await SeedMasterDataAsync();
         await SeedOpeningStockAsync();
         await SeedInventoryDocumentsAsync();

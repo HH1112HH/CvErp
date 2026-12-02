@@ -19,15 +19,17 @@ public class ProductionOrdersController : BaseController
     private readonly WorkflowService _workflow;
     private readonly ProductionService _production;
     private readonly AuditService _audit;
+    private readonly AttachmentService _attachments;
 
     public ProductionOrdersController(AppDbContext db, NumberSequenceService numbers, WorkflowService workflow,
-        ProductionService production, AuditService audit)
+        ProductionService production, AuditService audit, AttachmentService attachments)
     {
         _db = db;
         _numbers = numbers;
         _workflow = workflow;
         _production = production;
         _audit = audit;
+        _attachments = attachments;
     }
 
     public async Task<IActionResult> Index(ProductionOrderStatus? status, string? search, DateOnly? from, DateOnly? to,
@@ -120,6 +122,7 @@ public class ProductionOrdersController : BaseController
         return View(new ProductionOrderDetailsViewModel
         {
             Order = order,
+            Attachments = await _attachments.ListAsync(AttachmentDocumentType.ProductionOrder, id),
             Requirements = requirements,
             UserNames = users,
             MaterialIssues = order.MaterialIssues.OrderByDescending(x => x.IssueDate).ToList(),
@@ -286,8 +289,16 @@ public class ProductionOrdersController : BaseController
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id)
     {
-        await _workflow.ApproveProductionOrderAsync(id, CurrentUser);
-        Success("Đã phê duyệt lệnh sản xuất. Bộ phận sản xuất có thể cấp phát vật tư.");
+        var result = await _workflow.ApproveProductionOrderAsync(id, CurrentUser);
+        if (result.MissingSignatureScan)
+        {
+            Warning("Đã phê duyệt nhưng lệnh sản xuất chưa có bản scan bản giấy đã ký.");
+        }
+        else
+        {
+            Success("Đã phê duyệt lệnh sản xuất. Bộ phận sản xuất có thể cấp phát vật tư.");
+        }
+
         return RedirectToAction(nameof(Details), new { id });
     }
 

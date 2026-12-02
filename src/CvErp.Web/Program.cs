@@ -16,6 +16,13 @@ CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("vi-VN");
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Tệp đính kèm nằm ngoài wwwroot và được phục vụ qua controller có xác thực.
+if (string.IsNullOrWhiteSpace(builder.Configuration["Attachments:RootPath"]))
+{
+    builder.Configuration["Attachments:RootPath"] =
+        Path.Combine(builder.Environment.ContentRootPath, "App_Data", "attachments");
+}
+
 builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.Configure<LowStockAlertOptions>(

@@ -20,9 +20,10 @@ public class StockDocumentsController : BaseController
     private readonly InventoryService _inventory;
     private readonly AuditService _audit;
     private readonly LotService _lots;
+    private readonly AttachmentService _attachments;
 
     public StockDocumentsController(AppDbContext db, NumberSequenceService numbers, WorkflowService workflow,
-        InventoryService inventory, AuditService audit, LotService lots)
+        InventoryService inventory, AuditService audit, LotService lots, AttachmentService attachments)
     {
         _db = db;
         _numbers = numbers;
@@ -30,6 +31,7 @@ public class StockDocumentsController : BaseController
         _inventory = inventory;
         _audit = audit;
         _lots = lots;
+        _attachments = attachments;
     }
 
     public async Task<IActionResult> Index(StockDocumentType? type, DocumentStatus? status, string? search,
@@ -112,7 +114,12 @@ public class StockDocumentsController : BaseController
             document.PostedById, document.CancelledById
         });
 
-        return View(new StockDocumentDetailsViewModel { Document = document, UserNames = users });
+        return View(new StockDocumentDetailsViewModel
+        {
+            Document = document,
+            UserNames = users,
+            Attachments = await _attachments.ListAsync(AttachmentDocumentType.StockDocument, id)
+        });
     }
 
     [Authorize(Roles = "Administrator,Warehouse,Purchasing")]
@@ -329,8 +336,16 @@ public class StockDocumentsController : BaseController
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id)
     {
-        await _workflow.ApproveStockDocumentAsync(id, CurrentUser);
-        Success("Đã phê duyệt chứng từ. Thủ kho có thể ghi sổ.");
+        var result = await _workflow.ApproveStockDocumentAsync(id, CurrentUser);
+        if (result.MissingSignatureScan)
+        {
+            Warning("Đã phê duyệt nhưng chứng từ chưa có bản scan bản giấy đã ký. Hãy tải bản scan để đủ hồ sơ đối chiếu.");
+        }
+        else
+        {
+            Success("Đã phê duyệt chứng từ. Thủ kho có thể ghi sổ.");
+        }
+
         return RedirectToAction(nameof(Details), new { id });
     }
 

@@ -42,7 +42,8 @@
         {
             <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@order.Id"><i class="bi bi-pencil me-1"></i>Sửa</a>
         }
-        <button class="btn btn-outline-primary" type="button" onclick="window.print()"><i class="bi bi-printer me-1"></i>In lệnh</button>
+        <a class="btn btn-outline-primary" asp-controller="Print" asp-action="ProductionOrder" asp-route-id="@order.Id"
+           target="_blank"><i class="bi bi-printer me-1"></i>In lệnh</a>
     </div>
 </div>
 
@@ -74,6 +75,14 @@
         </div>
     </div>
 </div>
+
+@await Html.PartialAsync("_AttachmentPanel", new AttachmentPanelViewModel
+{
+    DocumentType = AttachmentDocumentType.ProductionOrder,
+    DocumentId = order.Id,
+    Attachments = Model.Attachments,
+    IsAdmin = User.IsInRole(AppRoles.Administrator)
+})
 
 <div class="card mb-3">
     <div class="card-body">

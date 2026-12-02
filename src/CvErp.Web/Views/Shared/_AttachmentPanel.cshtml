@@ -1,0 +1,92 @@
+@model AttachmentPanelViewModel
+@{
+    string Size(long bytes) => bytes >= 1024 * 1024
+        ? $"{bytes / 1024.0 / 1024.0:0.0} MB"
+        : $"{Math.Max(1, bytes / 1024)} KB";
+    var icon = (string contentType) => contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+        ? "bi-file-earmark-image"
+        : "bi-file-earmark-pdf";
+}
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-paperclip me-1"></i>Tệp đính kèm &amp; bản scan ký</span>
+        @if (Model.Attachments.Any(x => x.IsSignatureScan))
+        {
+            <span class="badge text-bg-success"><i class="bi bi-patch-check me-1"></i>Đã có bản scan ký</span>
+        }
+        else
+        {
+            <span class="badge text-bg-warning">Chưa có bản scan ký</span>
+        }
+    </div>
+    <div class="card-body">
+        @if (Model.Attachments.Count > 0)
+        {
+            <div class="list-group list-group-flush mb-3">
+                @foreach (var attachment in Model.Attachments)
+                {
+                    <div class="list-group-item d-flex align-items-center justify-content-between px-0">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi @icon(attachment.ContentType) fs-5 text-primary"></i>
+                            <div>
+                                <div class="fw-semibold">@attachment.FileName</div>
+                                <div class="text-muted-sm">
+                                    @Size(attachment.FileSize) · @UiText.DateTimeLocal(attachment.UploadedAt)
+                                    @if (attachment.IsSignatureScan)
+                                    {
+                                        <span class="badge text-bg-success ms-1">Bản scan ký</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                        <div class="d-flex gap-1">
+                            <a class="btn btn-sm btn-outline-primary" asp-controller="Attachments" asp-action="Download"
+                               asp-route-id="@attachment.Id" target="_blank">
+                                <i class="bi bi-download me-1"></i>Tải
+                            </a>
+                            @if (Model.IsAdmin)
+                            {
+                                <form method="post" asp-controller="Attachments" asp-action="Delete"
+                                      onsubmit="return confirm('Xóa tệp @attachment.FileName?');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@attachment.Id" />
+                                    <input type="hidden" name="documentType" value="@Model.DocumentType" />
+                                    <input type="hidden" name="documentId" value="@Model.DocumentId" />
+                                    <button class="btn btn-sm btn-light text-danger" type="submit"><i class="bi bi-trash"></i></button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="text-muted-sm">Chưa có tệp nào. Tải bản scan giấy đã ký để hoàn tất hồ sơ đối chiếu.</p>
+        }
+
+        <form method="post" asp-controller="Attachments" asp-action="Upload" enctype="multipart/form-data">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="documentType" value="@Model.DocumentType" />
+            <input type="hidden" name="documentId" value="@Model.DocumentId" />
+            <div class="row g-2 align-items-end">
+                <div class="col-md-7">
+                    <label class="form-label" for="attachmentFile-@Model.DocumentId">Tệp đính kèm</label>
+                    <input id="attachmentFile-@Model.DocumentId" type="file" name="file" class="form-control"
+                           accept=".pdf,.jpg,.jpeg,.png" required />
+                    <div class="text-muted-sm mt-1">PDF/JPG/PNG, tối đa 10 MB.</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="isSignatureScan" value="true"
+                               id="scan-@Model.DocumentId" checked />
+                        <label class="form-check-label" for="scan-@Model.DocumentId">Bản scan đã ký</label>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-primary w-100" type="submit"><i class="bi bi-upload me-1"></i>Tải lên</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
