@@ -117,7 +117,35 @@ public class LotService
             CreatedAt = DateTime.UtcNow
         };
         _db.ItemLots.Add(lot);
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Hai phiếu nhập đồng thời cùng tạo một số lô mới: unique index
+            // (ItemId, LotNumber) vừa chặn lô thứ hai — đọc lại lô đã được tạo.
+            _db.Entry(lot).State = EntityState.Detached;
+            var raced = await _db.ItemLots.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.ItemId == itemId && x.LotNumber == normalized, cancellationToken);
+            if (raced is null)
+            {
+                throw;
+            }
+
+            if (raced.ExpiryDate is null && expiryDate is not null)
+            {
+                var tracked = await _db.ItemLots.FirstOrDefaultAsync(x => x.Id == raced.Id, cancellationToken);
+                if (tracked is not null && tracked.ExpiryDate is null)
+                {
+                    tracked.ExpiryDate = expiryDate;
+                    await _db.SaveChangesAsync(cancellationToken);
+                }
+            }
+
+            return raced;
+        }
+
         return lot;
     }
 }

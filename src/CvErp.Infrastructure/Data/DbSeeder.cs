@@ -177,14 +177,14 @@ public class DbSeeder
         AddItem("STRAP", "Dây đai kiện", "m", "Bao bì", ItemType.RawMaterial, 5_000, 4_000);
 
         // Thành phẩm sợi
-        AddItem("CVCM-30", "Sợi CVCM Ne 30", "kg", "Sợi cotton", ItemType.FinishedGood, 8_000, 82_000);
-        AddItem("CVCD-30", "Sợi CVCD Ne 30", "kg", "Sợi cotton", ItemType.FinishedGood, 6_000, 84_000);
-        AddItem("TCCM-30", "Sợi TCCM Ne 30", "kg", "Sợi pha", ItemType.FinishedGood, 6_000, 76_000);
-        AddItem("TCCD-30", "Sợi TCCD Ne 30", "kg", "Sợi pha", ItemType.FinishedGood, 6_000, 78_000);
-        AddItem("RECY-30", "Sợi Recycled Ne 30", "kg", "Sợi tái chế", ItemType.FinishedGood, 5_000, 68_000);
-        AddItem("CVCM-26", "Sợi CVCM Ne 26", "kg", "Sợi cotton", ItemType.FinishedGood, 4_000, 80_000);
-        AddItem("TCCM-26", "Sợi TCCM Ne 26", "kg", "Sợi pha", ItemType.FinishedGood, 4_000, 74_000);
-        AddItem("RECY-26", "Sợi Recycled Ne 26", "kg", "Sợi tái chế", ItemType.FinishedGood, 4_000, 66_000);
+        AddItem("CVCM-30", "Sợi CVCM Ne 30", "kg", "Sợi cotton", ItemType.FinishedGood, 8_000, 82_000, true);
+        AddItem("CVCD-30", "Sợi CVCD Ne 30", "kg", "Sợi cotton", ItemType.FinishedGood, 6_000, 84_000, true);
+        AddItem("TCCM-30", "Sợi TCCM Ne 30", "kg", "Sợi pha", ItemType.FinishedGood, 6_000, 76_000, true);
+        AddItem("TCCD-30", "Sợi TCCD Ne 30", "kg", "Sợi pha", ItemType.FinishedGood, 6_000, 78_000, true);
+        AddItem("RECY-30", "Sợi Recycled Ne 30", "kg", "Sợi tái chế", ItemType.FinishedGood, 5_000, 68_000, true);
+        AddItem("CVCM-26", "Sợi CVCM Ne 26", "kg", "Sợi cotton", ItemType.FinishedGood, 4_000, 80_000, true);
+        AddItem("TCCM-26", "Sợi TCCM Ne 26", "kg", "Sợi pha", ItemType.FinishedGood, 4_000, 74_000, true);
+        AddItem("RECY-26", "Sợi Recycled Ne 26", "kg", "Sợi tái chế", ItemType.FinishedGood, 4_000, 66_000, true);
 
         _db.Items.AddRange(_items.Values);
 
@@ -335,14 +335,15 @@ public class DbSeeder
 
             // Tồn đầu kỳ chia 2 lô: lô A hạn ngắn (dầu bôi trơn đã quá hạn để demo
             // cảnh báo FEFO), lô B hạn dài. Số lượng cộng lại đúng bằng tồn đầu kỳ.
+            // Thành phẩm sợi cũng quản lý lô để truy xuất nguồn gốc nhưng không
+            // có hạn sử dụng.
             var firstQuantity = decimal.Round(qty * 0.6m, 4);
             var secondQuantity = qty - firstQuantity;
-            var firstExpiry = item.Code == "OIL-SP"
-                ? openingDate.AddMonths(6)
-                : openingDate.AddMonths(12);
-            var secondExpiry = item.Code == "OIL-SP"
-                ? openingDate.AddMonths(18)
-                : openingDate.AddMonths(18);
+            var isFinishedGood = item.Type == ItemType.FinishedGood;
+            DateOnly? firstExpiry = isFinishedGood ? null
+                : item.Code == "OIL-SP" ? openingDate.AddMonths(6) : openingDate.AddMonths(12);
+            DateOnly? secondExpiry = isFinishedGood ? null
+                : item.Code == "OIL-SP" ? openingDate.AddMonths(18) : openingDate.AddMonths(18);
 
             var firstLot = CreateLot(item, $"LOT-{item.Code}-OPEN-A", openingDate, firstExpiry,
                 "Tồn đầu kỳ - lô A");
@@ -454,7 +455,9 @@ public class DbSeeder
             }, DocumentStatus.Posted, _warehouse, _warehouse, _manager, _warehouse,
             "Xuất vật tư đóng gói cho xưởng mẫu");
 
-        // Phiếu xuất đã duyệt, chờ thủ kho ghi sổ.
+        // Phiếu xuất đã duyệt, chờ thủ kho ghi sổ. Lô của dòng dầu bôi trơn
+        // được gán ở cuối quá trình seed (SeedExpiredLotDemoAsync) vì phải
+        // chọn lô còn tồn sau khi các phiếu cấp phát FEFO đã tiêu thụ xong.
         await AddStockDocumentAsync(StockDocumentType.Issue, _today.AddDays(-2),
             "NVL", null, null, new (string ItemCode, decimal Qty, string? Note)[]
             {
@@ -580,11 +583,31 @@ public class DbSeeder
             }, DocumentStatus.Posted, _purchasing, _purchasing, _manager, _warehouse,
             "Nhập lô dầu đã quá hạn (demo cảnh báo)");
 
+        ItemLot? expiredLot = null;
         foreach (var line in document.Lines)
         {
             if (line.Lot is not null)
             {
                 line.Lot.ExpiryDate = _today.AddDays(-1);
+                expiredLot = line.Lot;
+            }
+        }
+
+        // Gán lô quá hạn cho phiếu xuất dầu đã duyệt (PX-...) để thủ kho ghi sổ
+        // được ngay trong demo; ghi sổ sẽ kèm cảnh báo "lô quá hạn vẫn cho xuất".
+        if (expiredLot is not null)
+        {
+            var oilIssueLine = await _db.StockDocumentLines
+                .Include(x => x.StockDocument)
+                .Where(x => x.ItemId == _items["OIL-SP"].Id
+                            && x.StockDocument!.Type == StockDocumentType.Issue
+                            && x.StockDocument.Status == DocumentStatus.Approved
+                            && x.StockDocument.DocumentNo.StartsWith("PX-"))
+                .OrderByDescending(x => x.Id)
+                .FirstOrDefaultAsync();
+            if (oilIssueLine is not null)
+            {
+                oilIssueLine.LotId = expiredLot.Id;
             }
         }
 

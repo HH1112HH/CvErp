@@ -213,20 +213,27 @@ public class ProductionService
         var today = DateOnly.FromDateTime(DateTime.Today);
 
         // Mỗi lần hoàn thành lệnh sinh một lô thành phẩm mang số lệnh để
-        // truy xuất nguồn gốc (phục vụ SPC theo lô ở giai đoạn sau).
-        var outputLot = await _db.ItemLots.FirstOrDefaultAsync(
-            x => x.ItemId == order.FinishedGoodItemId && x.LotNumber == order.OrderNo);
-        if (outputLot is null)
+        // truy xuất nguồn gốc (phục vụ SPC theo lô ở giai đoạn sau) — chỉ khi
+        // thành phẩm có bật quản lý lô; ngược lại không gán lô để giữ nguyên
+        // quy tắc "vật tư không quản lý lô không được gán lô" (D032).
+        var finishedItem = order.FinishedGoodItem!;
+        ItemLot? outputLot = null;
+        if (finishedItem.IsLotTracked)
         {
-            outputLot = new ItemLot
+            outputLot = await _db.ItemLots.FirstOrDefaultAsync(
+                x => x.ItemId == order.FinishedGoodItemId && x.LotNumber == order.OrderNo);
+            if (outputLot is null)
             {
-                ItemId = order.FinishedGoodItemId,
-                LotNumber = order.OrderNo,
-                ReceivedDate = today,
-                Note = $"Thành phẩm của lệnh {order.OrderNo}",
-                CreatedAt = now
-            };
-            _db.ItemLots.Add(outputLot);
+                outputLot = new ItemLot
+                {
+                    ItemId = order.FinishedGoodItemId,
+                    LotNumber = order.OrderNo,
+                    ReceivedDate = today,
+                    Note = $"Thành phẩm của lệnh {order.OrderNo}",
+                    CreatedAt = now
+                };
+                _db.ItemLots.Add(outputLot);
+            }
         }
 
         _db.ProductionOutputs.Add(new ProductionOutput
@@ -253,6 +260,9 @@ public class ProductionService
                 Type = InventoryTransactionType.ProductionReceipt,
                 Quantity = goodQuantity,
                 UnitCost = unitCost,
+                // Amount chốt bằng tổng giá thành (không nhân lại Quantity × UnitCost
+                // đã làm tròn) để sổ cái giữ nguyên tổng giá trị chính xác;
+                // sai số làm tròn tối đa vài phần nghìn.
                 Amount = totalCost,
                 Lot = outputLot,
                 ReferenceType = ReferenceType.ProductionOrder,

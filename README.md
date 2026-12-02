@@ -210,6 +210,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Định mức chi phí theo đơn vị sản lượng cho từng loại chi phí</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/35-finished-goods-lot-issue.png" alt="Xuất thành phẩm theo lô FEFO" />
+      <br /><sub>Thành phẩm sợi quản lý lô: xuất kho gợi ý lô theo FEFO (tồn đầu kỳ + lô theo lệnh sản xuất)</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/36-posted-expired-lot-warning.png" alt="Cảnh báo lô quá hạn khi ghi sổ" />
+      <br /><sub>Ghi sổ xuất lô quá hạn: vẫn cho ghi sổ, cảnh báo + audit ghi lô quá hạn</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -502,7 +512,7 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 - 60 lệnh sản xuất = 12 tháng × 5 dòng sợi; tháng hiện tại có đủ 5 trạng thái (Nháp → Chờ duyệt → Đã duyệt → Đang sản xuất → Hoàn thành).
 - 31 chứng từ kho (27 phiếu nhập đã ghi sổ — gồm 1 phiếu nhập lô dầu quá hạn demo, 1 phiếu nhập chờ duyệt, 1 phiếu xuất đã duyệt, 1 phiếu xuất đã ghi sổ, 1 phiếu điều chuyển đã ghi sổ).
 - 58 phiếu cấp phát vật tư (57 đã ghi sổ, 1 chờ duyệt), 56 phiếu ghi nhận sản lượng.
-- 148 lô vật tư (xơ cotton/polyester/dầu) với hạn sử dụng; các lô được cấp phát theo FEFO, còn 1 lô dầu bôi trơn đã quá hạn 200 kg để demo cảnh báo.
+- 148 lô vật tư (xơ cotton/polyester/dầu) với hạn sử dụng; các lô được cấp phát theo FEFO, còn 1 lô dầu bôi trơn đã quá hạn 200 kg để demo cảnh báo. **8 mặt hàng sợi thành phẩm cũng quản lý lô**: tồn đầu kỳ kho TP chia 2 lô mỗi mặt hàng và mỗi lệnh hoàn thành sinh 1 lô mang số lệnh (56 lô LSX-xxxx).
 - 171 khoản chi phí vận hành (nhân công/khấu hao/chi phí chung) cho 57 lệnh đã hoặc đang sản xuất; 3 định mức chi phí (4.500 / 2.000 / 1.800 đ/kg). Lệnh LSX-2026-0001 có giá thành đầy đủ ~13,2 tỷ đ (11,56 tỷ NVL + 1,64 tỷ vận hành).
 - Khoảng 606 giao dịch sổ cái kho, tổng sản lượng tốt 12 tháng khoảng 10.973 tấn.
 - 1 vật tư dưới định mức theo tổng tồn (dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
@@ -525,13 +535,12 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-71 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
-
+77 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**.
 
 Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 8 view, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
@@ -561,7 +570,7 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Quản lý lô: lập phiếu xuất COT-VN → danh sách lô tự chọn FEFO; đổi sang OIL-SP → lô quá hạn được chọn kèm cảnh báo đỏ; lưu → trình duyệt → manager duyệt → kho ghi sổ thành công; tồn lô giảm 200 → 190 kg và audit log ghi "lô quá hạn".
 - Nhập kho: chọn vật tư quản lý lô → ô Số lô bắt buộc, Hạn dùng tùy chọn; lưu nháp thành công.
 - Nhập Excel phiếu nhập: file mẫu có cột Số lô/Hạn dùng; dòng thiếu lô của vật tư quản lý lô bị báo lỗi theo số dòng.
-- Kiểm tra `vw_LotExpiry`: 77 dòng tồn lô, cờ quá hạn/sắp hết hạn đúng với lô dầu demo.
+- Kiểm tra `vw_LotExpiry`: 91 dòng tồn lô (19 NVL + 72 thành phẩm; số dòng dao động nhẹ theo yếu tố ngẫu nhiên của seed), không còn dòng nào của vật tư không quản lý lô, cờ quá hạn/sắp hết hạn đúng với lô dầu demo.
 - Giá thành đầy đủ: mở lệnh hoàn thành → thấy cơ cấu NVL + nhân công + khấu hao + chi phí chung và giá thành/đơn vị; mở lệnh đang sản xuất → ghi nhận thêm 1.000.000 đ nhân công, tổng giá thành tăng đúng; lệnh hoàn thành không còn nút ghi nhận/xóa chi phí.
 - Trang `/ProductionOrders/CostRates`: sửa 3 định mức chi phí, lưu thành công và audit log ghi `COST_RATE`.
 - `vw_ProductionCost`: 60 dòng lệnh, tổng giá thành = NVL + 3 cấu phần vận hành.
@@ -615,7 +624,7 @@ src/CvErp.Web/
 - Hạn mức duyệt hiện cấu hình **theo vai trò** (chưa theo từng người dùng, chi nhánh hoặc loại chứng từ).
 - Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
 - Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
-- Kiểm thử tự động phủ 71 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
+- Kiểm thử tự động phủ 77 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

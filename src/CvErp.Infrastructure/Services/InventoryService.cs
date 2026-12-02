@@ -185,8 +185,10 @@ public class InventoryService
             {
                 line.UnitCost = averageCost;
             }
-            else if (line.UnitCost <= 0)
+            else
             {
+                // Không còn tồn để suy giá bình quân: dùng đơn giá chuẩn,
+                // không tin đơn giá người dùng nhập (thống nhất với phiếu kho).
                 line.UnitCost = line.Item?.StandardCost ?? 0;
             }
 

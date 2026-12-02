@@ -299,6 +299,34 @@ public sealed class LotTrackingTests : IntegrationTestBase
         Assert.Contains("Hạn dùng", headers);
     }
 
+    [Fact]
+    public async Task SeededApprovedIssue_WaitingForPost_HasLotWithEnoughBalance()
+    {
+        // Phiếu xuất dầu "Đã duyệt, chờ thủ kho ghi sổ" phải có lô còn đủ tồn
+        // tại thời điểm demo — lô quá hạn được gán sau khi production đã tiêu
+        // thụ FEFO, ghi sổ sẽ kèm cảnh báo "lô quá hạn vẫn cho xuất".
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var oil = await db.Items.AsNoTracking().SingleAsync(x => x.Code == "OIL-SP");
+
+        var line = await db.StockDocumentLines.AsNoTracking()
+            .Include(x => x.Lot)
+            .Include(x => x.StockDocument)
+            .Where(x => x.ItemId == oil.Id
+                        && x.StockDocument!.Type == StockDocumentType.Issue
+                        && x.StockDocument.Status == DocumentStatus.Approved)
+            .SingleAsync();
+
+        Assert.NotNull(line.Lot);
+        Assert.True(line.Lot!.ExpiryDate < DateOnly.FromDateTime(DateTime.Today));
+
+        var balance = await db.InventoryTransactions.AsNoTracking()
+            .Where(t => t.LotId == line.LotId && t.WarehouseId == line.StockDocument!.WarehouseId)
+            .SumAsync(t => (decimal?)t.Quantity) ?? 0m;
+        Assert.True(balance >= line.Quantity,
+            $"Lô {line.Lot.LotNumber} chỉ còn {balance}, phiếu cần {line.Quantity}");
+    }
+
     private async Task<(Item Component, Item Finished, Warehouse Warehouse, int OrderId)>
         CreateApprovedOrderAsync(bool isLotTracked)
     {

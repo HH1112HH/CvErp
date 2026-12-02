@@ -39,7 +39,7 @@ powershell -File database\run-views.ps1 -Server '.\SQLEXPRESS' -Database 'CvErp'
 | `vw_ProductionOrderProgress` | Tiến độ lệnh, số ngày trễ, cờ trễ hạn | ProductionOrders, Items |
 | `vw_StockMovement` | Nhập–xuất–tồn theo tháng, có tồn cuối kỳ lũy kế | InventoryTransactions |
 | `vw_OutputMonthly` | Sản lượng tốt/lỗi theo tháng và sản phẩm, đơn giá thành | ProductionOutputs, ProductionOrders, Items |
-| `vw_LotExpiry` | Tồn theo lô, hạn sử dụng, cờ quá hạn/sắp hết hạn phục vụ FEFO | ItemLots, Items, Warehouses, InventoryTransactions |
+| `vw_LotExpiry` | Tồn theo lô, hạn sử dụng, cờ quá hạn/sắp hết hạn phục vụ FEFO — gồm cả lô thành phẩm (mỗi lệnh sản xuất = 1 lô) | ItemLots, Items, Warehouses, InventoryTransactions |
 | `vw_ProductionCost` | Giá thành đầy đủ theo lệnh: NVL + nhân công + khấu hao + chi phí chung, đơn giá thành | ProductionOrders, ProductionCosts, Items |
 
 ## Kiểm tra nhanh
