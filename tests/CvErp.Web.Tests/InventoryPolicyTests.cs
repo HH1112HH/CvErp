@@ -1,0 +1,265 @@
+using System.Net;
+using CvErp.Domain.Entities;
+using CvErp.Domain.Enums;
+using CvErp.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace CvErp.Web.Tests;
+
+/// <summary>Kiểm thử 3.2: ABC-XYZ, reorder point/EOQ và trang chính sách tồn kho.</summary>
+public sealed class InventoryPolicyTests : IntegrationTestBase
+{
+    public InventoryPolicyTests(CvErpAppFactory factory) : base(factory)
+    {
+    }
+
+    [Fact]
+    public async Task InventoryPolicyService_ComputesRopEoqAndReorderSuggestion()
+    {
+        await EnsureReportingViewsAsync();
+        var code = Unique("TST-ABC");
+        var warehouseCode = Unique("TST-ABC-W");
+        int itemId = 0;
+        int warehouseId = 0;
+
+        try
+        {
+            using (var scope = CreateScope())
+            {
+                var db = Db(scope);
+                var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+                var from = currentMonth.AddMonths(-24);
+
+                var item = new Item
+                {
+                    Code = code,
+                    Name = "Test ABC item",
+                    Unit = "kg",
+                    Category = "Test",
+                    Type = ItemType.RawMaterial,
+                    MinStock = 0,
+                    StandardCost = 100m,
+                    LeadTimeDays = 30,
+                    OrderingCost = 1_000_000m,
+                    HoldingCostRatePct = 20m,
+                    IsActive = true
+                };
+                var warehouse = new Warehouse
+                {
+                    Code = warehouseCode,
+                    Name = "Test ABC warehouse",
+                    Location = "Test",
+                    IsActive = true
+                };
+                db.Items.Add(item);
+                db.Warehouses.Add(warehouse);
+                await db.SaveChangesAsync();
+                itemId = item.Id;
+                warehouseId = warehouse.Id;
+
+                db.InventoryTransactions.Add(new InventoryTransaction
+                {
+                    TransactionDate = from,
+                    ItemId = item.Id,
+                    WarehouseId = warehouse.Id,
+                    Type = InventoryTransactionType.Opening,
+                    Quantity = 24_500m,
+                    UnitCost = 100m,
+                    Amount = 2_450_000m,
+                    ReferenceType = ReferenceType.Opening,
+                    ReferenceNo = "TEST-OPENING",
+                    CreatedById = TestUser.UserId,
+                    CreatedAt = DateTime.UtcNow
+                });
+                for (var index = 0; index < 24; index++)
+                {
+                    db.InventoryTransactions.Add(new InventoryTransaction
+                    {
+                        TransactionDate = from.AddMonths(index).AddDays(14),
+                        ItemId = item.Id,
+                        WarehouseId = warehouse.Id,
+                        Type = InventoryTransactionType.ProductionIssue,
+                        Quantity = -1_000m,
+                        UnitCost = 100m,
+                        Amount = -100_000m,
+                        ReferenceType = ReferenceType.ProductionOrder,
+                        ReferenceNo = "TEST-ISSUE",
+                        CreatedById = TestUser.UserId,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                await db.SaveChangesAsync();
+
+                var service = scope.ServiceProvider.GetRequiredService<InventoryPolicyService>();
+                var data = await service.GetOverviewAsync();
+                var row = data.Rows.Single(x => x.ItemCode == code);
+
+                var totalDays = Enumerable.Range(0, 24)
+                    .Sum(index => DateTime.DaysInMonth(from.AddMonths(index).Year, from.AddMonths(index).Month));
+                var expectedRop = Math.Ceiling(24_000m / totalDays * 30m);
+                var expectedEoq = (decimal)Math.Ceiling(Math.Sqrt(
+                    2d * 12_000d * 1_000_000d / (100d * 0.20d)));
+
+                Assert.Equal("X", row.XyzClass);
+                Assert.Equal(0m, row.DemandCv);
+                Assert.Equal(12_000m, row.AnnualDemand);
+                Assert.Equal(500m, row.OnHandQuantity);
+                Assert.Equal(0m, row.SafetyStock);
+                Assert.Equal(expectedRop, row.ReorderPoint);
+                Assert.Equal(expectedEoq, row.EconomicOrderQty);
+                Assert.Equal(expectedEoq, row.SuggestedOrderQty);
+                Assert.Equal("Cần đặt hàng", row.PolicyStatus);
+                Assert.True(row.NeedsReorder);
+                Assert.Equal(9, data.Matrix.Count);
+                Assert.Equal(data.Rows.Count, data.Matrix.Sum(x => x.ItemCount));
+            }
+        }
+        finally
+        {
+            await CleanupAsync(itemId, warehouseId);
+        }
+    }
+
+    [Fact]
+    public async Task InventoryPolicyService_ClassifiesXyzByCoefficientOfVariation()
+    {
+        await EnsureReportingViewsAsync();
+        var patterns = new Dictionary<string, decimal[]>
+        {
+            [Unique("TST-X")] = Enumerable.Repeat(1_000m, 24).ToArray(),
+            [Unique("TST-Y")] = Enumerable.Range(0, 24).Select(index => index % 2 == 0 ? 700m : 1_300m).ToArray(),
+            [Unique("TST-Z")] = Enumerable.Range(0, 24).Select(index => index % 2 == 0 ? 200m : 1_800m).ToArray()
+        };
+        var itemIds = new List<int>();
+        var warehouseIds = new List<int>();
+
+        try
+        {
+            using (var scope = CreateScope())
+            {
+                var db = Db(scope);
+                var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+                var from = currentMonth.AddMonths(-24);
+
+                foreach (var (code, demand) in patterns)
+                {
+                    var item = new Item
+                    {
+                        Code = code,
+                        Name = $"Test {code}",
+                        Unit = "kg",
+                        Category = "Test",
+                        Type = ItemType.RawMaterial,
+                        StandardCost = 10m,
+                        LeadTimeDays = 30,
+                        OrderingCost = 500_000m,
+                        HoldingCostRatePct = 20m,
+                        IsActive = true
+                    };
+                    var warehouse = new Warehouse
+                    {
+                        Code = Unique("TST-XYZ-W"),
+                        Name = "Test XYZ warehouse",
+                        Location = "Test",
+                        IsActive = true
+                    };
+                    db.Items.Add(item);
+                    db.Warehouses.Add(warehouse);
+                    await db.SaveChangesAsync();
+                    itemIds.Add(item.Id);
+                    warehouseIds.Add(warehouse.Id);
+
+                    for (var index = 0; index < 24; index++)
+                    {
+                        db.InventoryTransactions.Add(new InventoryTransaction
+                        {
+                            TransactionDate = from.AddMonths(index).AddDays(14),
+                            ItemId = item.Id,
+                            WarehouseId = warehouse.Id,
+                            Type = InventoryTransactionType.ProductionIssue,
+                            Quantity = -demand[index],
+                            UnitCost = 10m,
+                            Amount = -demand[index] * 10m,
+                            ReferenceType = ReferenceType.ProductionOrder,
+                            ReferenceNo = "TEST-XYZ",
+                            CreatedById = TestUser.UserId,
+                            CreatedAt = DateTime.UtcNow
+                        });
+                    }
+                }
+
+                await db.SaveChangesAsync();
+
+                var service = scope.ServiceProvider.GetRequiredService<InventoryPolicyService>();
+                var data = await service.GetOverviewAsync();
+
+                var x = data.Rows.Single(row => row.ItemCode == patterns.Keys.ElementAt(0));
+                var y = data.Rows.Single(row => row.ItemCode == patterns.Keys.ElementAt(1));
+                var z = data.Rows.Single(row => row.ItemCode == patterns.Keys.ElementAt(2));
+
+                Assert.Equal("X", x.XyzClass);
+                Assert.Equal("Y", y.XyzClass);
+                Assert.Equal("Z", z.XyzClass);
+                Assert.True(x.DemandCv < y.DemandCv);
+                Assert.True(y.DemandCv < z.DemandCv);
+                Assert.Contains(data.Rows, row => row.AbcClass == "A");
+                Assert.Contains(data.Rows, row => row.AbcClass == "B");
+                Assert.Contains(data.Rows, row => row.AbcClass == "C");
+                Assert.All(data.Rows.Where(row => row.AbcClass == "A"),
+                    row => Assert.True(row.CumulativeValuePct <= 80m));
+            }
+        }
+        finally
+        {
+            for (var index = 0; index < itemIds.Count; index++)
+            {
+                await CleanupAsync(itemIds[index], warehouseIds[index]);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task InventoryPolicyReport_RendersMatrixAndExportsCsv()
+    {
+        await EnsureReportingViewsAsync();
+        using var client = await CreateLoggedInClientAsync("manager", "Manager@123");
+
+        var page = await client.GetAsync("/Reports/InventoryPolicy");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var html = WebUtility.HtmlDecode(await page.Content.ReadAsStringAsync());
+        Assert.Contains("Chính sách tồn kho ABC-XYZ", html);
+        Assert.Contains("Ma trận ABC-XYZ", html);
+        Assert.Contains("Reorder point", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("abcParetoChart", html);
+        Assert.Contains("COT-VN", html);
+
+        var csv = await client.GetAsync("/Reports/ExportInventoryPolicy");
+        Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
+        var content = await csv.Content.ReadAsStringAsync();
+        Assert.Contains("Mã vật tư", content);
+        Assert.Contains("ABC", content);
+        Assert.Contains("EOQ", content);
+        Assert.Contains("COT-VN", content);
+        Assert.Contains("Cần đặt hàng", content);
+    }
+
+    private async Task CleanupAsync(int itemId, int warehouseId)
+    {
+        if (itemId == 0)
+        {
+            return;
+        }
+
+        using var scope = CreateScope();
+        var db = Db(scope);
+        await db.InventoryTransactions.Where(x => x.ItemId == itemId).ExecuteDeleteAsync();
+        await db.Items.Where(x => x.Id == itemId).ExecuteDeleteAsync();
+        if (warehouseId != 0)
+        {
+            await db.Warehouses.Where(x => x.Id == warehouseId).ExecuteDeleteAsync();
+        }
+    }
+}

@@ -1,0 +1,285 @@
+@model InventoryPolicyReportViewModel
+@{
+    ViewData["Title"] = "Chính sách tồn kho ABC-XYZ";
+    ViewData["Subtitle"] = "Phân loại theo giá trị sử dụng và độ biến động nhu cầu — đề xuất reorder point/EOQ từ sổ cái 24 tháng.";
+    var data = Model.Data;
+    var pareto = data.Rows.Take(12).ToList();
+    var running = 0m;
+    var cumulative = pareto.Select(row =>
+    {
+        running += row.AnnualUsageValue;
+        return data.TotalAnnualUsageValue > 0 ? running / data.TotalAnnualUsageValue * 100 : 0;
+    }).ToList();
+    string SegmentCss(string abc) => abc == "A" ? "text-bg-danger" : abc == "B" ? "text-bg-warning" : "text-bg-secondary";
+    string StatusCss(string status) => status is "Cần đặt hàng" or "Hết hàng"
+        ? "text-bg-danger"
+        : status == "Theo dõi" ? "text-bg-warning" : status == "Đủ tồn" ? "text-bg-success" : "text-bg-secondary";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Chính sách tồn kho ABC-XYZ</h2>
+        <p class="page-subtitle">Kỳ phân tích @UiText.Date(data.From) – @UiText.Date(data.To) · @data.ItemCount mã đang hoạt động</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Báo cáo</a>
+        <a class="btn btn-outline-primary" asp-action="ExportInventoryPolicy">
+            <i class="bi bi-file-earmark-excel me-1"></i>Xuất CSV
+        </a>
+        <button class="btn btn-outline-primary" type="button" onclick="window.print()"><i class="bi bi-printer me-1"></i>In</button>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-blue"><i class="bi bi-boxes"></i></div>
+        <div>
+            <div class="kpi-label">Mã phân tích</div>
+            <div class="kpi-value">@data.ItemCount<small> mã</small></div>
+            <div class="kpi-note">Đủ 24 tháng lịch sử sổ cái</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-teal"><i class="bi bi-cash-stack"></i></div>
+        <div>
+            <div class="kpi-label">Giá trị sử dụng/năm</div>
+            <div class="kpi-value">@UiText.Money(data.TotalAnnualUsageValue)<small> đ</small></div>
+            <div class="kpi-note">Tổng giá trị xuất kho 24 tháng ÷ 2</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-amber"><i class="bi bi-pie-chart"></i></div>
+        <div>
+            <div class="kpi-label">Nhóm A</div>
+            <div class="kpi-value">@data.ClassACount<small> mã</small></div>
+            <div class="kpi-note">Chiếm @UiText.Percent(data.ClassAValueSharePct) giá trị sử dụng</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-red"><i class="bi bi-cart-plus"></i></div>
+        <div>
+            <div class="kpi-label">Cần đặt hàng</div>
+            <div class="kpi-value">@data.ReorderCount<small> mã</small></div>
+            <div class="kpi-note">Giá trị đề xuất @UiText.Money(data.TotalSuggestedOrderValue) đ</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-7">
+        <div class="chart-card h-100">
+            <div class="chart-title">Pareto giá trị sử dụng</div>
+            <div class="chart-sub">Top 12 vật tư theo giá trị sử dụng/năm · đường: % lũy kế · ngưỡng A 80%, B 95%</div>
+            <div class="chart-box"><canvas id="abcParetoChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Ma trận ABC-XYZ</span>
+                <span class="text-muted-sm">Số mã · giá trị sử dụng/năm</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead>
+                        <tr>
+                            <th>ABC \ XYZ</th>
+                            <th class="text-end">X · ổn định<br /><span class="text-muted-sm fw-normal">CV ≤ 25%</span></th>
+                            <th class="text-end">Y · dao động<br /><span class="text-muted-sm fw-normal">25% &lt; CV ≤ 50%</span></th>
+                            <th class="text-end">Z · bất thường<br /><span class="text-muted-sm fw-normal">CV &gt; 50%</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var abc in new[] { "A", "B", "C" })
+                        {
+                            var abcLabel = abc == "A" ? "A · giá trị cao" : abc == "B" ? "B · trung bình" : "C · giá trị thấp";
+                            <tr>
+                                <th scope="row" class="fw-semibold">@abcLabel</th>
+                                @foreach (var xyz in new[] { "X", "Y", "Z" })
+                                {
+                                    var cell = data.Matrix.First(x => x.AbcClass == abc && x.XyzClass == xyz);
+                                    <td class="num">
+                                        <div class="fw-semibold">@cell.ItemCount mã</div>
+                                        <div class="text-muted-sm">@UiText.Money(cell.AnnualUsageValue) đ</div>
+                                        @if (cell.ReorderCount > 0)
+                                        {
+                                            <span class="badge text-bg-danger mt-1">@cell.ReorderCount cần đặt</span>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-body border-top">
+                <p class="text-muted-sm mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    ABC theo lũy kế giá trị sử dụng: A ≤ 80%, B ≤ 95%, C còn lại. XYZ theo hệ số biến động
+                    CV của nhu cầu xuất kho 24 tháng; mã không phát sinh nhu cầu xếp Z.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">Công thức đề xuất và giả định</div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6 col-xl-3">
+                <div class="fw-semibold mb-1"><i class="bi bi-1-circle me-1 text-brand"></i>ABC — giá trị</div>
+                <p class="text-muted-sm mb-0">Xếp hạng theo giá trị xuất kho 12 tháng gần nhất; A ≤ 80%, B ≤ 95% lũy kế, C phần còn lại.</p>
+            </div>
+            <div class="col-md-6 col-xl-3">
+                <div class="fw-semibold mb-1"><i class="bi bi-2-circle me-1 text-brand"></i>XYZ — biến động</div>
+                <p class="text-muted-sm mb-0">CV = độ lệch chuẩn / nhu cầu tháng bình quân trên 24 tháng: X ≤ 25%, Y ≤ 50%, Z &gt; 50%.</p>
+            </div>
+            <div class="col-md-6 col-xl-3">
+                <div class="fw-semibold mb-1"><i class="bi bi-3-circle me-1 text-brand"></i>ROP — điểm đặt lại</div>
+                <p class="text-muted-sm mb-0">Nhu cầu/ngày × lead time + z × σ ngày × √lead time, không thấp hơn tồn tối thiểu đã cấu hình. Mức phục vụ 98% / 95% / 90% theo A / B / C.</p>
+            </div>
+            <div class="col-md-6 col-xl-3">
+                <div class="fw-semibold mb-1"><i class="bi bi-4-circle me-1 text-brand"></i>EOQ — lô đặt hàng</div>
+                <p class="text-muted-sm mb-0">√(2 × nhu cầu năm × chi phí đặt hàng / chi phí lưu kho đơn vị). Khi tồn dưới ROP, lượng đề xuất = max(EOQ, khoảng thiếu) để đưa tồn về ít nhất mức ROP.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Đề xuất theo vật tư</span>
+        <span class="text-muted-sm">@data.ReorderCount mã dưới ROP · đơn vị theo vật tư</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table-erp">
+            <thead>
+                <tr>
+                    <th>Vật tư</th>
+                    <th>ABC-XYZ</th>
+                    <th class="text-end">GT sử dụng/năm</th>
+                    <th class="text-end">Tỷ lệ / lũy kế</th>
+                    <th class="text-end">Nhu cầu tháng</th>
+                    <th class="text-end">Tồn hiện tại</th>
+                    <th class="text-end">Tồn an toàn</th>
+                    <th class="text-end">ROP</th>
+                    <th class="text-end">EOQ</th>
+                    <th class="text-end">Lead time</th>
+                    <th>Đề xuất</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in data.Rows)
+                {
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">@row.ItemName</div>
+                            <div class="text-muted-sm strong-code">@row.ItemCode · @row.Unit · @UiText.ItemTypeLabel(row.ItemType)</div>
+                        </td>
+                        <td>
+                            <span class="badge @SegmentCss(row.AbcClass)">@row.Segment</span>
+                            <div class="text-muted-sm mt-1">CV @UiText.Percent(row.DemandCv * 100)</div>
+                        </td>
+                        <td class="num">@UiText.Money(row.AnnualUsageValue) đ</td>
+                        <td class="num">
+                            @UiText.Percent(row.ValueSharePct)
+                            <div class="text-muted-sm">lũy kế @UiText.Percent(row.CumulativeValuePct)</div>
+                        </td>
+                        <td class="num">
+                            @UiText.Qty(row.AvgMonthlyDemand)
+                            <div class="text-muted-sm">@UiText.Qty(row.AnnualDemand) / năm</div>
+                        </td>
+                        <td class="num">
+                            @UiText.Qty(row.OnHandQuantity)
+                            <div class="text-muted-sm">@UiText.Money(row.StockValue) đ</div>
+                        </td>
+                        <td class="num">@UiText.Qty(row.SafetyStock)</td>
+                        <td class="num fw-semibold">@UiText.Qty(row.ReorderPoint)</td>
+                        <td class="num">@UiText.Qty(row.EconomicOrderQty)</td>
+                        <td class="num">@row.LeadTimeDays ngày</td>
+                        <td>
+                            @if (row.NeedsReorder)
+                            {
+                                <span class="badge text-bg-danger">Đặt @UiText.Qty(row.SuggestedOrderQty)</span>
+                                <div class="text-muted-sm">≈ @UiText.Money(row.SuggestedOrderValue) đ</div>
+                            }
+                            else
+                            {
+                                <span class="badge @StatusCss(row.PolicyStatus)">@row.PolicyStatus</span>
+                                @if (row.DaysOfCover is not null)
+                                {
+                                    <div class="text-muted-sm">đủ @row.DaysOfCover.Value.ToString("0") ngày</div>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-body border-top">
+        <p class="text-muted-sm mb-0">
+            <i class="bi bi-database-check me-1"></i>
+            Nguồn: sổ cái <code>InventoryTransactions</code> 24 tháng hoàn chỉnh. View <code>vw_InventoryAbcXyz</code>
+            cung cấp cùng dữ liệu cho Power BI; lead time, chi phí đặt hàng và tỷ lệ lưu kho chỉnh trong danh mục vật tư.
+        </p>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            if (!window.Chart) return;
+            const pareto = @Html.Raw(JsonSerializer.Serialize(new
+            {
+                labels = pareto.Select(x => x.ItemCode).ToList(),
+                values = pareto.Select(x => x.AnnualUsageValue).ToList(),
+                cumulative
+            }));
+
+            const options = erpCharts.barOptions('đ');
+            options.scales.y1 = {
+                position: 'right',
+                beginAtZero: true,
+                max: 100,
+                grid: { display: false },
+                ticks: { font: { size: 10 }, color: '#7b8fa0', callback: (value) => `${value}%` }
+            };
+            options.plugins.tooltip.callbacks.label = (context) => {
+                const value = context.parsed.y ?? 0;
+                return context.dataset.yAxisID === 'y1'
+                    ? `${context.dataset.label}: ${value.toFixed(1)}%`
+                    : `${context.dataset.label}: ${erpCore.moneyFormat.format(value)} đ`;
+            };
+
+            new Chart(document.getElementById('abcParetoChart'), {
+                type: 'bar',
+                data: {
+                    labels: pareto.labels,
+                    datasets: [
+                        {
+                            label: 'Giá trị sử dụng/năm',
+                            data: pareto.values,
+                            backgroundColor: 'rgba(20, 108, 138, .82)',
+                            borderRadius: 4,
+                            yAxisID: 'y'
+                        },
+                        {
+                            type: 'line',
+                            label: 'Lũy kế',
+                            data: pareto.cumulative,
+                            borderColor: '#d99a3e',
+                            backgroundColor: 'rgba(217, 154, 62, .12)',
+                            borderWidth: 2,
+                            pointRadius: 2.5,
+                            tension: 0.25,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: options
+            });
+        })();
+    </script>
+}

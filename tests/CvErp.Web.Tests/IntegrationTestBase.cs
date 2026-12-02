@@ -3,8 +3,10 @@ using CvErp.Domain.Enums;
 using CvErp.Infrastructure.Common;
 using CvErp.Infrastructure.Data;
 using CvErp.Infrastructure.Services;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace CvErp.Web.Tests;
@@ -18,6 +20,8 @@ public abstract class IntegrationTestBase
 {
     protected readonly CvErpAppFactory Factory;
     protected static readonly UserContext TestUser = new("test-user", "tester");
+    private static readonly SemaphoreSlim ViewScriptLock = new(1, 1);
+    private static bool _viewScriptApplied;
 
     protected IntegrationTestBase(CvErpAppFactory factory)
     {
@@ -285,6 +289,70 @@ public abstract class IntegrationTestBase
         return await db.InventoryTransactions
             .Where(x => x.LotId == lotId && x.WarehouseId == warehouseId)
             .SumAsync(x => (decimal?)x.Quantity) ?? 0m;
+    }
+
+    /// <summary>
+    /// Chạy script view báo cáo trên database test. CI tạo view sau bước test,
+    /// nên test nào đọc view cần gọi helper này trước (idempotent, chỉ chạy một lần).
+    /// </summary>
+    protected async Task EnsureReportingViewsAsync()
+    {
+        if (_viewScriptApplied)
+        {
+            return;
+        }
+
+        await ViewScriptLock.WaitAsync();
+        try
+        {
+            if (_viewScriptApplied)
+            {
+                return;
+            }
+
+            // Đảm bảo host đã khởi động: factory drop/tạo CvErp_Test và chạy migration
+            // trước khi script view được áp lên database.
+            _ = Factory.Services;
+
+            var scriptPath = FindRepositoryFile(Path.Combine("database", "views", "00_create_views.sql"));
+            var sql = await File.ReadAllTextAsync(scriptPath);
+            var batches = Regex.Split(sql, @"(?im)^\s*GO\s*$")
+                .Select(batch => Regex.Replace(batch, @"(?im)^\s*USE\s+[\[\]\w]+\s*;?\s*$", string.Empty))
+                .Where(batch => !string.IsNullOrWhiteSpace(batch));
+
+            await using var connection = new SqlConnection(CvErpAppFactory.ConnectionString);
+            await connection.OpenAsync();
+            foreach (var batch in batches)
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = batch;
+                command.CommandTimeout = 120;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            _viewScriptApplied = true;
+        }
+        finally
+        {
+            ViewScriptLock.Release();
+        }
+    }
+
+    private static string FindRepositoryFile(string relativePath)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var candidate = Path.Combine(directory.FullName, relativePath);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new FileNotFoundException($"Không tìm thấy {relativePath} tính từ {AppContext.BaseDirectory}.");
     }
 
     protected async Task PostStockDocumentAsync(int documentId)

@@ -1,4 +1,5 @@
 using CvErp.Domain.Entities;
+using CvErp.Infrastructure.Reporting;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,6 +44,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<ForecastRun> ForecastRuns => Set<ForecastRun>();
     public DbSet<ForecastResult> ForecastResults => Set<ForecastResult>();
+    public DbSet<InventoryPolicyRow> InventoryPolicyRows => Set<InventoryPolicyRow>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -55,6 +57,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Unit).HasMaxLength(30);
             e.Property(x => x.Category).HasMaxLength(100);
+            e.Property(x => x.LeadTimeDays).HasDefaultValue(30);
+            e.Property(x => x.OrderingCost).HasDefaultValue(500_000m);
+            e.Property(x => x.HoldingCostRatePct).HasDefaultValue(20m);
         });
 
         builder.Entity<ItemLot>(e =>
@@ -460,6 +465,20 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(x => x.ForecastRunId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Item).WithMany()
                 .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<InventoryPolicyRow>(e =>
+        {
+            e.HasNoKey();
+            e.ToView("vw_InventoryAbcXyz");
+            e.Property(x => x.ItemCode).HasMaxLength(30);
+            e.Property(x => x.ItemName).HasMaxLength(200);
+            e.Property(x => x.Unit).HasMaxLength(30);
+            e.Property(x => x.Category).HasMaxLength(100);
+            e.Property(x => x.AbcClass).HasMaxLength(1);
+            e.Property(x => x.XyzClass).HasMaxLength(1);
+            e.Property(x => x.Segment).HasMaxLength(2);
+            e.Property(x => x.PolicyStatus).HasMaxLength(50);
         });
 
         // Tất cả số lượng/tiền tệ dùng DECIMAL(18,4), không dùng float.

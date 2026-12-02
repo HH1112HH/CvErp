@@ -43,6 +43,9 @@ powershell -File database\run-views.ps1 -Server '.\SQLEXPRESS' -Database 'CvErp'
 | `vw_ProductionCost` | Giá thành đầy đủ theo lệnh: NVL + nhân công + khấu hao + chi phí chung, đơn giá thành | ProductionOrders, ProductionCosts, Items |
 | `vw_DocumentArchive` | Lưu trữ đối chiếu chứng từ kho/cấp phát/lệnh SX/đơn bán/hóa đơn, cờ có bản scan ký | StockDocuments, MaterialIssues, ProductionOrders, SalesOrders, Invoices, DocumentAttachments |
 | `vw_SalesRevenue` | Doanh thu, thuế GTGT và số hóa đơn hủy theo tháng/series | Invoices |
+| `vw_SalesDemandMonthly` | Nhu cầu bán theo tháng/sản phẩm cho dự báo SARIMA/Prophet | Invoices, InvoiceLines, Items |
+| `vw_ForecastMonthly` | Dự báo sản lượng 6 tháng của lần chạy mới nhất, khoảng tin cậy và độ chính xác | ForecastRuns, ForecastResults, ProductionOutputs |
+| `vw_InventoryAbcXyz` | ABC-XYZ, nhu cầu 24 tháng, safety stock, ROP, EOQ và lượng đề xuất theo vật tư | InventoryTransactions, Items |
 
 ## Kiểm tra nhanh
 
@@ -58,6 +61,9 @@ SELECT COUNT(*) FROM dbo.vw_LotExpiry;
 SELECT COUNT(*) FROM dbo.vw_ProductionCost;
 SELECT COUNT(*) FROM dbo.vw_DocumentArchive;
 SELECT COUNT(*) FROM dbo.vw_SalesRevenue;
+SELECT COUNT(*) FROM dbo.vw_SalesDemandMonthly;
+SELECT COUNT(*) FROM dbo.vw_ForecastMonthly;
+SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz;
 ```
 
 ## Kết nối Power BI
@@ -65,7 +71,7 @@ SELECT COUNT(*) FROM dbo.vw_SalesRevenue;
 - Server: `localhost\SQLEXPRESS` (hoặc `localhost,1433` nếu đã bật TCP cổ định)
 - Database: `CvErp`
 - Authentication: Windows (hoặc SQL Server với tài khoản `sa` trên môi trường dev)
-- Import các view ở trên; không cần import bảng gốc. Mô hình Power BI hiện dùng 6 view; 4 view còn lại có thể thêm khi cần phân tích lô, lưu trữ hoặc doanh thu bán hàng.
+- Import các view ở trên; không cần import bảng gốc. Mô hình Power BI hiện dùng 6 view; 7 view còn lại có thể thêm khi cần phân tích lô, lưu trữ, doanh thu, nhu cầu, dự báo hoặc ABC-XYZ.
 
 Dashboard đã dựng sẵn: `database/powerbi/CvErp_Dashboard/CvErp_Dashboard.pbip` (PBIP: TMDL + PBIR).
 Ảnh 3 trang: `database/powerbi/screenshots/01-san-xuat.png`, `02-kho-nvl.png`, `03-chi-phi-xu-huong.png`.

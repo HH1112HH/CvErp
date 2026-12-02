@@ -13,6 +13,16 @@ public class Item
     public ItemType Type { get; set; } = ItemType.RawMaterial;
     public decimal MinStock { get; set; }
     public decimal StandardCost { get; set; }
+
+    /// <summary>Thời gian đặt hàng/sản xuất bình quân (ngày) dùng cho reorder point.</summary>
+    public int LeadTimeDays { get; set; } = 30;
+
+    /// <summary>Chi phí cố định mỗi lần đặt hàng (đồng) dùng cho EOQ.</summary>
+    public decimal OrderingCost { get; set; } = 500_000m;
+
+    /// <summary>Tỷ lệ chi phí lưu kho/năm trên giá trị tồn (%) dùng cho EOQ.</summary>
+    public decimal HoldingCostRatePct { get; set; } = 20m;
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>Vật tư có bắt buộc quản lý lô/số lô khi nhập — xuất hay không.</summary>

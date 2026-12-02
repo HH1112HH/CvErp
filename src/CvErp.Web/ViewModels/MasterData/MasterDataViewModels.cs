@@ -70,6 +70,18 @@ public class ItemEditViewModel
     [Display(Name = "Đơn giá chuẩn")]
     public decimal StandardCost { get; set; }
 
+    [Range(0, 365, ErrorMessage = "Lead time phải từ 0 đến 365 ngày.")]
+    [Display(Name = "Lead time (ngày)")]
+    public int LeadTimeDays { get; set; } = 30;
+
+    [Range(0, 999999999, ErrorMessage = "Chi phí đặt hàng không được âm.")]
+    [Display(Name = "Chi phí đặt hàng")]
+    public decimal OrderingCost { get; set; } = 500_000m;
+
+    [Range(0, 100, ErrorMessage = "Tỷ lệ lưu kho phải từ 0 đến 100%.")]
+    [Display(Name = "Chi phí lưu kho (%/năm)")]
+    public decimal HoldingCostRatePct { get; set; } = 20m;
+
     [Display(Name = "Đang hoạt động")]
     public bool IsActive { get; set; } = true;
 

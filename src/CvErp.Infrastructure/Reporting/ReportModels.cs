@@ -133,3 +133,28 @@ public sealed class ForecastOverview
     public List<ForecastProductRow> Products { get; init; } = new();
     public List<ForecastMonthlyTotal> Monthly { get; init; } = new();
 }
+
+public sealed class AbcXyzMatrixCell
+{
+    public string AbcClass { get; init; } = "C";
+    public string XyzClass { get; init; } = "Z";
+    public int ItemCount { get; init; }
+    public int ReorderCount { get; init; }
+    public decimal AnnualUsageValue { get; init; }
+    public decimal StockValue { get; init; }
+}
+
+public sealed class InventoryPolicyOverview
+{
+    public DateOnly From { get; init; }
+    public DateOnly To { get; init; }
+    public int ItemCount { get; init; }
+    public decimal TotalAnnualUsageValue { get; init; }
+    public decimal TotalStockValue { get; init; }
+    public decimal TotalSuggestedOrderValue { get; init; }
+    public int ReorderCount { get; init; }
+    public int ClassACount { get; init; }
+    public decimal ClassAValueSharePct { get; init; }
+    public List<InventoryPolicyRow> Rows { get; init; } = new();
+    public List<AbcXyzMatrixCell> Matrix { get; init; } = new();
+}

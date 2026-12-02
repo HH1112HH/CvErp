@@ -178,30 +178,30 @@ public partial class DbSeeder
         _db.Warehouses.AddRange(_warehouses.Values);
 
         // Xơ cotton
-        AddItem("COT-US", "Xơ cotton Mỹ", "kg", "Xơ cotton", ItemType.RawMaterial, 50_000, 52_000, true);
-        AddItem("COT-BR", "Xơ cotton Brazil", "kg", "Xơ cotton", ItemType.RawMaterial, 40_000, 50_000, true);
-        AddItem("COT-VN", "Xơ cotton Việt Nam", "kg", "Xơ cotton", ItemType.RawMaterial, 60_000, 46_000, true);
+        AddItem("COT-US", "Xơ cotton Mỹ", "kg", "Xơ cotton", ItemType.RawMaterial, 50_000, 52_000, true, 30, 600_000, 18);
+        AddItem("COT-BR", "Xơ cotton Brazil", "kg", "Xơ cotton", ItemType.RawMaterial, 40_000, 50_000, true, 30, 600_000, 18);
+        AddItem("COT-VN", "Xơ cotton Việt Nam", "kg", "Xơ cotton", ItemType.RawMaterial, 60_000, 46_000, true, 25, 550_000, 18);
         // Xơ polyester và xơ tái chế
-        AddItem("PES-14", "Xơ polyester 1.4D", "kg", "Xơ polyester", ItemType.RawMaterial, 40_000, 31_000, true);
-        AddItem("PES-12", "Xơ polyester 1.2D", "kg", "Xơ polyester", ItemType.RawMaterial, 30_000, 32_000, true);
-        AddItem("RECY-F", "Xơ tái chế", "kg", "Xơ tái chế", ItemType.RawMaterial, 20_000, 24_000, true);
+        AddItem("PES-14", "Xơ polyester 1.4D", "kg", "Xơ polyester", ItemType.RawMaterial, 40_000, 31_000, true, 25, 450_000, 20);
+        AddItem("PES-12", "Xơ polyester 1.2D", "kg", "Xơ polyester", ItemType.RawMaterial, 30_000, 32_000, true, 25, 450_000, 20);
+        AddItem("RECY-F", "Xơ tái chế", "kg", "Xơ tái chế", ItemType.RawMaterial, 20_000, 24_000, true, 20, 350_000, 20);
         // Phụ liệu và bao bì
-        AddItem("OIL-SP", "Dầu bôi trơn cọc sợi", "kg", "Hóa chất", ItemType.RawMaterial, 12_000, 85_000, true);
-        AddItem("CONE", "Ống giấy cone", "cái", "Phụ liệu", ItemType.RawMaterial, 20_000, 7_500);
-        AddItem("BAG-PP", "Bao PP đóng kiện", "cái", "Bao bì", ItemType.RawMaterial, 10_000, 12_000);
-        AddItem("LABEL", "Nhãn kiện sợi", "cái", "Bao bì", ItemType.RawMaterial, 20_000, 1_500);
-        AddItem("WRAP-PE", "Màng PE bọc kiện", "kg", "Bao bì", ItemType.RawMaterial, 2_000, 38_000);
-        AddItem("STRAP", "Dây đai kiện", "m", "Bao bì", ItemType.RawMaterial, 5_000, 4_000);
+        AddItem("OIL-SP", "Dầu bôi trơn cọc sợi", "kg", "Hóa chất", ItemType.RawMaterial, 12_000, 85_000, true, 15, 300_000, 22);
+        AddItem("CONE", "Ống giấy cone", "cái", "Phụ liệu", ItemType.RawMaterial, 20_000, 7_500, false, 15, 200_000, 25);
+        AddItem("BAG-PP", "Bao PP đóng kiện", "cái", "Bao bì", ItemType.RawMaterial, 10_000, 12_000, false, 12, 150_000, 25);
+        AddItem("LABEL", "Nhãn kiện sợi", "cái", "Bao bì", ItemType.RawMaterial, 20_000, 1_500, false, 12, 150_000, 25);
+        AddItem("WRAP-PE", "Màng PE bọc kiện", "kg", "Bao bì", ItemType.RawMaterial, 2_000, 38_000, false, 15, 200_000, 25);
+        AddItem("STRAP", "Dây đai kiện", "m", "Bao bì", ItemType.RawMaterial, 5_000, 4_000, false, 12, 150_000, 25);
 
-        // Thành phẩm sợi
-        AddItem("CVCM-30", "Sợi CVCM Ne 30", "kg", "Sợi cotton", ItemType.FinishedGood, 8_000, 82_000, true);
-        AddItem("CVCD-30", "Sợi CVCD Ne 30", "kg", "Sợi cotton", ItemType.FinishedGood, 6_000, 84_000, true);
-        AddItem("TCCM-30", "Sợi TCCM Ne 30", "kg", "Sợi pha", ItemType.FinishedGood, 6_000, 76_000, true);
-        AddItem("TCCD-30", "Sợi TCCD Ne 30", "kg", "Sợi pha", ItemType.FinishedGood, 6_000, 78_000, true);
-        AddItem("RECY-30", "Sợi Recycled Ne 30", "kg", "Sợi tái chế", ItemType.FinishedGood, 5_000, 68_000, true);
-        AddItem("CVCM-26", "Sợi CVCM Ne 26", "kg", "Sợi cotton", ItemType.FinishedGood, 4_000, 80_000, true);
-        AddItem("TCCM-26", "Sợi TCCM Ne 26", "kg", "Sợi pha", ItemType.FinishedGood, 4_000, 74_000, true);
-        AddItem("RECY-26", "Sợi Recycled Ne 26", "kg", "Sợi tái chế", ItemType.FinishedGood, 4_000, 66_000, true);
+        // Thành phẩm sợi — lead time ngắn vì sản xuất theo lệnh
+        AddItem("CVCM-30", "Sợi CVCM Ne 30", "kg", "Sợi cotton", ItemType.FinishedGood, 8_000, 82_000, true, 7, 300_000, 15);
+        AddItem("CVCD-30", "Sợi CVCD Ne 30", "kg", "Sợi cotton", ItemType.FinishedGood, 6_000, 84_000, true, 7, 300_000, 15);
+        AddItem("TCCM-30", "Sợi TCCM Ne 30", "kg", "Sợi pha", ItemType.FinishedGood, 6_000, 76_000, true, 7, 300_000, 15);
+        AddItem("TCCD-30", "Sợi TCCD Ne 30", "kg", "Sợi pha", ItemType.FinishedGood, 6_000, 78_000, true, 7, 300_000, 15);
+        AddItem("RECY-30", "Sợi Recycled Ne 30", "kg", "Sợi tái chế", ItemType.FinishedGood, 5_000, 68_000, true, 7, 300_000, 15);
+        AddItem("CVCM-26", "Sợi CVCM Ne 26", "kg", "Sợi cotton", ItemType.FinishedGood, 4_000, 80_000, true, 7, 300_000, 15);
+        AddItem("TCCM-26", "Sợi TCCM Ne 26", "kg", "Sợi pha", ItemType.FinishedGood, 4_000, 74_000, true, 7, 300_000, 15);
+        AddItem("RECY-26", "Sợi Recycled Ne 26", "kg", "Sợi tái chế", ItemType.FinishedGood, 4_000, 66_000, true, 7, 300_000, 15);
 
         _db.Items.AddRange(_items.Values);
 
@@ -285,7 +285,8 @@ public partial class DbSeeder
     }
 
     private void AddItem(string code, string name, string unit, string category, ItemType type, decimal minStock,
-        decimal cost, bool isLotTracked = false)
+        decimal cost, bool isLotTracked = false, int leadTimeDays = 30, decimal orderingCost = 500_000m,
+        decimal holdingCostRatePct = 20m)
     {
         _items[code] = new Item
         {
@@ -296,6 +297,9 @@ public partial class DbSeeder
             Type = type,
             MinStock = minStock,
             StandardCost = cost,
+            LeadTimeDays = leadTimeDays,
+            OrderingCost = orderingCost,
+            HoldingCostRatePct = holdingCostRatePct,
             IsLotTracked = isLotTracked,
             CreatedAt = DateTime.UtcNow.AddMonths(-10)
         };

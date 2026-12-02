@@ -80,3 +80,8 @@ public class ForecastReportViewModel
 {
     public ForecastOverview? Data { get; set; }
 }
+
+public class InventoryPolicyReportViewModel
+{
+    public InventoryPolicyOverview Data { get; set; } = new();
+}

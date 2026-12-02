@@ -638,5 +638,226 @@ OUTER APPLY (
 WHERE r.Id = (SELECT MAX(Id) FROM dbo.ForecastRuns);
 GO
 
-PRINT N'Đã tạo 12 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly, vw_ForecastMonthly';
+/* ============================================================
+   13. ABC-XYZ, reorder point và EOQ (3.2)
+   - ABC theo giá trị sử dụng 12 tháng gần nhất (tổng 24 tháng / 2)
+   - XYZ theo hệ số biến động CV của nhu cầu 24 tháng
+   - ROP = nhu cầu bình quân/ngày x lead time + safety stock
+   - EOQ = sqrt(2 x nhu cầu năm x chi phí đặt hàng / chi phí lưu kho đơn vị)
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_InventoryAbcXyz
+AS
+WITH Bounds AS (
+    SELECT
+        DATEADD(month, -24, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)) AS FromMonth,
+        DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1) AS ToMonth
+),
+MonthOffsets AS (
+    SELECT 0 AS Offset
+    UNION ALL
+    SELECT Offset + 1 FROM MonthOffsets WHERE Offset < 23
+),
+Periods AS (
+    SELECT DATEADD(month, o.Offset, b.FromMonth) AS PeriodStart
+    FROM Bounds b
+    CROSS JOIN MonthOffsets o
+),
+Outbound AS (
+    SELECT
+        t.ItemId,
+        DATEFROMPARTS(YEAR(t.TransactionDate), MONTH(t.TransactionDate), 1) AS PeriodStart,
+        SUM(-t.Quantity)                     AS DemandQuantity,
+        SUM(-t.Amount)                       AS UsageValue
+    FROM dbo.InventoryTransactions t
+    CROSS JOIN Bounds b
+    WHERE t.TransactionDate >= b.FromMonth
+      AND t.TransactionDate < b.ToMonth
+      AND t.Quantity < 0
+    GROUP BY t.ItemId, DATEFROMPARTS(YEAR(t.TransactionDate), MONTH(t.TransactionDate), 1)
+),
+Demand AS (
+    SELECT
+        i.Id                                AS ItemId,
+        p.PeriodStart,
+        ISNULL(o.DemandQuantity, 0)         AS DemandQuantity,
+        DATEDIFF(day, p.PeriodStart, DATEADD(month, 1, p.PeriodStart)) AS DaysInMonth
+    FROM dbo.Items i
+    CROSS JOIN Periods p
+    LEFT JOIN Outbound o
+           ON o.ItemId = i.Id
+          AND o.PeriodStart = p.PeriodStart
+    WHERE i.IsActive = 1
+),
+Stats AS (
+    SELECT
+        ItemId,
+        CAST(SUM(DemandQuantity) / 2.0 AS decimal(18,4)) AS AnnualDemand,
+        CAST(AVG(DemandQuantity) AS decimal(18,4))       AS AvgMonthlyDemand,
+        CAST(ISNULL(STDEV(DemandQuantity), 0) AS decimal(18,4)) AS MonthlyStdDev,
+        CAST(SUM(DemandQuantity) / NULLIF(SUM(DaysInMonth), 0) AS decimal(18,4)) AS AvgDailyDemand,
+        CAST(ISNULL(STDEV(DemandQuantity), 0) / NULLIF(SQRT(SUM(DaysInMonth) / 24.0), 0) AS decimal(18,4)) AS DailyStdDev
+    FROM Demand
+    GROUP BY ItemId
+),
+Usage AS (
+    SELECT
+        ItemId,
+        CAST(SUM(UsageValue) / 2.0 AS decimal(18,4)) AS AnnualUsageValue
+    FROM Outbound
+    GROUP BY ItemId
+),
+OnHand AS (
+    SELECT
+        ItemId,
+        CAST(SUM(Quantity) AS decimal(18,4)) AS OnHandQuantity,
+        CAST(SUM(Amount) AS decimal(18,4))   AS StockValue
+    FROM dbo.InventoryTransactions
+    GROUP BY ItemId
+),
+Base AS (
+    SELECT
+        i.Id                                AS ItemId,
+        i.Code                              AS ItemCode,
+        i.Name                              AS ItemName,
+        i.Unit,
+        i.Category,
+        i.Type                              AS ItemType,
+        i.MinStock,
+        i.LeadTimeDays,
+        i.OrderingCost,
+        i.HoldingCostRatePct,
+        ISNULL(u.AnnualUsageValue, 0)       AS AnnualUsageValue,
+        ISNULL(s.AnnualDemand, 0)           AS AnnualDemand,
+        ISNULL(s.AvgMonthlyDemand, 0)       AS AvgMonthlyDemand,
+        ISNULL(s.MonthlyStdDev, 0)          AS MonthlyStdDev,
+        ISNULL(s.AvgDailyDemand, 0)         AS AvgDailyDemand,
+        ISNULL(s.DailyStdDev, 0)            AS DailyStdDev,
+        ISNULL(h.OnHandQuantity, 0)         AS OnHandQuantity,
+        ISNULL(h.StockValue, 0)             AS StockValue,
+        CAST(CASE
+            WHEN ISNULL(h.OnHandQuantity, 0) <> 0 AND ISNULL(h.StockValue, 0) <> 0
+                THEN h.StockValue / h.OnHandQuantity
+            ELSE i.StandardCost
+        END AS decimal(18,4))               AS UnitCost
+    FROM dbo.Items i
+    LEFT JOIN Usage u ON u.ItemId = i.Id
+    LEFT JOIN Stats s ON s.ItemId = i.Id
+    LEFT JOIN OnHand h ON h.ItemId = i.Id
+    WHERE i.IsActive = 1
+),
+Ranked AS (
+    SELECT
+        b.*,
+        SUM(b.AnnualUsageValue) OVER () AS TotalUsageValue,
+        SUM(b.AnnualUsageValue) OVER (
+            ORDER BY b.AnnualUsageValue DESC, b.ItemCode
+            ROWS UNBOUNDED PRECEDING
+        ) AS CumulativeUsageValue
+    FROM Base b
+),
+Classified AS (
+    SELECT
+        r.*,
+        CAST(CASE WHEN r.TotalUsageValue > 0
+            THEN r.AnnualUsageValue * 100.0 / r.TotalUsageValue ELSE 0 END AS decimal(9,2)) AS ValueSharePct,
+        CAST(CASE WHEN r.TotalUsageValue > 0
+            THEN r.CumulativeUsageValue * 100.0 / r.TotalUsageValue ELSE 0 END AS decimal(9,2)) AS CumulativeValuePct,
+        CASE
+            WHEN r.TotalUsageValue <= 0 THEN 'C'
+            WHEN r.CumulativeUsageValue * 100.0 / r.TotalUsageValue <= 80 THEN 'A'
+            WHEN r.CumulativeUsageValue * 100.0 / r.TotalUsageValue <= 95 THEN 'B'
+            ELSE 'C'
+        END                                 AS AbcClass,
+        CAST(CASE WHEN r.AvgMonthlyDemand > 0
+            THEN r.MonthlyStdDev / r.AvgMonthlyDemand ELSE 0 END AS decimal(9,4)) AS DemandCv,
+        CASE
+            WHEN r.AnnualDemand <= 0 OR r.AvgMonthlyDemand <= 0 THEN 'Z'
+            WHEN r.MonthlyStdDev / r.AvgMonthlyDemand <= 0.25 THEN 'X'
+            WHEN r.MonthlyStdDev / r.AvgMonthlyDemand <= 0.50 THEN 'Y'
+            ELSE 'Z'
+        END                                 AS XyzClass
+    FROM Ranked r
+),
+Scored AS (
+    SELECT
+        c.*,
+        c.AbcClass + c.XyzClass             AS Segment,
+        CASE c.AbcClass WHEN 'A' THEN CAST(98.00 AS decimal(9,2))
+                        WHEN 'B' THEN CAST(95.00 AS decimal(9,2))
+                        ELSE CAST(90.00 AS decimal(9,2)) END AS ServiceLevelPct,
+        CASE c.AbcClass WHEN 'A' THEN CAST(2.05 AS decimal(9,4))
+                        WHEN 'B' THEN CAST(1.65 AS decimal(9,4))
+                        ELSE CAST(1.28 AS decimal(9,4)) END AS ZScore
+    FROM Classified c
+),
+WithSafety AS (
+    SELECT
+        s.*,
+        CAST(CASE WHEN s.AnnualDemand <= 0 THEN 0
+            ELSE CEILING(s.ZScore * s.DailyStdDev * SQRT(CAST(s.LeadTimeDays AS float))) END
+            AS decimal(18,4))               AS SafetyStock
+    FROM Scored s
+),
+WithRop AS (
+    SELECT
+        w.*,
+        CAST(CASE WHEN w.AnnualDemand <= 0 THEN w.MinStock
+            WHEN CEILING(w.AvgDailyDemand * w.LeadTimeDays + w.SafetyStock) < w.MinStock THEN w.MinStock
+            ELSE CEILING(w.AvgDailyDemand * w.LeadTimeDays + w.SafetyStock) END
+            AS decimal(18,4))               AS ReorderPoint,
+        CAST(CASE WHEN w.AnnualDemand > 0 AND w.UnitCost > 0 AND w.OrderingCost > 0 AND w.HoldingCostRatePct > 0
+            THEN CEILING(SQRT(2.0 * w.AnnualDemand * w.OrderingCost / (w.UnitCost * w.HoldingCostRatePct / 100.0)))
+            ELSE 0 END AS decimal(18,4))    AS EconomicOrderQty
+    FROM WithSafety w
+)
+SELECT
+    ItemId,
+    ItemCode,
+    ItemName,
+    Unit,
+    Category,
+    ItemType,
+    LeadTimeDays,
+    OrderingCost,
+    HoldingCostRatePct,
+    AbcClass,
+    XyzClass,
+    Segment,
+    AnnualUsageValue,
+    ValueSharePct,
+    CumulativeValuePct,
+    AnnualDemand,
+    AvgMonthlyDemand,
+    DemandCv,
+    OnHandQuantity,
+    StockValue,
+    UnitCost,
+    ServiceLevelPct,
+    ZScore,
+    SafetyStock,
+    ReorderPoint,
+    EconomicOrderQty,
+    CAST(CASE WHEN ReorderPoint > OnHandQuantity
+        THEN ReorderPoint - OnHandQuantity ELSE 0 END AS decimal(18,4)) AS ReorderGap,
+    CAST(CASE WHEN AnnualDemand > 0 AND OnHandQuantity < ReorderPoint
+        THEN CASE WHEN CEILING(ReorderPoint - OnHandQuantity) > EconomicOrderQty
+                  THEN CEILING(ReorderPoint - OnHandQuantity) ELSE EconomicOrderQty END
+        ELSE 0 END AS decimal(18,4)) AS SuggestedOrderQty,
+    CAST(CASE WHEN AvgDailyDemand > 0
+        THEN OnHandQuantity / AvgDailyDemand ELSE NULL END AS decimal(18,1)) AS DaysOfCover,
+    CASE
+        WHEN AnnualDemand <= 0 THEN N'Không phát sinh'
+        WHEN OnHandQuantity <= 0 THEN N'Hết hàng'
+        WHEN OnHandQuantity < ReorderPoint THEN N'Cần đặt hàng'
+        WHEN OnHandQuantity < ReorderPoint + EconomicOrderQty THEN N'Theo dõi'
+        ELSE N'Đủ tồn'
+    END                                 AS PolicyStatus,
+    CAST(CASE WHEN AnnualDemand > 0 AND OnHandQuantity < ReorderPoint
+        THEN CASE WHEN CEILING(ReorderPoint - OnHandQuantity) > EconomicOrderQty
+                  THEN CEILING(ReorderPoint - OnHandQuantity) ELSE EconomicOrderQty END * UnitCost
+        ELSE 0 END AS decimal(18,4)) AS SuggestedOrderValue
+FROM WithRop;
+GO
+
+PRINT N'Đã tạo 13 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly, vw_ForecastMonthly, vw_InventoryAbcXyz';
 GO

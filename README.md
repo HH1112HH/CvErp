@@ -14,7 +14,7 @@
 
 ## Dashboard Power BI — 3 trang
 
-Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 12 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
+Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 13 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
 
 | Trang | Nội dung chính |
 |---|---|
@@ -330,6 +330,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Dự báo theo sản phẩm, MAPE từng sản phẩm và khoảng tin cậy theo tháng; xuất CSV cho kế hoạch</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/59-inventory-abc-xyz.png" alt="Báo cáo chính sách tồn kho ABC-XYZ" />
+      <br /><sub>ABC-XYZ: Pareto giá trị sử dụng, ma trận 3×3, KPI nhóm A và danh sách vật tư cần đặt hàng với ROP/EOQ</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/60-inventory-policy-table.png" alt="Bảng đề xuất reorder point và EOQ" />
+      <br /><sub>Đề xuất theo vật tư: nhu cầu tháng, tồn an toàn, ROP, EOQ, lead time và lượng cần đặt; COT-BR và OIL-SP đang dưới ROP</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -454,6 +464,15 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Kết quả:** ghi `ForecastRuns`/`ForecastResults` (model, MAE/MAPE/RMSE, khoảng tin cậy từng tháng). MAPE holdout trên dữ liệu demo **~2,8%**, MAE ~3.198 kg/sản phẩm (trung bình cộng 5 sản phẩm, không trọng số).
 - **Báo cáo:** `/Reports/Forecast` hiển thị KPI, chart thực tế + dự báo, bảng theo sản phẩm, độ chính xác holdout, khoảng tin cậy và xuất CSV. View `vw_ForecastMonthly` cung cấp lần chạy mới nhất cho Power BI.
 - **Kiểm thử:** 2 test C# (trang/CSV, service đọc lần chạy mới nhất) và 5 test Python (pipeline dữ liệu tổng hợp, tháng thiếu, hệ số Tết theo ngày thực tế, dự báo tháng Tết thấp hơn, hình dạng mùa vụ). CI cài dependencies, chạy dự báo thật trên `CvErp_Test` và kiểm tra 30 dòng / 5 sản phẩm / 6 tháng / MAPE hợp lệ.
+
+### Chính sách tồn kho ABC-XYZ (3.2)
+
+- **Tham số theo vật tư:** bổ sung `LeadTimeDays`, `OrderingCost`, `HoldingCostRatePct` trong danh mục vật tư; seeder đặt giá trị riêng cho xơ cotton, polyester, bao bì, hóa chất và thành phẩm.
+- **ABC:** xếp hạng theo giá trị sử dụng 12 tháng gần nhất (tổng giá trị xuất kho 24 tháng ÷ 2); A ≤ 80% lũy kế, B ≤ 95%, C phần còn lại. **XYZ:** hệ số biến động CV của nhu cầu xuất kho 24 tháng; X ≤ 25%, Y ≤ 50%, Z > 50% (mã không phát sinh nhu cầu xếp Z).
+- **ROP/EOQ:** ROP = nhu cầu/ngày × lead time + z × σ ngày × √lead time, mức phục vụ 98% / 95% / 90% theo A / B / C và **không thấp hơn `MinStock`** đã cấu hình; EOQ = √(2 × nhu cầu năm × chi phí đặt hàng / chi phí lưu kho đơn vị). Khi tồn dưới ROP, lượng đề xuất = max(EOQ, khoảng thiếu) để đưa tồn về ít nhất mức ROP.
+- **Báo cáo:** `/Reports/InventoryPolicy` hiển thị KPI, Pareto giá trị sử dụng, ma trận ABC-XYZ 3×3, bảng đề xuất theo vật tư và xuất CSV. View thứ 13 `vw_InventoryAbcXyz` cung cấp cùng dữ liệu cho Power BI.
+- **Dữ liệu demo:** 20 mã = **6 A / 3 B / 11 C**; A chiếm **75,0%** giá trị sử dụng. **2 mã cần đặt hàng**: COT-BR (21.998 kg, thiếu so với ROP 79.238 kg) và OIL-SP (4.341 kg, ROP 12.000 kg theo `MinStock`); tổng giá trị đề xuất ~1,47 tỷ đ.
+- **Kiểm thử:** 3 test C# (ROP/EOQ trên dữ liệu xác định, phân lớp XYZ X/Y/Z theo CV, trang + CSV); CI kiểm tra 20 dòng, ROP ≥ safety stock và ABC/XYZ hợp lệ. Tổng bộ test C#: **119**.
 
 ### Phi chức năng
 
@@ -602,6 +621,8 @@ Mở `http://localhost:5088`.
 1. Chạy migration EF Core.
 2. Seed dữ liệu demo nếu database chưa có vật tư.
 
+Sau lần chạy đầu, chạy `database\run-views.ps1` (hoặc dùng `tools\run-demo.ps1`) để tạo 13 SQL view báo cáo — cần cho trang `/Reports/InventoryPolicy`, dự báo và nguồn Power BI.
+
 Nếu chạy không dùng launch profile:
 
 ```powershell
@@ -615,7 +636,7 @@ dotnet run --project src/CvErp.Web --urls http://localhost:5088
 powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 ```
 
-Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 12 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 13 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
 
 ### Chạy dự báo sản lượng
 
@@ -689,6 +710,7 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 - 4 khách hàng, 170 đơn bán và 170 hóa đơn trải 24 tháng; lịch sử bán hàng đi kèm phiếu xuất FEFO đã ghi sổ.
 - Khoảng 1.560 giao dịch sổ cái kho, tổng sản lượng tốt 24 tháng khoảng 12.770 tấn; doanh thu hóa đơn hiệu lực khoảng 1,20 nghìn tỷ đ.
 - 1 vật tư dưới định mức theo tổng tồn (dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
+- **3.2 — tham số chính sách tồn kho:** mỗi vật tư có lead time, chi phí đặt hàng và tỷ lệ lưu kho; kết quả demo phân loại **6 A / 3 B / 11 C**, có **2 mã dưới ROP** (COT-BR và OIL-SP) với tổng giá trị đề xuất ~1,47 tỷ đ. COT-BR nằm trên `MinStock` nhưng dưới ROP do nhu cầu và lead time 30 ngày; OIL-SP lấy ROP bằng `MinStock` 12.000 kg.
 - Audit log mẫu cho các thao tác chính.
 
 > Số liệu trên là của lần seed gần nhất; seeder dùng ngày chạy làm mốc nên một vài con số (giao dịch, cảnh báo tồn) có thể lệch nhẹ giữa các lần tạo database.
@@ -708,16 +730,16 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-116 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+119 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ, cấp số 7 chữ số liên tục theo series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**; **dự báo SARIMA: đọc lần chạy mới nhất, render trang + CSV, tổng hợp khoảng tin cậy theo tháng**.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ, cấp số 7 chữ số liên tục theo series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**; **dự báo SARIMA: đọc lần chạy mới nhất, render trang + CSV, tổng hợp khoảng tin cậy theo tháng**; **ABC-XYZ: ROP/EOQ trên dữ liệu xác định, phân lớp X/Y/Z theo CV, trang + CSV**.
 
 Ngoài bộ test C#, pipeline Python có 5 test độc lập (`python analytics/test_forecast.py`) chạy trên dữ liệu tổng hợp: kiểm tra 30 dòng dự báo, thứ tự tháng, cận tin cậy, tháng thiếu được điền, hệ số Tết theo ngày thực tế và dự báo tháng Tết thấp hơn tháng kế tiếp.
 
-Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 12 view, độ phủ lịch sử ≥ 24 tháng, **cài Python và chạy SARIMA thật trên `CvErp_Test`** (30 dòng, 5 sản phẩm, 6 tháng, MAPE hợp lệ), đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 13 view, độ phủ lịch sử ≥ 24 tháng, **cài Python và chạy SARIMA thật trên `CvErp_Test`** (30 dòng, 5 sản phẩm, 6 tháng, MAPE hợp lệ), kiểm tra ABC-XYZ (≥ 20 mã, ROP ≥ safety stock), đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 
@@ -730,7 +752,8 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Hoàn thành lệnh lần hai: bị chặn.
 - Kiểm tra line editor: thêm/xóa dòng, reindex, tự điền đơn giá, tính thành tiền, cảnh báo tồn khả dụng.
 - Kiểm tra BOM preview: đổi thành phẩm/số lượng, bảng nhu cầu cập nhật.
-- Kiểm tra Chart.js trên 3 dashboard và 2 báo cáo.
+- Kiểm tra Chart.js trên 3 dashboard và 3 báo cáo.
+- Kiểm tra ABC-XYZ: 20 mã đủ 3 nhóm A/B/C, ma trận 3×3, 2 mã dưới ROP (COT-BR, OIL-SP), ROP/EOQ khớp công thức và xuất CSV.
 - Kiểm tra audit log: lọc theo hành động/đối tượng/người dùng/ngày, xuất CSV.
 - Cảnh báo tồn kho: chờ job nền tạo thông báo OIL-SP, chuông hiển thị badge 1; mở thông báo chuyển tới danh sách tồn thấp; trạng thái đọc lưu theo tài khoản.
 - Quét lại thủ công trên trang Thông báo; đánh dấu tất cả đã đọc và kiểm tra badge biến mất.
@@ -820,7 +843,8 @@ src/CvErp.Web/
 - **Chứng từ in ký:** mẫu in cấu hình JSON và in A4 bằng trình duyệt; **chưa có chữ ký số/PKI**, chưa OCR bản scan và chưa đồng bộ sang kho lưu trữ pháp lý bên ngoài. Tệp đính kèm lưu trên đĩa cục bộ (`App_Data/attachments`), phù hợp demo một máy; triển khai thật nên chuyển sang object storage.
 - **Bán hàng & hóa đơn:** đã có khung dữ liệu, in giấy NĐ 123/2020 và hủy/thay thế hóa đơn; **chưa tích hợp hóa đơn điện tử** qua nhà cung cấp (Giai đoạn 4), chưa có chữ ký số/PKI.
 - **Dự báo:** SARIMA chạy batch qua Python, đã hiệu chỉnh Tết theo ngày thực tế nhưng chưa dùng biến ngoại sinh khác (đơn hàng, giá xơ, lịch nghỉ ngoài Tết); chưa có scheduler tự động; PBIP hiện vẫn dùng 6 view, chưa bổ sung trang dự báo.
-- Kiểm thử tự động phủ 116 kịch bản C# + 5 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
+- **ABC-XYZ:** lead time và chi phí đặt hàng/lưu kho là tham số người dùng nhập, chưa nối lịch sử giao hàng thực tế của nhà cung cấp; ROP giả định nhu cầu phân bố chuẩn và chưa trừ lượng đang đặt (chưa có bảng đơn mua hàng); EOQ chỉ là gợi ý, chưa ràng buộc MOQ/đơn vị đóng gói.
+- Kiểm thử tự động phủ 119 kịch bản C# + 5 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

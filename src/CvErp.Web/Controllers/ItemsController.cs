@@ -158,6 +158,9 @@ public class ItemsController : BaseController
             Type = model.Type,
             MinStock = model.MinStock,
             StandardCost = model.StandardCost,
+            LeadTimeDays = model.LeadTimeDays,
+            OrderingCost = model.OrderingCost,
+            HoldingCostRatePct = model.HoldingCostRatePct,
             IsActive = model.IsActive,
             IsLotTracked = model.IsLotTracked,
             CreatedAt = DateTime.UtcNow
@@ -192,6 +195,9 @@ public class ItemsController : BaseController
             Type = item.Type,
             MinStock = item.MinStock,
             StandardCost = item.StandardCost,
+            LeadTimeDays = item.LeadTimeDays,
+            OrderingCost = item.OrderingCost,
+            HoldingCostRatePct = item.HoldingCostRatePct,
             IsActive = item.IsActive,
             IsLotTracked = item.IsLotTracked
         });
@@ -226,6 +232,9 @@ public class ItemsController : BaseController
         item.Type = model.Type;
         item.MinStock = model.MinStock;
         item.StandardCost = model.StandardCost;
+        item.LeadTimeDays = model.LeadTimeDays;
+        item.OrderingCost = model.OrderingCost;
+        item.HoldingCostRatePct = model.HoldingCostRatePct;
         item.IsActive = model.IsActive;
         item.IsLotTracked = model.IsLotTracked;
 

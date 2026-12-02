@@ -12,7 +12,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 - [x] Đồng bộ README với seed sợi hiện tại.
 - [x] Integration tests: ghi sổ kho, chặn xuất vượt tồn, điều chuyển, luồng lệnh sản xuất, chặn hoàn thành hai lần, hủy chứng từ, BOM snapshot, phân quyền.
-- [x] CI GitHub Actions: build + test + chạy 12 view + validate PBIP.
+- [x] CI GitHub Actions: build + test + chạy 13 view + validate PBIP.
 - [x] Script chạy demo một lệnh (SQL + migrate + seed + view + app).
 - [x] Script backup/reset database demo.
 
@@ -20,7 +20,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 ## Giai đoạn 2 — Nghiệp vụ sâu (1–2 tháng)
 
-> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** Toàn bộ Giai đoạn 2, **3.0 — dữ liệu lịch sử 24 tháng** và **3.1 — dự báo SARIMA** đã hoàn thành; hạng mục tiếp theo là **3.2 — ABC-XYZ & reorder point**.
+> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** Toàn bộ Giai đoạn 2, **3.0 — dữ liệu lịch sử 24 tháng**, **3.1 — dự báo SARIMA** và **3.2 — ABC-XYZ & reorder point/EOQ** đã hoàn thành; hạng mục tiếp theo là **3.3 — SPC chất lượng** (phụ thuộc 2.5).
 
 - [x] 2.1 Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
 - [x] 2.2 Barcode/QR vật tư: dùng `Item.Code` làm payload `CVERP:ITEM:<Code>`, in nhãn QR A4, quét bằng súng USB hoặc camera để thêm dòng trong phiếu nhập/xuất/điều chuyển và cấp phát.
@@ -36,7 +36,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 - [x] **3.0 (tiền đề cho 3.1) Sinh dữ liệu lịch sử 24 tháng:** chuỗi nhập NVL → cấp phát → nhập thành phẩm → xuất bán FEFO → hóa đơn cho 24 tháng, sản lượng theo mùa vụ (cao điểm tháng 3–4 và 9–11); backfill idempotent trong một transaction cho database cũ, bổ sung cả doanh số; giá vốn xuất bán lấy theo giá thành thực tế của lô; view thứ 11 `vw_SalesDemandMonthly`; trang `/Reports/History` + CSV; 7 test mới (tổng 114); CI kiểm tra độ phủ ≥ 24 tháng; D038.
 - [x] 3.1 Dự báo sản lượng bằng Python (SARIMA/Prophet), đánh giá MAE/MAPE, ghi kết quả vào bảng để Power BI đọc: `analytics/forecast.py` đọc 24 tháng từ `vw_OutputMonthly`, tách yếu tố Tết theo ngày Tết thực tế (tháng 1 hoặc 2), backtest holdout 6 tháng, fit **SARIMA(0,1,1)(0,1,1,12)+Tết** và dự báo 6 tháng kèm khoảng tin cậy 80%; ghi `ForecastRuns`/`ForecastResults`; view thứ 12 `vw_ForecastMonthly`; trang `/Reports/Forecast` + CSV; MAPE demo ~2,8%, MAE ~3.198 kg; 2 test C# + 5 test Python; CI cài Python và chạy dự báo thật trên `CvErp_Test`; ảnh 57–58; D039, D040.
-- [ ] 3.2 Phân tích ABC-XYZ tồn kho, đề xuất reorder point/EOQ — dùng sổ cái, `vw_InventoryOnHand` và lịch sử 24 tháng; làm sau 3.1.
+- [x] 3.2 Phân tích ABC-XYZ tồn kho, đề xuất reorder point/EOQ — dùng sổ cái và lịch sử 24 tháng: thêm **LeadTimeDays/OrderingCost/HoldingCostRatePct** trên vật tư; ABC theo giá trị sử dụng 12 tháng gần nhất (A ≤ 80%, B ≤ 95%, C còn lại), XYZ theo CV nhu cầu 24 tháng (X ≤ 25%, Y ≤ 50%, Z > 50%); **ROP** = nhu cầu/ngày × lead time + safety stock (z theo ABC, không thấp hơn `MinStock`), **EOQ** = √(2DS/H); view thứ 13 `vw_InventoryAbcXyz`; trang `/Reports/InventoryPolicy` + CSV (Pareto, ma trận 3×3, bảng đề xuất); demo 20 mã = 6 A / 3 B / 11 C, 2 mã cần đặt (COT-BR, OIL-SP), giá trị đề xuất ~1,47 tỷ đ; 3 test C# (tổng 119); CI kiểm tra ROP ≥ safety stock và phân lớp hợp lệ; ảnh 59–60; D041.
 - [ ] 3.3 SPC chất lượng: tỷ lệ lỗi theo lô/ca/máy, biểu đồ kiểm soát (**phụ thuộc 2.5** — cần lô để tính lỗi theo lô).
 - [ ] 3.4 OEE thiết bị (nếu có dữ liệu vận hành máy).
 - [ ] 3.5 Chatbot hỏi dữ liệu nội bộ (RAG trên báo cáo/view).
