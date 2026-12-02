@@ -50,7 +50,7 @@ jobs:
         run: ./database/run-views.ps1 -Server "(localdb)\MSSQLLocalDB" -Database CvErp_Test
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: 'pip'

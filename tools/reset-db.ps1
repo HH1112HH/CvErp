@@ -64,6 +64,27 @@ try {
 
     & (Join-Path $root 'database\run-views.ps1') -Server $Server -Database $Database
 
+    # 3.1: nếu Python + dependencies sẵn sàng thì chạy dự báo luôn để trang
+    # /Reports/Forecast có dữ liệu ngay sau khi reset. Thiếu Python thì bỏ qua,
+    # không làm hỏng bước reset.
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if ($python) {
+        & python -c "import pandas, statsmodels, pyodbc" 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host 'Đang chạy dự báo SARIMA ...'
+            & python (Join-Path $root 'analytics\forecast.py') --server $Server --database $Database --output (Join-Path $logDir 'forecast-reset.csv')
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning 'Dự báo SARIMA lỗi; bỏ qua. Chạy tay: python analytics\forecast.py'
+            }
+        }
+        else {
+            Write-Host 'Bỏ qua dự báo: chưa cài Python packages (pip install -r analytics\requirements.txt).'
+        }
+    }
+    else {
+        Write-Host 'Bỏ qua dự báo: không tìm thấy python.'
+    }
+
     $items = sqlcmd -S $Server -E -C -d $Database -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Items;"
     $orders = sqlcmd -S $Server -E -C -d $Database -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.ProductionOrders;"
 

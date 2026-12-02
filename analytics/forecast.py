@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import math
 import sys
 import warnings
 from dataclasses import dataclass
@@ -51,6 +52,7 @@ class ProductForecast:
     mae: float
     mape: float
     rmse: float
+    holdout: int
     months: list[dt.date]
     quantities: list[float]
     lowers: list[float]
@@ -141,6 +143,12 @@ def build_series(frame: pd.DataFrame, history_months: int, with_item_id: bool) -
             .sort_index()
             .asfreq("MS")
         )
+        # Tháng thiếu dữ liệu (nếu có) được điền để SARIMA không nhận NaN;
+        # dữ liệu seed hiện tại luôn đủ 24 tháng nên bước này chỉ là phòng ngừa.
+        series = series.ffill().bfill()
+        if series.isna().any():
+            print(f"  ! Bo qua {code}: khong co du lieu san luong.")
+            continue
         series = series.tail(history_months)
         if len(series) < 13:
             print(f"  ! Bo qua {code}: chi co {len(series)} thang du lieu.")
@@ -156,19 +164,19 @@ def build_series(frame: pd.DataFrame, history_months: int, with_item_id: bool) -
 
 def forecast_product(product: ProductSeries, horizon: int, holdout: int, as_of: dt.date) -> ProductForecast:
     series = product.series
-    holdout = max(1, min(holdout, len(series) - 13))
-    train, test = series[:-holdout], series[-holdout:]
+    used_holdout = max(1, min(holdout, len(series) - 13))
+    train, test = series[:-used_holdout], series[-used_holdout:]
 
-    model_name = MODEL_NAME
+    backtest_model = MODEL_NAME
     try:
         if len(train) < MIN_SARIMA_MONTHS:
             raise ValueError("not enough training months for SARIMA")
         fitted = fit_sarima(train)
-        backcast = np.clip(np.asarray(fitted.forecast(holdout), dtype=float), 0, None)
-        model_name = MODEL_NAME
+        backcast = np.clip(np.asarray(fitted.forecast(used_holdout), dtype=float), 0, None)
+        backtest_model = MODEL_NAME
     except Exception:
-        backcast = seasonal_naive(train, holdout)
-        model_name = NAIVE_NAME
+        backcast = seasonal_naive(train, used_holdout)
+        backtest_model = NAIVE_NAME
 
     actual = test.to_numpy(dtype=float)
     errors = actual - backcast
@@ -177,8 +185,9 @@ def forecast_product(product: ProductSeries, horizon: int, holdout: int, as_of: 
     nonzero = actual != 0
     mape = float(np.mean(np.abs(errors[nonzero] / actual[nonzero])) * 100) if nonzero.any() else 0.0
 
+    forecast_model = MODEL_NAME
     try:
-        if model_name == NAIVE_NAME:
+        if backtest_model == NAIVE_NAME:
             raise ValueError("fallback model")
         fitted_full = fit_sarima(series)
         stats = fitted_full.get_forecast(horizon)
@@ -190,12 +199,13 @@ def forecast_product(product: ProductSeries, horizon: int, holdout: int, as_of: 
         mean = seasonal_naive(series, horizon)
         lower = np.clip(mean * 0.8, 0, None)
         upper = mean * 1.2
-        model_name = NAIVE_NAME
+        forecast_model = NAIVE_NAME
 
+    model_name = forecast_model if forecast_model == backtest_model else f"{backtest_model}->{forecast_model}"
     months = [add_months(as_of, index) for index in range(horizon)]
     return ProductForecast(
         product.item_id, product.code, product.name, product.unit,
-        round(mae, 4), round(mape, 4), round(rmse, 4),
+        round(mae, 4), round(mape, 4), round(rmse, 4), used_holdout,
         months,
         [round(float(value), 4) for value in mean],
         [round(float(value), 4) for value in lower],
@@ -246,17 +256,26 @@ def write_csv(path: Path, forecasts: list[ProductForecast]) -> None:
 
 
 def write_database(connection, forecasts: list[ProductForecast], args: argparse.Namespace,
-                   train_from: dt.date, train_to: dt.date, holdout: int) -> int:
+                   train_from: dt.date, train_to: dt.date) -> int:
     items_without_id = [forecast.code for forecast in forecasts if forecast.item_id is None]
     if items_without_id:
         raise SystemExit(
             "Khong ghi database duoc vi thieu ItemId cho: " + ", ".join(items_without_id)
         )
+    for forecast in forecasts:
+        values = forecast.quantities + forecast.lowers + forecast.uppers
+        if any(not math.isfinite(value) for value in values):
+            raise SystemExit(f"Gia tri du bao khong hop le (NaN/Inf) cho {forecast.code}.")
+    holdout_used = max(forecast.holdout for forecast in forecasts)
     mae = round(float(np.mean([forecast.mae for forecast in forecasts])), 4)
     mape = round(float(np.mean([forecast.mape for forecast in forecasts])), 4)
     rmse = round(float(np.mean([forecast.rmse for forecast in forecasts])), 4)
-    model = forecasts[0].model if all(f.model == forecasts[0].model for f in forecasts) else "Mixed(SARIMA/Naive)"
-    note = f"Backtest {holdout} thang; du bao {args.horizon} thang; history {args.history} thang."
+    models = {forecast.model for forecast in forecasts}
+    model = models.pop() if len(models) == 1 else "Mixed(SARIMA/Naive)"
+    note = (
+        f"Backtest {holdout_used} tháng; dự báo {args.horizon} tháng; lịch sử {args.history} tháng. "
+        f"MAE/MAPE/RMSE = trung bình cộng trên {len(forecasts)} sản phẩm (không trọng số)."
+    )
 
     cursor = connection.cursor()
     cursor.execute(
@@ -268,7 +287,7 @@ def write_database(connection, forecasts: list[ProductForecast], args: argparse.
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         model, dt.datetime.now(dt.timezone.utc).replace(tzinfo=None), train_from, train_to,
-        args.horizon, holdout, mae, mape, rmse, len(forecasts), note,
+        args.horizon, holdout_used, mae, mape, rmse, len(forecasts), note,
     )
     run_id = int(cursor.fetchone()[0])
 
@@ -342,7 +361,7 @@ def main() -> int:
         last = products[0].series.index.max().date()
         train_to = add_months(last, 1) - dt.timedelta(days=1)
         try:
-            run_id = write_database(connection, forecasts, args, first, train_to, args.holdout)
+            run_id = write_database(connection, forecasts, args, first, train_to)
         except Exception as error:  # bảng chưa migrate hoặc lỗi kết nối
             connection.rollback()
             raise SystemExit(

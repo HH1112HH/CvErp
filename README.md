@@ -451,9 +451,9 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 ### Dự báo sản lượng (3.1)
 
 - **Pipeline SARIMA:** `analytics/forecast.py` đọc 24 tháng từ `vw_OutputMonthly`, backtest holdout 6 tháng, fit `SARIMA(0,1,1)(0,1,1,12)` và dự báo 6 tháng kèm khoảng tin cậy 80%. Có fallback seasonal-naive khi chuỗi quá ngắn/không hội tụ.
-- **Kết quả:** ghi `ForecastRuns`/`ForecastResults` (model, MAE/MAPE/RMSE, khoảng tin cậy từng tháng). MAPE holdout trên dữ liệu demo **~2,9%**, MAE ~3.361 kg/sản phẩm.
+- **Kết quả:** ghi `ForecastRuns`/`ForecastResults` (model, MAE/MAPE/RMSE, khoảng tin cậy từng tháng). MAPE holdout trên dữ liệu demo **~2,9%**, MAE ~3.361 kg/sản phẩm (trung bình cộng 5 sản phẩm, không trọng số).
 - **Báo cáo:** `/Reports/Forecast` hiển thị KPI, chart thực tế + dự báo, bảng theo sản phẩm, độ chính xác holdout, khoảng tin cậy và xuất CSV. View `vw_ForecastMonthly` cung cấp lần chạy mới nhất cho Power BI.
-- **Kiểm thử:** 2 test C# (trang/CSV, service đọc lần chạy mới nhất) và 2 test Python (pipeline dữ liệu tổng hợp, kiểm tra hình dạng mùa vụ). CI cài dependencies, chạy dự báo thật trên `CvErp_Test` và kiểm tra 30 dòng / 5 sản phẩm / 6 tháng / MAPE hợp lệ.
+- **Kiểm thử:** 2 test C# (trang/CSV, service đọc lần chạy mới nhất) và 3 test Python (pipeline dữ liệu tổng hợp, tháng thiếu được điền, hình dạng mùa vụ). CI cài dependencies, chạy dự báo thật trên `CvErp_Test` và kiểm tra 30 dòng / 5 sản phẩm / 6 tháng / MAPE hợp lệ.
 
 ### Phi chức năng
 
@@ -624,7 +624,7 @@ pip install -r analytics/requirements.txt
 python analytics/forecast.py --server ".\SQLEXPRESS" --database CvErp
 ```
 
-Script đọc 24 tháng từ `vw_OutputMonthly`, backtest 6 tháng, ghi `ForecastRuns`/`ForecastResults` và xuất CSV trong `artifacts/`. Mở `/Reports/Forecast` để xem kết quả; Power BI đọc qua `vw_ForecastMonthly`. Có thể dùng `--input-csv` + `--no-db` để chạy offline hoặc `--horizon`, `--holdout`, `--history` để đổi cấu hình.
+Script đọc 24 tháng từ `vw_OutputMonthly`, backtest 6 tháng, ghi `ForecastRuns`/`ForecastResults` và xuất CSV trong `artifacts/`. Mở `/Reports/Forecast` để xem kết quả; Power BI đọc qua `vw_ForecastMonthly`. Có thể dùng `--input-csv` + `--no-db` để chạy offline hoặc `--horizon`, `--holdout`, `--history` để đổi cấu hình. `tools\reset-db.ps1` tự chạy dự báo sau khi seed nếu đã cài Python packages; thiếu Python thì bỏ qua.
 
 ### Backup và reset dữ liệu demo
 
@@ -715,7 +715,7 @@ dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 
 Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ, cấp số 7 chữ số liên tục theo series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**; **dự báo SARIMA: đọc lần chạy mới nhất, render trang + CSV, tổng hợp khoảng tin cậy theo tháng**.
 
-Ngoài bộ test C#, pipeline Python có 2 test độc lập (`python analytics/test_forecast.py`) chạy trên dữ liệu tổng hợp: kiểm tra 30 dòng dự báo, thứ tự tháng, cận tin cậy và hình dạng mùa vụ.
+Ngoài bộ test C#, pipeline Python có 3 test độc lập (`python analytics/test_forecast.py`) chạy trên dữ liệu tổng hợp: kiểm tra 30 dòng dự báo, thứ tự tháng, cận tin cậy, hình dạng mùa vụ và tháng thiếu được điền.
 
 Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 12 view, độ phủ lịch sử ≥ 24 tháng, **cài Python và chạy SARIMA thật trên `CvErp_Test`** (30 dòng, 5 sản phẩm, 6 tháng, MAPE hợp lệ), đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
@@ -820,7 +820,7 @@ src/CvErp.Web/
 - **Chứng từ in ký:** mẫu in cấu hình JSON và in A4 bằng trình duyệt; **chưa có chữ ký số/PKI**, chưa OCR bản scan và chưa đồng bộ sang kho lưu trữ pháp lý bên ngoài. Tệp đính kèm lưu trên đĩa cục bộ (`App_Data/attachments`), phù hợp demo một máy; triển khai thật nên chuyển sang object storage.
 - **Bán hàng & hóa đơn:** đã có khung dữ liệu, in giấy NĐ 123/2020 và hủy/thay thế hóa đơn; **chưa tích hợp hóa đơn điện tử** qua nhà cung cấp (Giai đoạn 4), chưa có chữ ký số/PKI.
 - **Dự báo:** SARIMA chạy batch qua Python, chưa có scheduler tự động và chưa dùng biến ngoại sinh (đơn hàng, giá xơ, lịch nghỉ); PBIP hiện vẫn dùng 6 view, chưa bổ sung trang dự báo.
-- Kiểm thử tự động phủ 116 kịch bản C# + 2 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
+- Kiểm thử tự động phủ 116 kịch bản C# + 3 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

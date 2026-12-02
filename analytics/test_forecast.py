@@ -79,6 +79,37 @@ class ForecastScriptTests(unittest.TestCase):
                     self.assertGreaterEqual(upper, forecast)
                 self.assertLess(float(product_rows[0]["Mape"]), 15.0)
 
+    def test_missing_month_is_filled(self):
+        """Tháng thiếu trong lịch sử phải được điền thay vì làm SARIMA nhận NaN."""
+        with tempfile.TemporaryDirectory() as directory:
+            history = Path(directory) / "history.csv"
+            output = Path(directory) / "forecast.csv"
+            rows = [row for row in synthetic_rows()
+                    if not (row[0] == "SYN-A" and row[2] == "2024-06-01")]
+            with history.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(["ProductCode", "ProductName", "PeriodStart", "GoodQuantity"])
+                writer.writerows(rows)
+
+            completed = subprocess.run(
+                [
+                    sys.executable, str(SCRIPT),
+                    "--input-csv", str(history),
+                    "--output", str(output),
+                    "--no-db",
+                    "--as-of", "2026-07-01",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=180,
+            )
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            with output.open(encoding="utf-8-sig") as handle:
+                result = list(csv.DictReader(handle, delimiter=";"))
+            self.assertEqual(12, len(result))
+            self.assertTrue(all(float(row["ForecastQuantity"]) > 0 for row in result))
+
     def test_forecast_uses_seasonal_shape(self):
         """Thang 2 phai thap hon thang 3 va thang 10 (dung mua vu du lieu tong hop)."""
         with tempfile.TemporaryDirectory() as directory:
