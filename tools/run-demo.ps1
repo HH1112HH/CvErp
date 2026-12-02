@@ -4,7 +4,7 @@
     [string]$Url = 'http://localhost:5088'
 )
 
-# Khởi động ứng dụng demo, chờ web sẵn sàng rồi tạo 9 SQL view.
+# Khởi động ứng dụng demo, chờ web sẵn sàng rồi tạo 10 SQL view.
 # Dùng: powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 
 $ErrorActionPreference = 'Stop'
@@ -72,7 +72,7 @@ try {
 
     Write-Host ''
     Write-Host "Demo đang chạy tại: $Url"
-    Write-Host 'Tài khoản: admin/Admin@123 · manager/Manager@123 · kho/Kho@123 · sanxuat/Sanxuat@123 · muahang/Muahang@123'
+    Write-Host 'Tài khoản: admin/Admin@123 · manager/Manager@123 · kho/Kho@123 · sanxuat/Sanxuat@123 · muahang/Muahang@123 · kinhdoanh/Kinhdoanh@123'
     Write-Host 'Cảnh báo tồn kho tự động sẽ xuất hiện ở chuông góc phải sau khoảng 8 giây.'
     Write-Host 'Nhấn Ctrl+C để dừng ứng dụng.'
     Wait-Process -Id $process.Id
