@@ -16,11 +16,13 @@ public class ReportsController : BaseController
 {
     private readonly AppDbContext _db;
     private readonly ReportingService _reporting;
+    private readonly ForecastService _forecast;
 
-    public ReportsController(AppDbContext db, ReportingService reporting)
+    public ReportsController(AppDbContext db, ReportingService reporting, ForecastService forecast)
     {
         _db = db;
         _reporting = reporting;
+        _forecast = forecast;
     }
 
     public async Task<IActionResult> Index()
@@ -113,6 +115,28 @@ public class ReportsController : BaseController
             data.Months.Select(x => (IReadOnlyList<object?>)new object?[]
             {
                 x.Month, x.Output, x.SalesQuantity, x.Revenue, x.SalesOrderCount
+            }));
+    }
+
+    public async Task<IActionResult> Forecast()
+    {
+        var data = await _forecast.GetLatestAsync();
+        return View(new ForecastReportViewModel { Data = data });
+    }
+
+    public async Task<IActionResult> ExportForecast()
+    {
+        var data = await _forecast.GetLatestAsync();
+        if (data is null)
+        {
+            return RedirectToAction(nameof(Forecast));
+        }
+
+        return Csv.Export($"du-bao-san-luong-{data.TrainTo:yyyyMMdd}.csv",
+            new[] { "Mã sản phẩm", "Tên sản phẩm", "Tháng", "Dự báo (kg)", "Cận dưới", "Cận trên", "MAE", "MAPE (%)" },
+            data.Points.Select(x => (IReadOnlyList<object?>)new object?[]
+            {
+                x.ProductCode, x.ProductName, x.Month, x.Quantity, x.Lower, x.Upper, x.Mae, x.Mape
             }));
     }
 

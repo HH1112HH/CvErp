@@ -1,0 +1,93 @@
+using CvErp.Infrastructure.Data;
+using CvErp.Infrastructure.Reporting;
+using Microsoft.EntityFrameworkCore;
+
+namespace CvErp.Infrastructure.Services;
+
+/// <summary>Đọc kết quả dự báo SARIMA mới nhất cho trang báo cáo 3.1.</summary>
+public class ForecastService
+{
+    private readonly AppDbContext _db;
+
+    public ForecastService(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<ForecastOverview?> GetLatestAsync()
+    {
+        var run = await _db.ForecastRuns.AsNoTracking()
+            .OrderByDescending(x => x.Id)
+            .FirstOrDefaultAsync();
+        if (run is null)
+        {
+            return null;
+        }
+
+        var rows = await _db.ForecastResults.AsNoTracking()
+            .Include(x => x.Item)
+            .Where(x => x.ForecastRunId == run.Id)
+            .OrderBy(x => x.ForecastMonth)
+            .ThenBy(x => x.Item!.Code)
+            .ToListAsync();
+
+        var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var from = currentMonth.AddMonths(-24);
+        var historyByMonth = (await _db.ProductionOutputs.AsNoTracking()
+                .Where(x => x.OutputDate >= from && x.OutputDate < currentMonth)
+                .GroupBy(x => new { x.OutputDate.Year, x.OutputDate.Month })
+                .Select(g => new { g.Key.Year, g.Key.Month, Quantity = g.Sum(x => x.GoodQuantity) })
+                .ToListAsync())
+            .ToDictionary(x => (x.Year, x.Month), x => x.Quantity);
+
+        var history = new List<ForecastHistoryPoint>();
+        for (var index = 0; index < 24; index++)
+        {
+            var period = from.AddMonths(index);
+            historyByMonth.TryGetValue((period.Year, period.Month), out var output);
+            history.Add(new ForecastHistoryPoint(period.ToString("MM/yyyy"), period, output));
+        }
+
+        var points = rows
+            .Where(x => x.Item is not null)
+            .Select(x => new ForecastPoint(
+                x.Item!.Code, x.Item.Name, x.Item.Unit, x.ForecastMonth,
+                x.ForecastQuantity, x.LowerBound, x.UpperBound, x.Mae, x.Mape))
+            .ToList();
+
+        var products = rows
+            .Where(x => x.Item is not null)
+            .GroupBy(x => new { x.ItemId, x.Item!.Code, x.Item.Name, x.Item.Unit })
+            .Select(g => new ForecastProductRow(g.Key.ItemId, g.Key.Code, g.Key.Name, g.Key.Unit,
+                g.First().Mae, g.First().Mape))
+            .OrderByDescending(x => x.Mape)
+            .ToList();
+
+        var monthly = rows
+            .GroupBy(x => x.ForecastMonth)
+            .OrderBy(g => g.Key)
+            .Select(g => new ForecastMonthlyTotal(g.Key, g.Key.ToString("MM/yyyy"),
+                g.Sum(x => x.ForecastQuantity), g.Sum(x => x.LowerBound), g.Sum(x => x.UpperBound)))
+            .ToList();
+
+        return new ForecastOverview
+        {
+            RunId = run.Id,
+            Model = run.Model,
+            TrainedAt = run.TrainedAt,
+            TrainFrom = run.TrainFrom,
+            TrainTo = run.TrainTo,
+            HorizonMonths = run.HorizonMonths,
+            HoldoutMonths = run.HoldoutMonths,
+            Mae = run.Mae,
+            Mape = run.Mape,
+            Rmse = run.Rmse,
+            ProductCount = run.ProductCount,
+            Note = run.Note,
+            History = history,
+            Points = points,
+            Products = products,
+            Monthly = monthly
+        };
+    }
+}

@@ -104,3 +104,32 @@ public sealed class HistoryOverview
     public List<HistoryProductRow> Products { get; init; } = new();
     public List<HistorySeasonPoint> Seasons { get; init; } = new();
 }
+
+public record ForecastHistoryPoint(string Month, DateOnly PeriodStart, decimal Output);
+
+public record ForecastPoint(string ProductCode, string ProductName, string Unit, DateOnly Month,
+    decimal Quantity, decimal Lower, decimal Upper, decimal Mae, decimal Mape);
+
+public record ForecastProductRow(int ItemId, string Code, string Name, string Unit, decimal Mae, decimal Mape);
+
+public record ForecastMonthlyTotal(DateOnly Month, string Label, decimal Quantity, decimal Lower, decimal Upper);
+
+public sealed class ForecastOverview
+{
+    public int RunId { get; init; }
+    public string Model { get; init; } = string.Empty;
+    public DateTime TrainedAt { get; init; }
+    public DateOnly TrainFrom { get; init; }
+    public DateOnly TrainTo { get; init; }
+    public int HorizonMonths { get; init; }
+    public int HoldoutMonths { get; init; }
+    public decimal Mae { get; init; }
+    public decimal Mape { get; init; }
+    public decimal Rmse { get; init; }
+    public int ProductCount { get; init; }
+    public string? Note { get; init; }
+    public List<ForecastHistoryPoint> History { get; init; } = new();
+    public List<ForecastPoint> Points { get; init; } = new();
+    public List<ForecastProductRow> Products { get; init; } = new();
+    public List<ForecastMonthlyTotal> Monthly { get; init; } = new();
+}

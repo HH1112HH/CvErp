@@ -49,6 +49,45 @@ jobs:
         shell: powershell
         run: ./database/run-views.ps1 -Server "(localdb)\MSSQLLocalDB" -Database CvErp_Test
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: analytics/requirements.txt
+
+      - name: Install forecast dependencies
+        run: python -m pip install -r analytics/requirements.txt
+
+      - name: Forecast unit tests (synthetic)
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+        run: python analytics/test_forecast.py
+
+      - name: Run SARIMA forecast on test database
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+        run: python analytics/forecast.py --server "(localdb)\MSSQLLocalDB" --database CvErp_Test --output artifacts/forecast-ci.csv
+
+      - name: Smoke-check forecast outputs
+        shell: powershell
+        run: |
+          $runRows = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.ForecastResults WHERE ForecastRunId = (SELECT MAX(Id) FROM dbo.ForecastRuns);") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $months = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(DISTINCT ForecastMonth) FROM dbo.ForecastResults WHERE ForecastRunId = (SELECT MAX(Id) FROM dbo.ForecastRuns);") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $products = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(DISTINCT ItemId) FROM dbo.ForecastResults WHERE ForecastRunId = (SELECT MAX(Id) FROM dbo.ForecastRuns);") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $mape = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT CAST(Mape AS decimal(9,4)) FROM dbo.ForecastRuns WHERE Id = (SELECT MAX(Id) FROM dbo.ForecastRuns);") |
+            Where-Object { $_ -match '^\s*\d+(\.\d+)?\s*$' } | Select-Object -Last 1
+          if (-not $runRows -or [int]$runRows -ne 30) { throw "Forecast run has $runRows rows; expected 30." }
+          if (-not $months -or [int]$months -ne 6) { throw "Forecast covers $months months; expected 6." }
+          if (-not $products -or [int]$products -ne 5) { throw "Forecast covers $products products; expected 5." }
+          if (-not $mape -or [decimal]$mape -le 0 -or [decimal]$mape -ge 20) { throw "Forecast MAPE is invalid: $mape." }
+          Write-Host "Forecast: $runRows rows, $months months, $products products, MAPE $mape%."
+
       - name: Smoke-check reporting views
         shell: powershell
         run: |
@@ -63,7 +102,8 @@ jobs:
             'vw_ProductionCost',
             'vw_DocumentArchive',
             'vw_SalesRevenue',
-            'vw_SalesDemandMonthly'
+            'vw_SalesDemandMonthly',
+            'vw_ForecastMonthly'
           )
           foreach ($view in $views) {
             $count = sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.$view;"

@@ -13,6 +13,8 @@ public static class UiText
 
     public static string Qty(decimal value) => value.ToString("#,##0.####", Vi);
 
+    public static string Qty0(decimal value) => value.ToString("#,##0", Vi);
+
     public static string Percent(decimal value) => value.ToString("0.0", Vi) + "%";
 
     public static string Date(DateOnly? value) => value?.ToString("dd/MM/yyyy") ?? "—";

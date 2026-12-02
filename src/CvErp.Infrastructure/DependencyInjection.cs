@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<ProductionService>();
         services.AddScoped<WorkflowService>();
         services.AddScoped<ReportingService>();
+        services.AddScoped<ForecastService>();
         services.AddScoped<NotificationService>();
         services.AddScoped<ExcelImportService>();
         services.AddScoped<ItemExcelImportService>();

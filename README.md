@@ -14,7 +14,7 @@
 
 ## Dashboard Power BI — 3 trang
 
-Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 11 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
+Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 12 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
 
 | Trang | Nội dung chính |
 |---|---|
@@ -320,6 +320,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Đơn bán lịch sử trải 24 tháng, sinh từ cùng chuỗi lệnh sản xuất → nhập thành phẩm → xuất bán FEFO</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/57-forecast-report.png" alt="Báo cáo dự báo sản lượng SARIMA" />
+      <br /><sub>Dự báo 6 tháng bằng SARIMA: MAPE/MAE holdout, chart thực tế + dự báo và khoảng tin cậy 80%</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/58-forecast-accuracy.png" alt="Độ chính xác và khoảng tin cậy dự báo" />
+      <br /><sub>Dự báo theo sản phẩm, MAPE từng sản phẩm và khoảng tin cậy theo tháng; xuất CSV cho kế hoạch</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -438,6 +448,13 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Báo cáo:** `/Reports/History` hiển thị độ phủ, sản lượng/lượng bán/doanh thu 24 tháng, chỉ số mùa vụ và xuất CSV. View `vw_SalesDemandMonthly` cung cấp chuỗi nhu cầu theo tháng/sản phẩm cho Power BI và mô hình SARIMA/Prophet ở 3.1.
 - **Kiểm thử:** 7 test mới kiểm tra độ phủ ≥ 24 tháng, biên độ mùa vụ, tồn không âm, số hóa đơn liên tục theo series, backfill idempotent, **backfill bổ sung doanh số cho database thiếu bán hàng** và trang báo cáo/CSV.
 
+### Dự báo sản lượng (3.1)
+
+- **Pipeline SARIMA:** `analytics/forecast.py` đọc 24 tháng từ `vw_OutputMonthly`, backtest holdout 6 tháng, fit `SARIMA(0,1,1)(0,1,1,12)` và dự báo 6 tháng kèm khoảng tin cậy 80%. Có fallback seasonal-naive khi chuỗi quá ngắn/không hội tụ.
+- **Kết quả:** ghi `ForecastRuns`/`ForecastResults` (model, MAE/MAPE/RMSE, khoảng tin cậy từng tháng). MAPE holdout trên dữ liệu demo **~2,9%**, MAE ~3.361 kg/sản phẩm.
+- **Báo cáo:** `/Reports/Forecast` hiển thị KPI, chart thực tế + dự báo, bảng theo sản phẩm, độ chính xác holdout, khoảng tin cậy và xuất CSV. View `vw_ForecastMonthly` cung cấp lần chạy mới nhất cho Power BI.
+- **Kiểm thử:** 2 test C# (trang/CSV, service đọc lần chạy mới nhất) và 2 test Python (pipeline dữ liệu tổng hợp, kiểm tra hình dạng mùa vụ). CI cài dependencies, chạy dự báo thật trên `CvErp_Test` và kiểm tra 30 dòng / 5 sản phẩm / 6 tháng / MAPE hợp lệ.
+
 ### Phi chức năng
 
 - **Workflow:** Nháp → Chờ duyệt → Đã duyệt → Ghi sổ; hủy trước khi ghi sổ; **người duyệt phải khác người trình và nằm trong hạn mức duyệt của vai trò**.
@@ -455,6 +472,7 @@ CV_ERP/
 │  ├─ CvErp.Domain/          # Entity, enum, quy tắc miền
 │  ├─ CvErp.Infrastructure/  # EF Core, Identity stores, seeding, services, reporting
 │  └─ CvErp.Web/             # MVC controllers, Razor views, view models, hosting, wwwroot, PWA
+├─ analytics/                # Pipeline dự báo SARIMA (Python) + test
 ├─ docs/screenshots/         # Ảnh giao diện dùng trong README
 ├─ tests/CvErp.Web.Tests/    # Integration tests (xUnit + WebApplicationFactory)
 ├─ tools/Generate-PwaIcons.ps1
@@ -597,7 +615,16 @@ dotnet run --project src/CvErp.Web --urls http://localhost:5088
 powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 ```
 
-Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 11 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 12 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+
+### Chạy dự báo sản lượng
+
+```powershell
+pip install -r analytics/requirements.txt
+python analytics/forecast.py --server ".\SQLEXPRESS" --database CvErp
+```
+
+Script đọc 24 tháng từ `vw_OutputMonthly`, backtest 6 tháng, ghi `ForecastRuns`/`ForecastResults` và xuất CSV trong `artifacts/`. Mở `/Reports/Forecast` để xem kết quả; Power BI đọc qua `vw_ForecastMonthly`. Có thể dùng `--input-csv` + `--no-db` để chạy offline hoặc `--horizon`, `--holdout`, `--history` để đổi cấu hình.
 
 ### Backup và reset dữ liệu demo
 
@@ -660,7 +687,7 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 - 320 lô vật tư/thành phẩm; các lô được cấp phát/xuất bán theo FEFO, còn 1 lô dầu bôi trơn đã quá hạn 200 kg để demo cảnh báo. **8 mặt hàng sợi thành phẩm cũng quản lý lô**: tồn đầu kỳ chia 2 lô mỗi mặt hàng và mỗi lệnh hoàn thành sinh 1 lô mang số lệnh.
 - 366 khoản chi phí vận hành (nhân công/khấu hao/chi phí chung) cho 122 lệnh đã hoặc đang sản xuất; 3 định mức chi phí (4.500 / 2.000 / 1.800 đ/kg).
 - 4 khách hàng, 175 đơn bán và 175 hóa đơn trải 24 tháng; tháng hiện tại vẫn có 1 đơn nháp, 1 đơn đã xác nhận chờ phát hành và cặp hóa đơn hủy/thay thế để demo quy trình 2.9.
-- Khoảng 1.568 giao dịch sổ cái kho, tổng sản lượng tốt 24 tháng khoảng 13.206 tấn; doanh thu hóa đơn hiệu lực khoảng 1,23 nghìn tỷ đ.
+- Khoảng 1.568 giao dịch sổ cái kho, tổng sản lượng tốt 24 tháng khoảng 13.054 tấn; doanh thu hóa đơn hiệu lực khoảng 1,23 nghìn tỷ đ.
 - 2 vật tư dưới định mức theo tổng tồn (xơ cotton Brazil và dầu bôi trơn cọc sợi) — cố ý để sẵn nhằm demo cảnh báo tự động; cảnh báo được tạo sau khi ứng dụng khởi động.
 - Audit log mẫu cho các thao tác chính.
 
@@ -681,14 +708,16 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-114 test chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+116 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ, cấp số 7 chữ số liên tục theo series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ, cấp số 7 chữ số liên tục theo series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**; **dự báo SARIMA: đọc lần chạy mới nhất, render trang + CSV, tổng hợp khoảng tin cậy theo tháng**.
 
-Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 11 view, độ phủ lịch sử ≥ 24 tháng, đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
+Ngoài bộ test C#, pipeline Python có 2 test độc lập (`python analytics/test_forecast.py`) chạy trên dữ liệu tổng hợp: kiểm tra 30 dòng dự báo, thứ tự tháng, cận tin cậy và hình dạng mùa vụ.
+
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 12 view, độ phủ lịch sử ≥ 24 tháng, **cài Python và chạy SARIMA thật trên `CvErp_Test`** (30 dòng, 5 sản phẩm, 6 tháng, MAPE hợp lệ), đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 
@@ -789,8 +818,9 @@ src/CvErp.Web/
 - Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
 - Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
 - **Chứng từ in ký:** mẫu in cấu hình JSON và in A4 bằng trình duyệt; **chưa có chữ ký số/PKI**, chưa OCR bản scan và chưa đồng bộ sang kho lưu trữ pháp lý bên ngoài. Tệp đính kèm lưu trên đĩa cục bộ (`App_Data/attachments`), phù hợp demo một máy; triển khai thật nên chuyển sang object storage.
-- **Bán hàng & hóa đơn:** chưa có khách hàng, đơn bán, phiếu xuất bán và hóa đơn GTGT NĐ 123/2020 (hạng mục 2.9); tích hợp hóa đơn điện tử qua nhà cung cấp để Giai đoạn 4.
-- Kiểm thử tự động phủ 91 kịch bản chính; chưa có test sâu cho toàn bộ giao diện Razor và tải lớn.
+- **Bán hàng & hóa đơn:** đã có khung dữ liệu, in giấy NĐ 123/2020 và hủy/thay thế hóa đơn; **chưa tích hợp hóa đơn điện tử** qua nhà cung cấp (Giai đoạn 4), chưa có chữ ký số/PKI.
+- **Dự báo:** SARIMA chạy batch qua Python, chưa có scheduler tự động và chưa dùng biến ngoại sinh (đơn hàng, giá xơ, lịch nghỉ); PBIP hiện vẫn dùng 6 view, chưa bổ sung trang dự báo.
+- Kiểm thử tự động phủ 116 kịch bản C# + 2 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

@@ -1,0 +1,360 @@
+#!/usr/bin/env python
+"""3.1 - Du bao san luong thang bang SARIMA va ghi ket qua vao SQL Server.
+
+Mac dinh doc 24 thang lich su tu view vw_OutputMonthly, backtest holdout 6
+thang de tinh MAE/MAPE/RMSE, fit lai toan bo chuoi va du bao 6 thang tiep
+theo cho tung san pham. Ket qua duoc ghi vao ForecastRuns/ForecastResults de
+Power BI doc qua view vw_ForecastMonthly.
+
+Vi du:
+    python analytics/forecast.py --server ".\\SQLEXPRESS" --database CvErp
+    python analytics/forecast.py --input-csv history.csv --output out.csv --no-db
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import sys
+import warnings
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from statsmodels.tsa.statespace.sarimax import SARIMAX
+
+warnings.filterwarnings("ignore")
+
+MODEL_NAME = "SARIMA(0,1,1)(0,1,1,12)"
+NAIVE_NAME = "SeasonalNaive"
+DEFAULT_HISTORY_MONTHS = 24
+MIN_SARIMA_MONTHS = 18
+
+
+@dataclass
+class ProductSeries:
+    item_id: int | None
+    code: str
+    name: str
+    unit: str
+    series: pd.Series
+
+
+@dataclass
+class ProductForecast:
+    item_id: int | None
+    code: str
+    name: str
+    unit: str
+    mae: float
+    mape: float
+    rmse: float
+    months: list[dt.date]
+    quantities: list[float]
+    lowers: list[float]
+    uppers: list[float]
+    model: str
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="SARIMA forecast for CvErp production output")
+    parser.add_argument("--server", default=r".\SQLEXPRESS", help="SQL Server instance")
+    parser.add_argument("--database", default="CvErp", help="Database name")
+    parser.add_argument("--driver", default=None, help="ODBC driver name (auto-detect if omitted)")
+    parser.add_argument("--input-csv", type=Path, default=None,
+                        help="CSV dau vao thay cho database (ProductCode,ProductName,PeriodStart,GoodQuantity)")
+    parser.add_argument("--output", type=Path, default=None, help="CSV ket qua (mac dinh artifacts/forecast.csv)")
+    parser.add_argument("--horizon", type=int, default=6, help="So thang du bao")
+    parser.add_argument("--holdout", type=int, default=6, help="So thang backtest")
+    parser.add_argument("--history", type=int, default=DEFAULT_HISTORY_MONTHS, help="So thang lich su dung de fit")
+    parser.add_argument("--as-of", type=str, default=None, help="Thang bat dau du bao YYYY-MM-DD (de test/reproduce)")
+    parser.add_argument("--no-db", action="store_true", help="Khong ghi database, chi xuat CSV")
+    return parser.parse_args()
+
+
+def month_start(value: dt.date) -> dt.date:
+    return dt.date(value.year, value.month, 1)
+
+
+def add_months(value: dt.date, months: int) -> dt.date:
+    index = value.year * 12 + (value.month - 1) + months
+    return dt.date(index // 12, index % 12 + 1, 1)
+
+
+def connect(server: str, database: str, driver: str | None):
+    import pyodbc
+
+    available = pyodbc.drivers()
+    if driver is None:
+        for candidate in ("ODBC Driver 18 for SQL Server", "ODBC Driver 17 for SQL Server", "SQL Server"):
+            if candidate in available:
+                driver = candidate
+                break
+        else:
+            raise SystemExit("Khong tim thay ODBC driver cho SQL Server.")
+    connection_string = (
+        f"DRIVER={{{driver}}};SERVER={server};DATABASE={database};"
+        "Trusted_Connection=yes;TrustServerCertificate=yes;"
+    )
+    return pyodbc.connect(connection_string, timeout=30)
+
+
+def load_from_database(connection, as_of: dt.date, history_months: int) -> list[ProductSeries]:
+    query = """
+        SELECT ItemId, ProductCode, ProductName, Unit, PeriodStart, GoodQuantity
+        FROM dbo.vw_OutputMonthly
+        WHERE PeriodStart < ?
+        ORDER BY ProductCode, PeriodStart
+    """
+    frame = pd.read_sql(query, connection, params=[as_of])
+    if frame.empty:
+        raise SystemExit("Khong co du lieu san luong de du bao.")
+    return build_series(frame, history_months, with_item_id=True)
+
+
+def load_from_csv(path: Path, as_of: dt.date, history_months: int) -> list[ProductSeries]:
+    frame = pd.read_csv(path)
+    required = {"ProductCode", "ProductName", "PeriodStart", "GoodQuantity"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise SystemExit(f"CSV thieu cot: {', '.join(sorted(missing))}")
+    if "Unit" not in frame.columns:
+        frame["Unit"] = "kg"
+    if "ItemId" not in frame.columns:
+        frame["ItemId"] = None
+    frame["ItemId"] = frame["ItemId"].astype("Int64")
+    frame["PeriodStart"] = pd.to_datetime(frame["PeriodStart"])
+    frame = frame[frame["PeriodStart"] < pd.Timestamp(as_of)]
+    return build_series(frame, history_months, with_item_id=False)
+
+
+def build_series(frame: pd.DataFrame, history_months: int, with_item_id: bool) -> list[ProductSeries]:
+    frame = frame.copy()
+    frame["PeriodStart"] = pd.to_datetime(frame["PeriodStart"])
+    products: list[ProductSeries] = []
+    for (code, name, unit), group in frame.groupby(["ProductCode", "ProductName", "Unit"], sort=True):
+        series = (
+            group.set_index("PeriodStart")["GoodQuantity"]
+            .astype(float)
+            .sort_index()
+            .asfreq("MS")
+        )
+        series = series.tail(history_months)
+        if len(series) < 13:
+            print(f"  ! Bo qua {code}: chi co {len(series)} thang du lieu.")
+            continue
+        item_id = None
+        if with_item_id:
+            item_id = int(group["ItemId"].iloc[0])
+        products.append(ProductSeries(item_id, code, name, unit, series))
+    if not products:
+        raise SystemExit("Khong co san pham nao du du lieu (can toi thieu 13 thang).")
+    return products
+
+
+def forecast_product(product: ProductSeries, horizon: int, holdout: int, as_of: dt.date) -> ProductForecast:
+    series = product.series
+    holdout = max(1, min(holdout, len(series) - 13))
+    train, test = series[:-holdout], series[-holdout:]
+
+    model_name = MODEL_NAME
+    try:
+        if len(train) < MIN_SARIMA_MONTHS:
+            raise ValueError("not enough training months for SARIMA")
+        fitted = fit_sarima(train)
+        backcast = np.clip(np.asarray(fitted.forecast(holdout), dtype=float), 0, None)
+        model_name = MODEL_NAME
+    except Exception:
+        backcast = seasonal_naive(train, holdout)
+        model_name = NAIVE_NAME
+
+    actual = test.to_numpy(dtype=float)
+    errors = actual - backcast
+    mae = float(np.mean(np.abs(errors)))
+    rmse = float(np.sqrt(np.mean(errors ** 2)))
+    nonzero = actual != 0
+    mape = float(np.mean(np.abs(errors[nonzero] / actual[nonzero])) * 100) if nonzero.any() else 0.0
+
+    try:
+        if model_name == NAIVE_NAME:
+            raise ValueError("fallback model")
+        fitted_full = fit_sarima(series)
+        stats = fitted_full.get_forecast(horizon)
+        mean = np.clip(np.asarray(stats.predicted_mean, dtype=float), 0, None)
+        interval = np.asarray(stats.conf_int(alpha=0.2), dtype=float)
+        lower = np.clip(interval[:, 0], 0, None)
+        upper = np.clip(interval[:, 1], 0, None)
+    except Exception:
+        mean = seasonal_naive(series, horizon)
+        lower = np.clip(mean * 0.8, 0, None)
+        upper = mean * 1.2
+        model_name = NAIVE_NAME
+
+    months = [add_months(as_of, index) for index in range(horizon)]
+    return ProductForecast(
+        product.item_id, product.code, product.name, product.unit,
+        round(mae, 4), round(mape, 4), round(rmse, 4),
+        months,
+        [round(float(value), 4) for value in mean],
+        [round(float(value), 4) for value in lower],
+        [round(float(value), 4) for value in upper],
+        model_name,
+    )
+
+
+def fit_sarima(series: pd.Series):
+    model = SARIMAX(
+        series,
+        order=(0, 1, 1),
+        seasonal_order=(0, 1, 1, 12),
+        enforce_stationarity=False,
+        enforce_invertibility=False,
+    )
+    return model.fit(disp=False, maxiter=200)
+
+
+def seasonal_naive(series: pd.Series, horizon: int) -> np.ndarray:
+    season = 12
+    last_year = series.iloc[-season:].to_numpy(dtype=float)
+    values = []
+    for index in range(horizon):
+        base = last_year[index % len(last_year)]
+        growth = 1.0 + 0.005 * (index + 1)
+        values.append(max(0.0, base * growth))
+    return np.asarray(values, dtype=float)
+
+
+def write_csv(path: Path, forecasts: list[ProductForecast]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8-sig") as handle:
+        writer = csv.writer(handle, delimiter=";")
+        writer.writerow([
+            "Model", "ProductCode", "ProductName", "ForecastMonth",
+            "ForecastQuantity", "LowerBound", "UpperBound", "Mae", "Mape",
+        ])
+        for forecast in forecasts:
+            for index, month in enumerate(forecast.months):
+                writer.writerow([
+                    forecast.model, forecast.code, forecast.name, month.isoformat(),
+                    f"{forecast.quantities[index]:.4f}",
+                    f"{forecast.lowers[index]:.4f}",
+                    f"{forecast.uppers[index]:.4f}",
+                    f"{forecast.mae:.4f}", f"{forecast.mape:.4f}",
+                ])
+
+
+def write_database(connection, forecasts: list[ProductForecast], args: argparse.Namespace,
+                   train_from: dt.date, train_to: dt.date, holdout: int) -> int:
+    items_without_id = [forecast.code for forecast in forecasts if forecast.item_id is None]
+    if items_without_id:
+        raise SystemExit(
+            "Khong ghi database duoc vi thieu ItemId cho: " + ", ".join(items_without_id)
+        )
+    mae = round(float(np.mean([forecast.mae for forecast in forecasts])), 4)
+    mape = round(float(np.mean([forecast.mape for forecast in forecasts])), 4)
+    rmse = round(float(np.mean([forecast.rmse for forecast in forecasts])), 4)
+    model = forecasts[0].model if all(f.model == forecasts[0].model for f in forecasts) else "Mixed(SARIMA/Naive)"
+    note = f"Backtest {holdout} thang; du bao {args.horizon} thang; history {args.history} thang."
+
+    cursor = connection.cursor()
+    cursor.execute(
+        """
+        INSERT INTO dbo.ForecastRuns
+            (Model, TrainedAt, TrainFrom, TrainTo, HorizonMonths, HoldoutMonths,
+             Mae, Mape, Rmse, ProductCount, Note)
+        OUTPUT INSERTED.Id
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        model, dt.datetime.now(dt.timezone.utc).replace(tzinfo=None), train_from, train_to,
+        args.horizon, holdout, mae, mape, rmse, len(forecasts), note,
+    )
+    run_id = int(cursor.fetchone()[0])
+
+    rows = []
+    for forecast in forecasts:
+        for index, month in enumerate(forecast.months):
+            rows.append((
+                run_id, forecast.item_id, month, forecast.quantities[index],
+                forecast.lowers[index], forecast.uppers[index], forecast.mae, forecast.mape,
+            ))
+    cursor.executemany(
+        """
+        INSERT INTO dbo.ForecastResults
+            (ForecastRunId, ItemId, ForecastMonth, ForecastQuantity, LowerBound, UpperBound, Mae, Mape)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        rows,
+    )
+    # Giữ 20 lần chạy gần nhất để bảng không phình vô hạn.
+    cursor.execute(
+        """
+        DELETE FROM dbo.ForecastRuns
+        WHERE Id NOT IN (SELECT TOP 20 Id FROM dbo.ForecastRuns ORDER BY Id DESC)
+        """
+    )
+    connection.commit()
+    return run_id
+
+
+def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    args = parse_args()
+    as_of = month_start(dt.date.today())
+    if args.as_of:
+        as_of = month_start(dt.date.fromisoformat(args.as_of))
+    output = args.output or Path("artifacts") / f"forecast-{as_of:%Y%m}.csv"
+
+    connection = None
+    if args.input_csv is not None:
+        print(f"Doc lich su tu {args.input_csv} ...")
+        products = load_from_csv(args.input_csv, as_of, args.history)
+        if not args.no_db:
+            connection = connect(args.server, args.database, args.driver)
+            item_map = {
+                str(code): int(item_id)
+                for item_id, code in connection.cursor().execute("SELECT Id, Code FROM dbo.Items").fetchall()
+            }
+            for product in products:
+                if product.item_id is None:
+                    product.item_id = item_map.get(product.code)
+    else:
+        print(f"Doc lich su tu {args.database} (den het {add_months(as_of, -1):%m/%Y}) ...")
+        connection = connect(args.server, args.database, args.driver)
+        products = load_from_database(connection, as_of, args.history)
+
+    forecasts = []
+    for product in products:
+        result = forecast_product(product, args.horizon, args.holdout, as_of)
+        forecasts.append(result)
+        print(
+            f"  {result.code:<10} {result.model:<24} MAPE {result.mape:6.2f}%  "
+            f"MAE {result.mae:>10,.0f}  du bao {result.quantities[0]:,.0f} kg ({result.months[0]:%m/%Y})"
+        )
+
+    write_csv(output, forecasts)
+    print(f"Da ghi CSV: {output} ({len(forecasts) * args.horizon} dong)")
+
+    if connection is not None and not args.no_db:
+        first = products[0].series.index.min().date()
+        last = products[0].series.index.max().date()
+        train_to = add_months(last, 1) - dt.timedelta(days=1)
+        try:
+            run_id = write_database(connection, forecasts, args, first, train_to, args.holdout)
+        except Exception as error:  # bảng chưa migrate hoặc lỗi kết nối
+            connection.rollback()
+            raise SystemExit(
+                "Khong ghi duoc database. Hay chay ung dung mot lan de migrate "
+                f"ForecastRuns/ForecastResults, sau do thu lai. Chi tiet: {error}"
+            ) from error
+        print(f"Da ghi database: ForecastRun #{run_id}, {len(forecasts)} san pham x {args.horizon} thang.")
+        connection.close()
+    elif args.no_db:
+        print("Bo qua ghi database (--no-db).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

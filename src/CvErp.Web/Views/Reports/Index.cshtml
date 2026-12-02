@@ -15,6 +15,7 @@
         <a class="btn btn-outline-primary" asp-action="Movements"><i class="bi bi-arrow-left-right me-1"></i>Biến động kho</a>
         <a class="btn btn-outline-primary" asp-action="Production"><i class="bi bi-clipboard-data me-1"></i>Báo cáo sản xuất</a>
         <a class="btn btn-outline-primary" asp-action="History"><i class="bi bi-graph-up-arrow me-1"></i>Lịch sử 24 tháng</a>
+        <a class="btn btn-outline-primary" asp-action="Forecast"><i class="bi bi-graph-up me-1"></i>Dự báo 6 tháng</a>
         @if (canViewVariance)
         {
             <a class="btn btn-outline-primary" asp-action="Variance"><i class="bi bi-currency-exchange me-1"></i>Chênh lệch chi phí</a>
@@ -101,13 +102,25 @@
 </div>
 
 <div class="row g-3 mb-3">
-    <div class="col-12">
-        <a class="card report-tile" asp-action="History">
+    <div class="col-xl-6">
+        <a class="card h-100 report-tile" asp-action="History">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="kpi-icon bg-soft-teal"><i class="bi bi-graph-up-arrow"></i></div>
                 <div class="flex-grow-1">
                     <h3 class="h6 fw-bold mb-1">Lịch sử 24 tháng &amp; mùa vụ</h3>
-                    <p class="text-muted-sm mb-0">Sản lượng, lượng bán, doanh thu và chỉ số mùa vụ — dữ liệu nền cho dự báo SARIMA/Prophet (3.1).</p>
+                    <p class="text-muted-sm mb-0">Sản lượng, lượng bán, doanh thu và chỉ số mùa vụ — dữ liệu nền cho dự báo SARIMA/Prophet.</p>
+                </div>
+                <span class="text-brand small fw-semibold nowrap">Mở báo cáo <i class="bi bi-arrow-right"></i></span>
+            </div>
+        </a>
+    </div>
+    <div class="col-xl-6">
+        <a class="card h-100 report-tile" asp-action="Forecast">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="kpi-icon bg-soft-amber"><i class="bi bi-graph-up"></i></div>
+                <div class="flex-grow-1">
+                    <h3 class="h6 fw-bold mb-1">Dự báo sản lượng 6 tháng</h3>
+                    <p class="text-muted-sm mb-0">SARIMA trên 24 tháng lịch sử, backtest MAE/MAPE và khoảng tin cậy 80%.</p>
                 </div>
                 <span class="text-brand small fw-semibold nowrap">Mở báo cáo <i class="bi bi-arrow-right"></i></span>
             </div>

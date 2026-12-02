@@ -17,6 +17,11 @@ coverage/
 *.coverage
 *.trx
 
+## Python
+__pycache__/
+*.pyc
+.venv/
+
 ## Local runtime files
 *.log
 *.pid

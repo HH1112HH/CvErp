@@ -597,5 +597,46 @@ GROUP BY
     il.ItemId, il.ItemCode, il.ItemName, i.Category, il.Unit;
 GO
 
-PRINT N'Đã tạo 11 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly';
+/* ============================================================
+   12. Dự báo sản lượng theo tháng (3.1) — lần chạy mới nhất
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_ForecastMonthly
+AS
+SELECT
+    r.Id                                AS ForecastRunId,
+    r.Model,
+    r.TrainedAt,
+    r.TrainFrom,
+    r.TrainTo,
+    r.HorizonMonths,
+    r.HoldoutMonths,
+    r.Mae                               AS RunMae,
+    r.Mape                              AS RunMape,
+    r.Rmse                              AS RunRmse,
+    i.Id                                AS ItemId,
+    i.Code                              AS ProductCode,
+    i.Name                              AS ProductName,
+    i.Unit,
+    f.ForecastMonth,
+    f.ForecastQuantity,
+    f.LowerBound,
+    f.UpperBound,
+    f.Mae                               AS ProductMae,
+    f.Mape                              AS ProductMape,
+    CAST(act.GoodQuantity AS decimal(18,4)) AS ActualQuantity
+FROM dbo.ForecastResults f
+JOIN dbo.ForecastRuns r ON r.Id = f.ForecastRunId
+JOIN dbo.Items i ON i.Id = f.ItemId
+OUTER APPLY (
+    SELECT SUM(po.GoodQuantity) AS GoodQuantity
+    FROM dbo.ProductionOutputs po
+    JOIN dbo.ProductionOrders o ON o.Id = po.ProductionOrderId
+    WHERE o.FinishedGoodItemId = f.ItemId
+      AND po.OutputDate >= f.ForecastMonth
+      AND po.OutputDate < DATEADD(month, 1, f.ForecastMonth)
+) act
+WHERE r.Id = (SELECT MAX(Id) FROM dbo.ForecastRuns);
+GO
+
+PRINT N'Đã tạo 12 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly, vw_ForecastMonthly';
 GO

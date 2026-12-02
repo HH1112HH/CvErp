@@ -75,3 +75,8 @@ public class HistoryReportViewModel
 {
     public HistoryOverview Data { get; set; } = new();
 }
+
+public class ForecastReportViewModel
+{
+    public ForecastOverview? Data { get; set; }
+}

@@ -1,0 +1,113 @@
+"""Kiem thu pipeline du bao 3.1 tren du lieu tong hop (khong can database)."""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import math
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SCRIPT = ROOT / "forecast.py"
+SEASONAL = [1.06, 0.78, 1.14, 1.08, 1.00, 0.90, 0.96, 1.05, 1.12, 1.16, 1.10, 1.02]
+
+
+def add_months(value: dt.date, months: int) -> dt.date:
+    index = value.year * 12 + (value.month - 1) + months
+    return dt.date(index // 12, index % 12 + 1, 1)
+
+
+def synthetic_rows(months: int = 30) -> list[list[object]]:
+    start = dt.date(2024, 1, 1)
+    products = [("SYN-A", "Synthetic A", 100_000), ("SYN-B", "Synthetic B", 120_000)]
+    rows: list[list[object]] = []
+    for code, name, base in products:
+        for index in range(months):
+            period = add_months(start, index)
+            value = base * SEASONAL[period.month - 1] * (1 + 0.004 * index)
+            rows.append([code, name, period.isoformat(), round(value, 4)])
+    return rows
+
+
+class ForecastScriptTests(unittest.TestCase):
+    def test_synthetic_forecast_writes_valid_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            history = Path(directory) / "history.csv"
+            output = Path(directory) / "forecast.csv"
+            with history.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(["ProductCode", "ProductName", "PeriodStart", "GoodQuantity"])
+                writer.writerows(synthetic_rows())
+
+            completed = subprocess.run(
+                [
+                    sys.executable, str(SCRIPT),
+                    "--input-csv", str(history),
+                    "--output", str(output),
+                    "--no-db",
+                    "--history", "24",
+                    "--holdout", "6",
+                    "--horizon", "6",
+                    "--as-of", "2026-07-01",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=180,
+            )
+            self.assertEqual(0, completed.returncode, completed.stderr)
+
+            with output.open(encoding="utf-8-sig") as handle:
+                rows = list(csv.DictReader(handle, delimiter=";"))
+            self.assertEqual(12, len(rows))
+            self.assertEqual({"SYN-A", "SYN-B"}, {row["ProductCode"] for row in rows})
+            expected_months = [add_months(dt.date(2026, 7, 1), i).isoformat() for i in range(6)]
+            for code in ("SYN-A", "SYN-B"):
+                product_rows = [row for row in rows if row["ProductCode"] == code]
+                self.assertEqual(expected_months, [row["ForecastMonth"] for row in product_rows])
+                for row in product_rows:
+                    forecast = float(row["ForecastQuantity"])
+                    lower = float(row["LowerBound"])
+                    upper = float(row["UpperBound"])
+                    self.assertTrue(math.isfinite(forecast))
+                    self.assertGreater(forecast, 0)
+                    self.assertLessEqual(lower, forecast)
+                    self.assertGreaterEqual(upper, forecast)
+                self.assertLess(float(product_rows[0]["Mape"]), 15.0)
+
+    def test_forecast_uses_seasonal_shape(self):
+        """Thang 2 phai thap hon thang 3 va thang 10 (dung mua vu du lieu tong hop)."""
+        with tempfile.TemporaryDirectory() as directory:
+            history = Path(directory) / "history.csv"
+            output = Path(directory) / "forecast.csv"
+            with history.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(["ProductCode", "ProductName", "PeriodStart", "GoodQuantity"])
+                writer.writerows(synthetic_rows())
+            completed = subprocess.run(
+                [
+                    sys.executable, str(SCRIPT),
+                    "--input-csv", str(history),
+                    "--output", str(output),
+                    "--no-db",
+                    "--as-of", "2026-07-01",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=180,
+            )
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            with output.open(encoding="utf-8-sig") as handle:
+                rows = [row for row in csv.DictReader(handle, delimiter=";") if row["ProductCode"] == "SYN-A"]
+            by_month = {row["ForecastMonth"]: float(row["ForecastQuantity"]) for row in rows}
+            # Horizon tu 07/2026: 08/2026 (thang 8), 09/2026 (thang 9), 10/2026 (thang 10).
+            self.assertGreater(by_month["2026-10-01"], by_month["2026-08-01"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

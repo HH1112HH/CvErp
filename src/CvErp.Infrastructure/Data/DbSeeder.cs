@@ -668,6 +668,23 @@ public partial class DbSeeder
                 ? MonthStart(month).AddDays(11)
                 : _today.AddDays(p switch { 0 => -6, 1 => -2, 2 => 5, 3 => 10, _ => 15 });
 
+            if (month == 0)
+            {
+                // Đầu tháng, hạn giao của lệnh "đã hoàn thành" có thể rơi vào
+                // tháng trước; kẹp vào tháng hiện tại để sản lượng tháng hiện
+                // tại không làm nhiễu tháng lịch sử cuối cùng (dùng cho 3.1).
+                var monthStart = MonthStart(0);
+                var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+                if (dueDate < monthStart)
+                {
+                    dueDate = monthStart;
+                }
+                else if (dueDate > monthEnd)
+                {
+                    dueDate = monthEnd;
+                }
+            }
+
             var plannedQuantity = PlannedOutput(products[p], dueDate, month);
             var product = _items[products[p]];
             var bom = _boms[products[p]];

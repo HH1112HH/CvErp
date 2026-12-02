@@ -581,6 +581,109 @@ namespace CvErp.Infrastructure.Migrations
                     b.ToTable("DocumentTemplates");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.ForecastResult", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("ForecastMonth")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("ForecastQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("ForecastRunId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("LowerBound")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Mae")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Mape")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("UpperBound")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ForecastMonth");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("ForecastRunId", "ItemId", "ForecastMonth")
+                        .IsUnique();
+
+                    b.ToTable("ForecastResults");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.ForecastRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("HoldoutMonths")
+                        .HasColumnType("int");
+
+                    b.Property<int>("HorizonMonths")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Mae")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Mape")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ProductCount")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Rmse")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateOnly>("TrainFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("TrainTo")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("TrainedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TrainedAt");
+
+                    b.ToTable("ForecastRuns");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.InventoryTransaction", b =>
                 {
                     b.Property<long>("Id")
@@ -2072,6 +2175,25 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("ComponentItem");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.ForecastResult", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.ForecastRun", "ForecastRun")
+                        .WithMany("Results")
+                        .HasForeignKey("ForecastRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CvErp.Domain.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ForecastRun");
+
+                    b.Navigation("Item");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.InventoryTransaction", b =>
                 {
                     b.HasOne("CvErp.Domain.Entities.Item", "Item")
@@ -2466,6 +2588,11 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("Invoices");
 
                     b.Navigation("SalesOrders");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.ForecastRun", b =>
+                {
+                    b.Navigation("Results");
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.Invoice", b =>

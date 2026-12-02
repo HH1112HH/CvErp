@@ -41,6 +41,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
+    public DbSet<ForecastRun> ForecastRuns => Set<ForecastRun>();
+    public DbSet<ForecastResult> ForecastResults => Set<ForecastResult>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -441,6 +443,23 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(x => x.ItemName).HasMaxLength(200);
             e.Property(x => x.Unit).HasMaxLength(30);
             e.Property(x => x.Note).HasMaxLength(300);
+        });
+
+        builder.Entity<ForecastRun>(e =>
+        {
+            e.Property(x => x.Model).HasMaxLength(80);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasIndex(x => x.TrainedAt);
+        });
+
+        builder.Entity<ForecastResult>(e =>
+        {
+            e.HasIndex(x => new { x.ForecastRunId, x.ItemId, x.ForecastMonth }).IsUnique();
+            e.HasIndex(x => x.ForecastMonth);
+            e.HasOne(x => x.ForecastRun).WithMany(x => x.Results)
+                .HasForeignKey(x => x.ForecastRunId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Item).WithMany()
+                .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // Tất cả số lượng/tiền tệ dùng DECIMAL(18,4), không dùng float.

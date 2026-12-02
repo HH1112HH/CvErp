@@ -1,0 +1,273 @@
+﻿@model ForecastReportViewModel
+@{
+    ViewData["Title"] = "Dự báo sản lượng";
+    ViewData["Subtitle"] = "SARIMA trên 24 tháng lịch sử — đầu vào cho kế hoạch sản xuất tháng.";
+    var data = Model.Data;
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Dự báo sản lượng @(data is null ? "" : $"{data.HorizonMonths} tháng")</h2>
+        <p class="page-subtitle">
+            @if (data is null)
+            {
+                <span>Chưa có kết quả dự báo trong database.</span>
+            }
+            else
+            {
+                <span>
+                    @data.Model · huấn luyện @UiText.Date(data.TrainFrom) – @UiText.Date(data.TrainTo)
+                    · backtest @data.HoldoutMonths tháng
+                </span>
+            }
+        </p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Báo cáo</a>
+        @if (data is not null)
+        {
+            <a class="btn btn-outline-primary" asp-action="ExportForecast">
+                <i class="bi bi-file-earmark-excel me-1"></i>Xuất CSV
+            </a>
+        }
+        <button class="btn btn-outline-primary" type="button" onclick="window.print()"><i class="bi bi-printer me-1"></i>In</button>
+    </div>
+</div>
+
+@if (data is null)
+{
+    <div class="card">
+        <div class="card-body empty-state py-5">
+            <i class="bi bi-graph-up-arrow"></i>
+            <strong>Chưa có kết quả dự báo</strong>
+            <p class="text-muted-sm mb-2">Chạy pipeline Python để huấn luyện SARIMA và ghi kết quả vào database:</p>
+            <pre class="mb-0"><code>python analytics/forecast.py --server ".\SQLEXPRESS" --database CvErp</code></pre>
+        </div>
+    </div>
+}
+else
+{
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-icon bg-soft-teal"><i class="bi bi-bullseye"></i></div>
+            <div>
+                <div class="kpi-label">MAPE backtest</div>
+                <div class="kpi-value">@UiText.Percent(data.Mape)</div>
+                <div class="kpi-note">Sai số trung bình @data.HoldoutMonths tháng holdout</div>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon bg-soft-blue"><i class="bi bi-rulers"></i></div>
+            <div>
+                <div class="kpi-label">MAE</div>
+                <div class="kpi-value">@UiText.Qty0(data.Mae)<small> kg</small></div>
+                <div class="kpi-note">Sai số tuyệt đối trung bình mỗi sản phẩm</div>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon bg-soft-amber"><i class="bi bi-calendar-range"></i></div>
+            <div>
+                <div class="kpi-label">Tầm dự báo</div>
+                <div class="kpi-value">@data.HorizonMonths<small> tháng</small></div>
+                <div class="kpi-note">@data.ProductCount sản phẩm · @(data.HorizonMonths * data.ProductCount) điểm dự báo</div>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon bg-soft-violet"><i class="bi bi-cpu"></i></div>
+            <div>
+                <div class="kpi-label">Mô hình</div>
+                <div class="kpi-value fs-5">@data.Model</div>
+                <div class="kpi-note">Chạy lúc @data.TrainedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Sản lượng thực tế và dự báo</span>
+            <span class="text-muted-sm">Đường liền: 24 tháng thực tế · đường nét đứt: dự báo @data.HorizonMonths tháng · dải 80%</span>
+        </div>
+        <div class="card-body">
+            <div class="chart-box" style="height: 340px"><canvas id="forecastChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-xl-8">
+            <div class="card h-100">
+                <div class="card-header">Dự báo sản lượng theo sản phẩm</div>
+                <div class="table-responsive">
+                    <table class="table-erp">
+                        <thead>
+                            <tr>
+                                <th>Sản phẩm</th>
+                                @foreach (var month in data.Monthly)
+                                {
+                                    <th class="text-end">@month.Label</th>
+                                }
+                                <th class="text-end">MAPE</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var group in data.Points.GroupBy(x => new { x.ProductCode, x.ProductName, x.Unit, x.Mae, x.Mape })
+                                .OrderBy(x => x.Key.ProductCode))
+                            {
+                                var byMonth = group.ToDictionary(x => x.Month);
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold">@group.Key.ProductName</div>
+                                        <div class="text-muted-sm strong-code">@group.Key.ProductCode · @group.Key.Unit</div>
+                                    </td>
+                                    @foreach (var month in data.Monthly)
+                                    {
+                                        <td class="num">
+                                            @(byMonth.TryGetValue(month.Month, out var point) ? UiText.Qty0(point.Quantity) : "—")
+                                        </td>
+                                    }
+                                    <td class="num">
+                                        <span class="badge @(group.Key.Mape <= 5 ? "text-bg-success" : group.Key.Mape <= 10 ? "text-bg-warning" : "text-bg-secondary")">
+                                            @UiText.Percent(group.Key.Mape)
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td class="fw-semibold">Tổng cộng</td>
+                                @foreach (var month in data.Monthly)
+                                {
+                                    <td class="num fw-semibold">@UiText.Qty0(month.Quantity)</td>
+                                }
+                                <td class="num fw-semibold">@UiText.Percent(data.Mape)</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4">
+            <div class="card h-100">
+                <div class="card-header">Độ chính xác holdout</div>
+                <div class="table-responsive">
+                    <table class="table-erp">
+                        <thead>
+                            <tr>
+                                <th>Sản phẩm</th>
+                                <th class="text-end">MAE (kg)</th>
+                                <th class="text-end">MAPE</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var product in data.Products)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold">@product.Name</div>
+                                        <div class="text-muted-sm strong-code">@product.Code</div>
+                                    </td>
+                                    <td class="num">@UiText.Qty0(product.Mae)</td>
+                                    <td class="num">
+                                        <span class="badge @(product.Mape <= 5 ? "text-bg-success" : product.Mape <= 10 ? "text-bg-warning" : "text-bg-secondary")">
+                                            @UiText.Percent(product.Mape)
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-body border-top">
+                    <p class="text-muted-sm mb-0">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Model fit lại toàn bộ 24 tháng sau khi backtest; khoảng tin cậy 80% có thể rộng ở sản phẩm
+                        biến động mạnh. View <code>vw_ForecastMonthly</code> cung cấp cùng dữ liệu cho Power BI.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Khoảng tin cậy theo tháng</span>
+            <span class="text-muted-sm">Tổng @data.ProductCount sản phẩm · đơn vị kg</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table-erp">
+                <thead>
+                    <tr>
+                        <th>Tháng</th>
+                        <th class="text-end">Dự báo</th>
+                        <th class="text-end">Cận dưới (80%)</th>
+                        <th class="text-end">Cận trên (80%)</th>
+                        <th class="text-end">Độ rộng</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var month in data.Monthly)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@month.Label</td>
+                            <td class="num">@UiText.Qty0(month.Quantity)</td>
+                            <td class="num text-muted-sm">@UiText.Qty0(month.Lower)</td>
+                            <td class="num text-muted-sm">@UiText.Qty0(month.Upper)</td>
+                            <td class="num">@UiText.Qty0(month.Upper - month.Lower)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    @if (data is not null)
+    {
+        <script src="~/lib/chartjs/chart.umd.min.js"></script>
+        <script>
+            (function () {
+                if (!window.Chart) return;
+                const forecast = @Html.Raw(JsonSerializer.Serialize(new
+                {
+                    labels = data.History.Select(x => x.Month).Concat(data.Monthly.Select(x => x.Label)).ToList(),
+                    actual = data.History.Select(x => (decimal?)x.Output)
+                        .Concat(data.Monthly.Select(_ => (decimal?)null)).ToList(),
+                    predicted = data.History.Select((x, index) => index == data.History.Count - 1 ? (decimal?)x.Output : null)
+                        .Concat(data.Monthly.Select(x => (decimal?)x.Quantity)).ToList(),
+                    lower = data.History.Select(_ => (decimal?)null)
+                        .Concat(data.Monthly.Select(x => (decimal?)x.Lower)).ToList(),
+                    upper = data.History.Select(_ => (decimal?)null)
+                        .Concat(data.Monthly.Select(x => (decimal?)x.Upper)).ToList()
+                }));
+
+                new Chart(document.getElementById('forecastChart'), {
+                    type: 'line',
+                    data: {
+                        labels: forecast.labels,
+                        datasets: [
+                            {
+                                label: 'Thực tế', data: forecast.actual, borderColor: '#178a74',
+                                backgroundColor: 'rgba(23, 138, 116, .10)', borderWidth: 2.5,
+                                pointRadius: 2.5, tension: 0.3, fill: false
+                            },
+                            {
+                                label: 'Dự báo', data: forecast.predicted, borderColor: '#d99a3e',
+                                backgroundColor: 'rgba(217, 154, 62, .12)', borderWidth: 2.5,
+                                borderDash: [7, 4], pointRadius: 3, tension: 0.3, fill: false
+                            },
+                            {
+                                label: 'Cận dưới 80%', data: forecast.lower, borderColor: '#9db4c6',
+                                borderWidth: 1, borderDash: [3, 3], pointRadius: 0, fill: false
+                            },
+                            {
+                                label: 'Cận trên 80%', data: forecast.upper, borderColor: '#9db4c6',
+                                borderWidth: 1, borderDash: [3, 3], pointRadius: 0, fill: false
+                            }
+                        ]
+                    },
+                    options: erpCharts.lineOptions('')
+                });
+            })();
+        </script>
+    }
+}
