@@ -29,13 +29,29 @@
     </div>
 </div>
 
+@if (!data.ViewAvailable)
+{
+    <div class="alert alert-warning">
+        <strong>Chưa có view ABC-XYZ.</strong>
+        Chạy <code>powershell -ExecutionPolicy Bypass -File database\run-views.ps1</code> để tạo
+        <code>vw_InventoryAbcXyz</code>, sau đó tải lại trang.
+    </div>
+}
+else if (!data.CoverageComplete)
+{
+    <div class="alert alert-warning">
+        <strong>Dữ liệu chưa đủ 24 tháng.</strong>
+        Sổ cái hiện chỉ có @data.CoverageMonths/24 tháng trong cửa sổ phân tích; ROP/EOQ có thể thấp hơn thực tế.
+    </div>
+}
+
 <div class="kpi-grid">
     <div class="kpi-card">
         <div class="kpi-icon bg-soft-blue"><i class="bi bi-boxes"></i></div>
         <div>
             <div class="kpi-label">Mã phân tích</div>
             <div class="kpi-value">@data.ItemCount<small> mã</small></div>
-            <div class="kpi-note">Đủ 24 tháng lịch sử sổ cái</div>
+            <div class="kpi-note">@data.CoverageMonths/24 tháng lịch sử sổ cái</div>
         </div>
     </div>
     <div class="kpi-card">

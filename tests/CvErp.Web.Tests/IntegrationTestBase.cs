@@ -295,9 +295,9 @@ public abstract class IntegrationTestBase
     /// Chạy script view báo cáo trên database test. CI tạo view sau bước test,
     /// nên test nào đọc view cần gọi helper này trước (idempotent, chỉ chạy một lần).
     /// </summary>
-    protected async Task EnsureReportingViewsAsync()
+    protected async Task EnsureReportingViewsAsync(bool force = false)
     {
-        if (_viewScriptApplied)
+        if (_viewScriptApplied && !force)
         {
             return;
         }
@@ -305,7 +305,7 @@ public abstract class IntegrationTestBase
         await ViewScriptLock.WaitAsync();
         try
         {
-            if (_viewScriptApplied)
+            if (_viewScriptApplied && !force)
             {
                 return;
             }
@@ -338,7 +338,7 @@ public abstract class IntegrationTestBase
         }
     }
 
-    private static string FindRepositoryFile(string relativePath)
+    protected static string FindRepositoryFile(string relativePath)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)

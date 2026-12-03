@@ -148,6 +148,8 @@ public sealed class InventoryPolicyOverview
 {
     public DateOnly From { get; init; }
     public DateOnly To { get; init; }
+    public bool ViewAvailable { get; init; } = true;
+    public int CoverageMonths { get; init; }
     public int ItemCount { get; init; }
     public decimal TotalAnnualUsageValue { get; init; }
     public decimal TotalStockValue { get; init; }
@@ -157,4 +159,6 @@ public sealed class InventoryPolicyOverview
     public decimal ClassAValueSharePct { get; init; }
     public List<InventoryPolicyRow> Rows { get; init; } = new();
     public List<AbcXyzMatrixCell> Matrix { get; init; } = new();
+
+    public bool CoverageComplete => CoverageMonths >= 24;
 }

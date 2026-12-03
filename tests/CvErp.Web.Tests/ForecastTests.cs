@@ -1,6 +1,7 @@
 using System.Net;
 using CvErp.Domain.Entities;
 using CvErp.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -11,6 +12,89 @@ public sealed class ForecastTests : IntegrationTestBase
 {
     public ForecastTests(CvErpAppFactory factory) : base(factory)
     {
+    }
+
+    [Fact]
+    public async Task ForecastService_IgnoresRunWithoutResults()
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var item = await CreateItemAsync(ItemType.FinishedGood);
+        var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var validRun = new ForecastRun
+        {
+            Model = "TEST-VALID",
+            TrainedAt = DateTime.UtcNow,
+            TrainFrom = currentMonth.AddMonths(-24),
+            TrainTo = currentMonth.AddDays(-1),
+            HorizonMonths = 1,
+            HoldoutMonths = 6,
+            Mae = 10m,
+            Mape = 1m,
+            Rmse = 12m,
+            ProductCount = 1
+        };
+        db.ForecastRuns.Add(validRun);
+        await db.SaveChangesAsync();
+        db.ForecastResults.Add(new ForecastResult
+        {
+            ForecastRunId = validRun.Id,
+            ItemId = item.Id,
+            ForecastMonth = currentMonth.AddMonths(1),
+            ForecastQuantity = 1_000m,
+            LowerBound = 900m,
+            UpperBound = 1_100m,
+            Mae = 10m,
+            Mape = 1m
+        });
+        var emptyRun = new ForecastRun
+        {
+            Model = "TEST-EMPTY",
+            TrainedAt = DateTime.UtcNow.AddMinutes(1),
+            TrainFrom = currentMonth.AddMonths(-24),
+            TrainTo = currentMonth.AddDays(-1),
+            HorizonMonths = 1,
+            HoldoutMonths = 6,
+            Mae = 0m,
+            Mape = 0m,
+            Rmse = 0m,
+            ProductCount = 0
+        };
+        db.ForecastRuns.Add(emptyRun);
+        await db.SaveChangesAsync();
+
+        try
+        {
+            var service = scope.ServiceProvider.GetRequiredService<CvErp.Infrastructure.Services.ForecastService>();
+            var data = await service.GetLatestAsync();
+            Assert.NotNull(data);
+            Assert.Equal(validRun.Id, data!.RunId);
+            Assert.NotEqual("TEST-EMPTY", data.Model);
+            Assert.Single(data.Points);
+        }
+        finally
+        {
+            db.ForecastRuns.Remove(emptyRun);
+            db.ForecastRuns.Remove(validRun);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ForecastReport_ShowsEmptyStateWhenNoRuns()
+    {
+        using (var scope = CreateScope())
+        {
+            var db = Db(scope);
+            await db.ForecastRuns.ExecuteDeleteAsync();
+        }
+
+        using var client = await CreateLoggedInClientAsync("manager", "Manager@123");
+        var page = await client.GetAsync("/Reports/Forecast");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var html = WebUtility.HtmlDecode(await page.Content.ReadAsStringAsync());
+        Assert.Contains("Chưa có kết quả dự báo", html);
+        Assert.Contains("analytics/forecast.py", html);
     }
 
     [Fact]

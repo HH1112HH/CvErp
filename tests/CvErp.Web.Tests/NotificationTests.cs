@@ -68,6 +68,38 @@ public sealed class NotificationTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task ScanLowStock_CreatesReorderPointAlertsFromPolicyView()
+    {
+        await EnsureReportingViewsAsync();
+
+        var first = await ScanAsync();
+        using (var scope = CreateScope())
+        {
+            var db = Db(scope);
+            var alerts = await db.Notifications
+                .Where(x => x.Category == NotificationCategory.ReorderPoint && x.IsActive)
+                .ToListAsync();
+            Assert.NotEmpty(alerts);
+            Assert.All(alerts, alert =>
+            {
+                Assert.StartsWith("Dưới điểm đặt hàng:", alert.Title);
+                Assert.Equal("/Reports/InventoryPolicy", alert.LinkUrl);
+                Assert.Contains("ROP", alert.Message);
+            });
+            Assert.True(first.ReorderPointItemCount > 0);
+        }
+
+        var second = await ScanAsync();
+        using (var scope = CreateScope())
+        {
+            var db = Db(scope);
+            var count = await db.Notifications.CountAsync(x => x.Category == NotificationCategory.ReorderPoint);
+            Assert.Equal(0, second.Created);
+            Assert.Equal(count, await db.Notifications.CountAsync(x => x.Category == NotificationCategory.ReorderPoint));
+        }
+    }
+
+    [Fact]
     public async Task ScanLowStock_UsesTotalOnHandAcrossWarehouses()
     {
         var item = await CreateItemAsync();

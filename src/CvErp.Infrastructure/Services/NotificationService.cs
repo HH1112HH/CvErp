@@ -106,7 +106,75 @@ public class NotificationService
             await _db.SaveChangesAsync(cancellationToken);
         }
 
-        return new NotificationScanResult(created, resolved, lowStock.Count);
+        var reorderPoint = await ScanReorderPointCoreAsync(cancellationToken);
+        return new NotificationScanResult(
+            created + reorderPoint.Created,
+            resolved + reorderPoint.Resolved,
+            lowStock.Count,
+            reorderPoint.ReorderPointItemCount);
+    }
+
+    /// <summary>
+    /// Quét view ABC-XYZ để cảnh báo vật tư dưới reorder point. View do script
+    /// báo cáo tạo (không do EF migration), nên nếu chưa có thì bỏ qua thay vì lỗi.
+    /// </summary>
+    private async Task<NotificationScanResult> ScanReorderPointCoreAsync(CancellationToken cancellationToken)
+    {
+        var viewExists = await _db.Database.SqlQueryRaw<int>(
+            "SELECT CASE WHEN OBJECT_ID(N'dbo.vw_InventoryAbcXyz', N'V') IS NULL THEN 0 ELSE 1 END AS Value")
+            .SingleAsync(cancellationToken) == 1;
+        if (!viewExists)
+        {
+            return new NotificationScanResult(0, 0, 0);
+        }
+
+        var rows = await _db.InventoryPolicyRows.AsNoTracking()
+            .Where(x => x.SuggestedOrderQty > 0)
+            .ToListAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var active = await _db.Notifications
+            .Where(x => x.Category == NotificationCategory.ReorderPoint && x.IsActive)
+            .ToListAsync(cancellationToken);
+
+        var reorderKeys = rows
+            .Select(x => BuildReorderPointKey(x.ItemId))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var activeKeys = active
+            .Select(x => x.DedupKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var resolved = 0;
+        foreach (var notification in active.Where(x => !reorderKeys.Contains(x.DedupKey)))
+        {
+            notification.IsActive = false;
+            notification.ResolvedAt = now;
+            resolved++;
+        }
+
+        var created = 0;
+        foreach (var row in rows.Where(x => !activeKeys.Contains(BuildReorderPointKey(x.ItemId))))
+        {
+            _db.Notifications.Add(new Notification
+            {
+                Title = $"Dưới điểm đặt hàng: {row.ItemName} ({row.ItemCode})",
+                Message = $"Tồn {Qty(row.OnHandQuantity)} {row.Unit} / ROP {Qty(row.ReorderPoint)} {row.Unit}; " +
+                          $"đề xuất đặt {Qty(row.SuggestedOrderQty)} {row.Unit}. Kiểm tra chính sách tồn kho.",
+                Category = NotificationCategory.ReorderPoint,
+                Severity = row.OnHandQuantity <= 0 ? NotificationSeverity.Critical : NotificationSeverity.Warning,
+                LinkUrl = "/Reports/InventoryPolicy",
+                DedupKey = BuildReorderPointKey(row.ItemId),
+                CreatedAt = now,
+                IsActive = true
+            });
+            created++;
+        }
+
+        if (created > 0 || resolved > 0)
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        return new NotificationScanResult(created, resolved, 0, rows.Count);
     }
 
     public async Task<NotificationCounts> GetCountsAsync(string userId, CancellationToken cancellationToken = default)
@@ -228,6 +296,8 @@ public class NotificationService
             _db.NotificationReads.Any(r => r.NotificationId == n.Id && r.UserId == userId)));
 
     private static string BuildLowStockKey(int itemId) => $"low-stock:item:{itemId}";
+
+    private static string BuildReorderPointKey(int itemId) => $"reorder-point:item:{itemId}";
 
     private static string Qty(decimal value) => value.ToString("#,##0.####", Vi);
 }

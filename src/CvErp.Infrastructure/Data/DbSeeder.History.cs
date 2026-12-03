@@ -1,3 +1,4 @@
+using CvErp.Domain.Calendar;
 using CvErp.Domain.Entities;
 using CvErp.Domain.Enums;
 using CvErp.Infrastructure.Common;
@@ -21,32 +22,8 @@ public partial class DbSeeder
         0.96m, 1.02m, 1.08m, 1.12m, 1.06m, 1.02m
     ];
 
-    // Ngày mùng 1 Tết Nguyên Đán (giờ Việt Nam) 2024–2040. Nguồn: lịch âm;
-    // giữ đồng bộ với analytics/forecast.py. Ngoài phạm vi dùng 10/02.
-    private static readonly Dictionary<int, DateOnly> TetDates = new()
-    {
-        [2024] = new(2024, 2, 10),
-        [2025] = new(2025, 1, 29),
-        [2026] = new(2026, 2, 17),
-        [2027] = new(2027, 2, 6),
-        [2028] = new(2028, 1, 26),
-        [2029] = new(2029, 2, 13),
-        [2030] = new(2030, 2, 3),
-        [2031] = new(2031, 1, 23),
-        [2032] = new(2032, 2, 11),
-        [2033] = new(2033, 1, 31),
-        [2034] = new(2034, 2, 19),
-        [2035] = new(2035, 2, 8),
-        [2036] = new(2036, 1, 28),
-        [2037] = new(2037, 2, 15),
-        [2038] = new(2038, 2, 4),
-        [2039] = new(2039, 1, 24),
-        [2040] = new(2040, 2, 12)
-    };
-
-    // Số ngày công bị mất trong tháng Tết và hệ số hồi phục tháng kế tiếp.
-    private const decimal TetLostWorkingDays = 5m;
-    private const decimal PostTetFactor = 0.97m;
+    // Ngày Tết và hệ số mùa vụ nằm trong TetCalendar (Domain) để test C#
+    // và seeder dùng chung một nguồn.
 
     private List<Customer> _customers = new();
     private List<CompanyProfile> _companyProfiles = new();
@@ -93,46 +70,7 @@ public partial class DbSeeder
     /// bị mất, tháng kế tiếp hồi phục một phần. Nhờ vậy Tết rơi vào tháng 1
     /// hay tháng 2 đều được phản ánh đúng thay vì luôn dồn vào tháng 2.
     /// </summary>
-    private static decimal TetFactor(DateOnly date)
-    {
-        if (!TetDates.TryGetValue(date.Year, out var tet))
-        {
-            tet = new DateOnly(date.Year, 2, 10);
-        }
-
-        var month = new DateOnly(date.Year, date.Month, 1);
-        if (tet.Year == month.Year && tet.Month == month.Month)
-        {
-            var workingDays = WorkingDaysInMonth(month);
-            return workingDays <= 0
-                ? 1m
-                : Math.Max(0.5m, (workingDays - TetLostWorkingDays) / workingDays);
-        }
-
-        var previous = month.AddMonths(-1);
-        if (tet.Year == previous.Year && tet.Month == previous.Month)
-        {
-            return PostTetFactor;
-        }
-
-        return 1m;
-    }
-
-    private static int WorkingDaysInMonth(DateOnly month)
-    {
-        var days = DateTime.DaysInMonth(month.Year, month.Month);
-        var count = 0;
-        for (var day = 1; day <= days; day++)
-        {
-            var weekday = new DateOnly(month.Year, month.Month, day).DayOfWeek;
-            if (weekday is not DayOfWeek.Saturday and not DayOfWeek.Sunday)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
+    private static decimal TetFactor(DateOnly date) => TetCalendar.Factor(date);
 
     private async Task SeedHistoricalOperationsAsync(int fromMonth, int toMonth)
     {

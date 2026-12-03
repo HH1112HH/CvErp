@@ -57,9 +57,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Unit).HasMaxLength(30);
             e.Property(x => x.Category).HasMaxLength(100);
-            e.Property(x => x.LeadTimeDays).HasDefaultValue(30);
-            e.Property(x => x.OrderingCost).HasDefaultValue(500_000m);
-            e.Property(x => x.HoldingCostRatePct).HasDefaultValue(20m);
+            e.Property(x => x.LeadTimeDays).HasDefaultValue(30).HasSentinel(-1);
+            e.Property(x => x.OrderingCost).HasDefaultValue(500_000m).HasSentinel(-1m);
+            e.Property(x => x.HoldingCostRatePct).HasDefaultValue(20m).HasSentinel(-1m);
         });
 
         builder.Entity<ItemLot>(e =>

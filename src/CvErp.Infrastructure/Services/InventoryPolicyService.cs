@@ -16,12 +16,22 @@ public class InventoryPolicyService
 
     public async Task<InventoryPolicyOverview> GetOverviewAsync()
     {
-        var rows = await _db.InventoryPolicyRows.AsNoTracking()
-            .OrderByDescending(x => x.AnnualUsageValue)
-            .ThenBy(x => x.ItemCode)
-            .ToListAsync();
-
         var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var from = currentMonth.AddMonths(-24);
+        var viewAvailable = await ViewExistsAsync();
+        var rows = viewAvailable
+            ? await _db.InventoryPolicyRows.AsNoTracking()
+                .OrderByDescending(x => x.AnnualUsageValue)
+                .ThenBy(x => x.ItemCode)
+                .ToListAsync()
+            : new List<InventoryPolicyRow>();
+
+        var coverageMonths = await _db.InventoryTransactions.AsNoTracking()
+            .Where(x => x.TransactionDate >= from && x.TransactionDate < currentMonth)
+            .Select(x => new { x.TransactionDate.Year, x.TransactionDate.Month })
+            .Distinct()
+            .CountAsync();
+
         var totalUsageValue = rows.Sum(x => x.AnnualUsageValue);
         var classAValue = rows.Where(x => x.AbcClass == "A").Sum(x => x.AnnualUsageValue);
 
@@ -45,8 +55,10 @@ public class InventoryPolicyService
 
         return new InventoryPolicyOverview
         {
-            From = currentMonth.AddMonths(-24),
+            From = from,
             To = currentMonth.AddDays(-1),
+            ViewAvailable = viewAvailable,
+            CoverageMonths = coverageMonths,
             ItemCount = rows.Count,
             TotalAnnualUsageValue = totalUsageValue,
             TotalStockValue = rows.Sum(x => x.StockValue),
@@ -57,5 +69,13 @@ public class InventoryPolicyService
             Rows = rows,
             Matrix = matrix
         };
+    }
+
+    private async Task<bool> ViewExistsAsync()
+    {
+        var exists = await _db.Database.SqlQueryRaw<int>(
+            "SELECT CASE WHEN OBJECT_ID(N'dbo.vw_InventoryAbcXyz', N'V') IS NULL THEN 0 ELSE 1 END AS Value")
+            .SingleAsync();
+        return exists == 1;
     }
 }

@@ -30,4 +30,5 @@ public sealed record NotificationPageData(
     public int TotalPages => PageSize <= 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
 }
 
-public sealed record NotificationScanResult(int Created, int Resolved, int LowStockItemCount);
+public sealed record NotificationScanResult(int Created, int Resolved, int LowStockItemCount,
+    int ReorderPointItemCount = 0);

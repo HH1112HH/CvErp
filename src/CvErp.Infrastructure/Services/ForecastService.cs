@@ -17,6 +17,7 @@ public class ForecastService
     public async Task<ForecastOverview?> GetLatestAsync()
     {
         var run = await _db.ForecastRuns.AsNoTracking()
+            .Where(x => x.Results.Any())
             .OrderByDescending(x => x.Id)
             .FirstOrDefaultAsync();
         if (run is null)

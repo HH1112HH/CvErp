@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
+using CvErp.Domain.Calendar;
 using CvErp.Domain.Enums;
 using CvErp.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -63,18 +66,19 @@ public sealed class HistoryDataTests : IntegrationTestBase
             $"Biên độ mùa vụ chỉ {amplitude:P0}; dữ liệu chưa đủ rõ để dự báo.");
 
         // Tết thực tế rơi vào tháng 1 hoặc tháng 2; tháng chứa Tết phải thấp hơn
-        // tháng kế tiếp (tháng hồi phục sau Tết), thay vì luôn dồn vào tháng 2.
-        var tetDates = new[]
-        {
-            new DateOnly(2024, 2, 10), new DateOnly(2025, 1, 29),
-            new DateOnly(2026, 2, 17), new DateOnly(2027, 2, 6),
-            new DateOnly(2028, 1, 26), new DateOnly(2029, 2, 13),
-            new DateOnly(2030, 2, 3)
-        };
+        // tháng kế tiếp (tháng hồi phục sau Tết). Dùng chính TetCalendar thay vì
+        // hardcode năm để test không hết hạn khi cửa sổ 24 tháng trượt theo ngày chạy.
+        var windowStart = currentMonth.AddMonths(-24);
+        var windowEnd = currentMonth.AddMonths(-1);
+        var tetMonths = TetCalendar.Dates.Values
+            .Where(date => date >= windowStart && date <= windowEnd)
+            .Select(date => new DateOnly(date.Year, date.Month, 1))
+            .Distinct()
+            .OrderBy(date => date)
+            .ToList();
         var checkedTetMonths = 0;
-        foreach (var tet in tetDates)
+        foreach (var monthStart in tetMonths)
         {
-            var monthStart = new DateOnly(tet.Year, tet.Month, 1);
             var next = monthStart.AddMonths(1);
             if (!monthly.TryGetValue((monthStart.Year, monthStart.Month), out var tetOutput) ||
                 !monthly.TryGetValue((next.Year, next.Month), out var nextOutput))
@@ -285,5 +289,39 @@ public sealed class HistoryDataTests : IntegrationTestBase
         var content = await csv.Content.ReadAsStringAsync();
         Assert.Contains("Tháng", content);
         Assert.Contains("Sản lượng tốt", content);
+    }
+
+    [Fact]
+    public void TetCalendar_MatchesPythonForecastTable()
+    {
+        var scriptPath = FindRepositoryFile(Path.Combine("analytics", "forecast.py"));
+        var script = File.ReadAllText(scriptPath);
+
+        var matches = Regex.Matches(script,
+            @"(?m)^\s*(\d{4}):\s*dt\.date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})\)");
+        var pythonDates = matches.ToDictionary(
+            match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture),
+            match => new DateOnly(
+                int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture),
+                int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture),
+                int.Parse(match.Groups[4].Value, CultureInfo.InvariantCulture)));
+
+        Assert.Equal(TetCalendar.Dates.Count, pythonDates.Count);
+        foreach (var (year, date) in TetCalendar.Dates)
+        {
+            Assert.True(pythonDates.TryGetValue(year, out var pythonDate),
+                $"forecast.py thiếu ngày Tết {year}.");
+            Assert.Equal(date, pythonDate);
+        }
+
+        var lostDays = Regex.Match(script, @"TET_LOST_WORKING_DAYS\s*=\s*(\d+)");
+        Assert.True(lostDays.Success, "Không đọc được TET_LOST_WORKING_DAYS trong forecast.py.");
+        Assert.Equal(TetCalendar.LostWorkingDays,
+            decimal.Parse(lostDays.Groups[1].Value, CultureInfo.InvariantCulture));
+
+        var postTet = Regex.Match(script, @"POST_TET_FACTOR\s*=\s*([0-9.]+)");
+        Assert.True(postTet.Success, "Không đọc được POST_TET_FACTOR trong forecast.py.");
+        Assert.Equal(TetCalendar.PostTetFactor,
+            decimal.Parse(postTet.Groups[1].Value, CultureInfo.InvariantCulture));
     }
 }

@@ -673,6 +673,9 @@ Outbound AS (
     WHERE t.TransactionDate >= b.FromMonth
       AND t.TransactionDate < b.ToMonth
       AND t.Quantity < 0
+      -- Chỉ tiêu thụ thật: xuất bán (3) và cấp phát sản xuất (6).
+      -- Loại TransferOut (5) và AdjustmentOut (9) vì không phải nhu cầu.
+      AND t.Type IN (3, 6)
     GROUP BY t.ItemId, DATEFROMPARTS(YEAR(t.TransactionDate), MONTH(t.TransactionDate), 1)
 ),
 Demand AS (
