@@ -46,6 +46,14 @@
 }
 else
 {
+    if (data.IsStale)
+    {
+        <div class="alert alert-warning">
+            <strong>Lần chạy dự báo đã cũ.</strong>
+            Dự báo bắt đầu từ tháng @data.FirstForecastMonth.ToString("MM/yyyy"), đã qua tháng hiện tại; lịch sử hiển thị
+            24 tháng liền trước tháng đó. Chạy lại <code>analytics/forecast.py</code> để cập nhật dữ liệu mới nhất.
+        </div>
+    }
     <div class="kpi-grid">
         <div class="kpi-card">
             <div class="kpi-icon bg-soft-teal"><i class="bi bi-bullseye"></i></div>

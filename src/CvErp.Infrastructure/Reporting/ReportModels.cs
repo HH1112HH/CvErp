@@ -117,6 +117,9 @@ public record ForecastMonthlyTotal(DateOnly Month, string Label, decimal Quantit
 public sealed class ForecastOverview
 {
     public int RunId { get; init; }
+    /// <summary>Tháng dự báo đầu tiên của lần chạy đã qua: cần chạy lại forecast.py.</summary>
+    public bool IsStale { get; init; }
+    public DateOnly FirstForecastMonth { get; init; }
     public string Model { get; init; } = string.Empty;
     public DateTime TrainedAt { get; init; }
     public DateOnly TrainFrom { get; init; }
@@ -140,8 +143,20 @@ public sealed class AbcXyzMatrixCell
     public string XyzClass { get; init; } = "Z";
     public int ItemCount { get; init; }
     public int ReorderCount { get; init; }
-    public decimal AnnualUsageValue { get; init; }
     public decimal StockValue { get; init; }
+}
+
+/// <summary>
+/// Tổng hợp ABC theo một loại vật tư. Pareto xếp riêng từng loại vì giá trị xuất bán thành phẩm
+/// đã chứa giá trị NVL; cộng hai loại với nhau là đếm hai lần.
+/// </summary>
+public sealed class AbcTypeSummary
+{
+    public ItemType ItemType { get; init; }
+    public int ItemCount { get; init; }
+    public decimal AnnualUsageValue { get; init; }
+    public int ClassACount { get; init; }
+    public decimal ClassAValueSharePct { get; init; }
 }
 
 public sealed class InventoryPolicyOverview
@@ -151,12 +166,11 @@ public sealed class InventoryPolicyOverview
     public bool ViewAvailable { get; init; } = true;
     public int CoverageMonths { get; init; }
     public int ItemCount { get; init; }
-    public decimal TotalAnnualUsageValue { get; init; }
     public decimal TotalStockValue { get; init; }
     public decimal TotalSuggestedOrderValue { get; init; }
     public int ReorderCount { get; init; }
     public int ClassACount { get; init; }
-    public decimal ClassAValueSharePct { get; init; }
+    public List<AbcTypeSummary> Types { get; init; } = new();
     public List<InventoryPolicyRow> Rows { get; init; } = new();
     public List<AbcXyzMatrixCell> Matrix { get; init; } = new();
 

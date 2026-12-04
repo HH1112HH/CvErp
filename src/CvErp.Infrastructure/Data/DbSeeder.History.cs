@@ -332,6 +332,7 @@ public partial class DbSeeder
         }
 
         var products = new[] { "CVCM-30", "CVCD-30", "TCCM-30", "TCCD-30", "RECY-30" };
+        var sales = new List<(DateOnly Date, int ProductIndex, int SplitIndex, string Code, decimal Quantity)>();
         for (var p = 0; p < products.Length; p++)
         {
             var code = products[p];
@@ -353,13 +354,22 @@ public partial class DbSeeder
             // Lịch sử mới nhập thành phẩm ngày 12; database cũ nhập ngày 20 nên
             // đơn bổ sung chỉ bán từ ngày 21 để không tạo tồn âm.
             var firstDate = MonthStart(month).AddDays(lateOnly ? 20 + p : 13 + p);
-            await CreateHistoricalSalesOrderAsync(code, firstQuantity, firstDate, month, p, 0);
+            sales.Add((firstDate, p, 0, code, firstQuantity));
 
             if (secondQuantity > 0)
             {
                 var secondDate = MonthStart(month).AddDays(lateOnly ? 25 + p % 2 : 23 + p % 4);
-                await CreateHistoricalSalesOrderAsync(code, secondQuantity, secondDate, month, p, 1);
+                sales.Add((secondDate, p, 1, code, secondQuantity));
             }
+        }
+
+        // Tạo theo thứ tự ngày để số đơn bán, phiếu xuất và hóa đơn tăng cùng chiều với ngày
+        // (app chặn hóa đơn lùi ngày trong cùng series — D044). Lần bán đầu của mỗi sản phẩm
+        // luôn trước lần thứ hai nên thứ tự mới không làm tồn thành phẩm âm.
+        foreach (var sale in sales.OrderBy(x => x.Date).ThenBy(x => x.ProductIndex).ThenBy(x => x.SplitIndex))
+        {
+            await CreateHistoricalSalesOrderAsync(sale.Code, sale.Quantity, sale.Date, month,
+                sale.ProductIndex, sale.SplitIndex);
         }
     }
 

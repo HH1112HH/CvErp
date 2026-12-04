@@ -1,6 +1,7 @@
 using System.Net;
 using CvErp.Domain.Entities;
 using CvErp.Domain.Enums;
+using CvErp.Infrastructure.Data;
 using CvErp.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -617,6 +618,11 @@ public sealed class InventoryPolicyTests : IntegrationTestBase
         Assert.Contains("Reorder point", html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("abcParetoChart", html);
         Assert.Contains("COT-VN", html);
+        // Dữ liệu demo có cả NVL và thành phẩm: phải có nút chuyển Pareto theo loại,
+        // dòng nhóm theo loại và nhãn cỡ lô trên dòng thành phẩm (không phải chữ tĩnh).
+        Assert.Contains("data-pareto-type=\"FinishedGood\"", html);
+        Assert.Contains("Thành phẩm · ", html);
+        Assert.Contains(">cỡ lô sản xuất</div>", html);
 
         var csv = await client.GetAsync("/Reports/ExportInventoryPolicy");
         Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
@@ -626,6 +632,211 @@ public sealed class InventoryPolicyTests : IntegrationTestBase
         Assert.Contains("EOQ", content);
         Assert.Contains("COT-VN", content);
         Assert.Contains("Cần đặt hàng", content);
+    }
+
+    [Fact]
+    public async Task InventoryPolicyService_RanksAbcWithinEachItemType()
+    {
+        // Giá trị xuất bán thành phẩm đã chứa giá trị NVL: gộp chung một Pareto vừa đếm hai lần
+        // vừa đẩy NVL xuống nhóm thấp. Mỗi loại phải có Pareto riêng, lũy kế đạt 100% trong loại.
+        await EnsureReportingViewsAsync();
+        var seeded = new List<(int ItemId, int WarehouseId)>();
+
+        try
+        {
+            seeded.Add(await SeedPolicyItemAsync(Unique("TST-ABC-RM"), ItemType.RawMaterial,
+                InventoryTransactionType.ProductionIssue, opening: 30_000m, monthlyDemand: 1_000m, unitCost: 50m));
+            seeded.Add(await SeedPolicyItemAsync(Unique("TST-ABC-FG"), ItemType.FinishedGood,
+                InventoryTransactionType.GoodsIssue, opening: 30_000m, monthlyDemand: 1_000m, unitCost: 500m));
+
+            using var scope = CreateScope();
+            var service = scope.ServiceProvider.GetRequiredService<InventoryPolicyService>();
+            var data = await service.GetOverviewAsync();
+
+            foreach (var type in new[] { ItemType.RawMaterial, ItemType.FinishedGood })
+            {
+                var used = data.Rows.Where(x => x.ItemType == type && x.AnnualUsageValue > 0).ToList();
+                Assert.NotEmpty(used);
+                Assert.Equal(100m, used.Max(x => x.CumulativeValuePct));
+                Assert.InRange(used.Sum(x => x.ValueSharePct), 99.5m, 100.5m);
+
+                // Mã đứng đầu loại luôn là A; các mã còn lại theo lũy kế trong loại.
+                var top = used.OrderBy(x => x.CumulativeValuePct).First();
+                Assert.Equal("A", top.AbcClass);
+                Assert.All(used.Where(row => row.ItemId != top.ItemId), row => Assert.Equal(
+                    row.CumulativeValuePct <= 80m ? "A" : row.CumulativeValuePct <= 95m ? "B" : "C",
+                    row.AbcClass));
+            }
+        }
+        finally
+        {
+            foreach (var (itemId, warehouseId) in seeded)
+            {
+                await CleanupAsync(itemId, warehouseId);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task InventoryPolicyService_DominantItemOfType_IsClassA()
+    {
+        // Pareto tách theo loại làm loại ít mã dễ có một mã chiếm > 80% giá trị. Quy tắc
+        // "lũy kế (tính cả chính nó) ≤ 80%" sẽ xếp mã quan trọng nhất đó vào C — phải chặn.
+        await EnsureReportingViewsAsync();
+        var code = Unique("TST-ABC-DOM");
+        (int ItemId, int WarehouseId) seeded = default;
+
+        try
+        {
+            seeded = await SeedPolicyItemAsync(code, ItemType.FinishedGood,
+                InventoryTransactionType.GoodsIssue, opening: 30_000m, monthlyDemand: 1_000m,
+                unitCost: 2_000_000_000m);
+
+            using var scope = CreateScope();
+            var service = scope.ServiceProvider.GetRequiredService<InventoryPolicyService>();
+            var row = (await service.GetOverviewAsync()).Rows.Single(x => x.ItemCode == code);
+
+            Assert.True(row.ValueSharePct > 95m, $"Mã thử phải áp đảo loại, thực tế {row.ValueSharePct}%.");
+            Assert.Equal("A", row.AbcClass);
+            Assert.Equal(98m, row.ServiceLevelPct);
+        }
+        finally
+        {
+            await CleanupAsync(seeded.ItemId, seeded.WarehouseId);
+        }
+    }
+
+    [Fact]
+    public async Task InventoryPolicyService_FinishedGoodBelowRop_SuggestsProductionLotNotPurchase()
+    {
+        await EnsureReportingViewsAsync();
+        var code = Unique("TST-ABC-FGLOT");
+        (int ItemId, int WarehouseId) seeded = default;
+
+        try
+        {
+            // Tồn 500 sau 24 tháng xuất 1.000/tháng, lead time 30 ngày → dưới ROP.
+            seeded = await SeedPolicyItemAsync(code, ItemType.FinishedGood,
+                InventoryTransactionType.GoodsIssue, opening: 24_500m, monthlyDemand: 1_000m, unitCost: 100m);
+
+            using (var scope = CreateScope())
+            {
+                var service = scope.ServiceProvider.GetRequiredService<InventoryPolicyService>();
+                var row = (await service.GetOverviewAsync()).Rows.Single(x => x.ItemCode == code);
+                Assert.True(row.NeedsReorder);
+                Assert.Equal("Cần sản xuất", row.PolicyStatus);
+            }
+
+            using (var scope = CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<NotificationService>().ScanLowStockAsync();
+                var alert = await Db(scope).Notifications.AsNoTracking()
+                    .SingleAsync(x => x.DedupKey == $"reorder-point:item:{seeded.ItemId}" && x.IsActive);
+                Assert.Contains("đề xuất sản xuất lô", alert.Message);
+                Assert.DoesNotContain("đề xuất đặt", alert.Message);
+            }
+        }
+        finally
+        {
+            using (var scope = CreateScope())
+            {
+                await Db(scope).Notifications
+                    .Where(x => x.DedupKey == $"reorder-point:item:{seeded.ItemId}")
+                    .ExecuteDeleteAsync();
+            }
+
+            await CleanupAsync(seeded.ItemId, seeded.WarehouseId);
+        }
+    }
+
+    /// <summary>Tạo vật tư có tồn đầu kỳ và nhu cầu đều 24 tháng hoàn chỉnh gần nhất.</summary>
+    private async Task<(int ItemId, int WarehouseId)> SeedPolicyItemAsync(string code, ItemType type,
+        InventoryTransactionType demandType, decimal opening, decimal monthlyDemand, decimal unitCost)
+    {
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var from = currentMonth.AddMonths(-24);
+
+        var item = new Item
+        {
+            Code = code,
+            Name = $"Test {code}",
+            Unit = "kg",
+            Category = "Test",
+            Type = type,
+            StandardCost = unitCost,
+            LeadTimeDays = 30,
+            OrderingCost = 1_000_000m,
+            HoldingCostRatePct = 20m,
+            IsActive = true
+        };
+        var warehouse = new Warehouse
+        {
+            Code = Unique("TST-ABC-W"),
+            Name = $"Test warehouse {code}",
+            Location = "Test",
+            IsActive = true
+        };
+        db.Items.Add(item);
+        db.Warehouses.Add(warehouse);
+        await db.SaveChangesAsync();
+
+        try
+        {
+            await AddPolicyLedgerAsync(db, item.Id, warehouse.Id, code, demandType, opening, monthlyDemand,
+                unitCost, from);
+        }
+        catch
+        {
+            // Item/kho đã lưu nhưng id chưa về tới caller: tự dọn để không rò dữ liệu test.
+            await CleanupAsync(item.Id, warehouse.Id);
+            throw;
+        }
+
+        return (item.Id, warehouse.Id);
+    }
+
+    private async Task AddPolicyLedgerAsync(AppDbContext db, int itemId, int warehouseId, string code,
+        InventoryTransactionType demandType, decimal opening, decimal monthlyDemand, decimal unitCost,
+        DateOnly from)
+    {
+        var referenceType = demandType == InventoryTransactionType.GoodsIssue
+            ? ReferenceType.StockDocument
+            : ReferenceType.ProductionOrder;
+        db.InventoryTransactions.Add(new InventoryTransaction
+        {
+            TransactionDate = from,
+            ItemId = itemId,
+            WarehouseId = warehouseId,
+            Type = InventoryTransactionType.Opening,
+            Quantity = opening,
+            UnitCost = unitCost,
+            Amount = opening * unitCost,
+            ReferenceType = ReferenceType.Opening,
+            ReferenceNo = $"{code}-OPENING",
+            CreatedById = TestUser.UserId,
+            CreatedAt = DateTime.UtcNow
+        });
+        for (var index = 0; index < 24; index++)
+        {
+            db.InventoryTransactions.Add(new InventoryTransaction
+            {
+                TransactionDate = from.AddMonths(index).AddDays(14),
+                ItemId = itemId,
+                WarehouseId = warehouseId,
+                Type = demandType,
+                Quantity = -monthlyDemand,
+                UnitCost = unitCost,
+                Amount = -monthlyDemand * unitCost,
+                ReferenceType = referenceType,
+                ReferenceNo = $"{code}-OUT",
+                CreatedById = TestUser.UserId,
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
+        await db.SaveChangesAsync();
     }
 
     private static double SampleStd(IReadOnlyList<decimal> values)

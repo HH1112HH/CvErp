@@ -623,7 +623,10 @@ SELECT
     f.UpperBound,
     f.Mae                               AS ProductMae,
     f.Mape                              AS ProductMape,
-    CAST(act.GoodQuantity AS decimal(18,4)) AS ActualQuantity
+    -- Chỉ so thực tế với tháng đã kết thúc: tháng hiện tại còn dở dang nên để NULL
+    -- (so sản lượng vài ngày đầu tháng với dự báo cả tháng là sai lệch giả).
+    CAST(CASE WHEN f.ForecastMonth < DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)
+              THEN act.GoodQuantity END AS decimal(18,4)) AS ActualQuantity
 FROM dbo.ForecastResults f
 JOIN dbo.ForecastRuns r ON r.Id = f.ForecastRunId
 JOIN dbo.Items i ON i.Id = f.ItemId
@@ -640,10 +643,13 @@ GO
 
 /* ============================================================
    13. ABC-XYZ, reorder point và EOQ (3.2)
-   - ABC theo giá trị sử dụng bình quân năm trên 24 tháng (tổng 24 tháng / 2)
+   - ABC theo giá trị sử dụng bình quân năm trên 24 tháng (tổng 24 tháng / 2),
+     xếp Pareto RIÊNG trong từng loại vật tư (ItemType): giá trị xuất bán thành phẩm
+     đã chứa giá trị NVL, gộp chung sẽ đếm hai lần và đẩy NVL xuống nhóm thấp (D045, #10)
    - XYZ theo hệ số biến động CV của nhu cầu 24 tháng
    - ROP = nhu cầu bình quân/ngày x lead time + safety stock
-   - EOQ = sqrt(2 x nhu cầu năm x chi phí đặt hàng / chi phí lưu kho đơn vị)
+   - EOQ = sqrt(2 x nhu cầu năm x chi phí đặt hàng / chi phí lưu kho đơn vị);
+     với thành phẩm đây là cỡ lô sản xuất (chi phí đặt hàng = chi phí chuẩn bị lô)
    ============================================================ */
 CREATE OR ALTER VIEW dbo.vw_InventoryAbcXyz
 AS
@@ -751,8 +757,9 @@ Base AS (
 Ranked AS (
     SELECT
         b.*,
-        SUM(b.AnnualUsageValue) OVER () AS TotalUsageValue,
+        SUM(b.AnnualUsageValue) OVER (PARTITION BY b.ItemType) AS TotalUsageValue,
         SUM(b.AnnualUsageValue) OVER (
+            PARTITION BY b.ItemType
             ORDER BY b.AnnualUsageValue DESC, b.ItemCode
             ROWS UNBOUNDED PRECEDING
         ) AS CumulativeUsageValue
@@ -767,6 +774,9 @@ Classified AS (
             THEN r.CumulativeUsageValue * 100.0 / r.TotalUsageValue ELSE 0 END AS decimal(9,2)) AS CumulativeValuePct,
         CASE
             WHEN r.TotalUsageValue <= 0 THEN 'C'
+            -- Mã đứng đầu loại luôn là A: Pareto tách theo loại nên loại ít mã dễ có một mã
+            -- chiếm > 80% giá trị; tính lũy kế cả chính nó sẽ đẩy mã quan trọng nhất xuống B/C.
+            WHEN r.AnnualUsageValue > 0 AND r.CumulativeUsageValue = r.AnnualUsageValue THEN 'A'
             WHEN r.CumulativeUsageValue * 100.0 / r.TotalUsageValue <= 80 THEN 'A'
             WHEN r.CumulativeUsageValue * 100.0 / r.TotalUsageValue <= 95 THEN 'B'
             ELSE 'C'
@@ -851,6 +861,8 @@ SELECT
     CASE
         WHEN AnnualDemand <= 0 THEN N'Không phát sinh'
         WHEN OnHandQuantity <= 0 THEN N'Hết hàng'
+        -- Thành phẩm bổ sung bằng lệnh sản xuất, không phải đơn mua.
+        WHEN OnHandQuantity < ReorderPoint AND ItemType = 2 THEN N'Cần sản xuất'
         WHEN OnHandQuantity < ReorderPoint THEN N'Cần đặt hàng'
         WHEN OnHandQuantity < ReorderPoint + EconomicOrderQty THEN N'Theo dõi'
         ELSE N'Đủ tồn'

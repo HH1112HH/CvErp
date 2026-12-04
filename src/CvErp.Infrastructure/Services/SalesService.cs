@@ -207,6 +207,32 @@ public class SalesService
             $"Phiếu xuất thuộc đơn bán {order.OrderNo}: chỉ được đổi lô hoặc tách dòng, tổng số lượng từng mặt hàng phải đúng như đơn bán.");
     }
 
+    /// <summary>
+    /// Số hóa đơn cấp tăng dần theo series nên ngày hóa đơn cũng phải tăng dần:
+    /// không lập hóa đơn ở tương lai, không lùi ngày trước hóa đơn mới nhất cùng series
+    /// (tính cả hóa đơn đã hủy vì số của chúng vẫn giữ). Chạy trong transaction
+    /// Serializable của <see cref="IssueInvoiceAsync"/> nên đọc MAX ổn định.
+    /// </summary>
+    private async Task EnsureInvoiceDateInSequenceAsync(string series, DateOnly invoiceDate)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        if (invoiceDate > today)
+        {
+            throw new BusinessRuleException(
+                $"Ngày hóa đơn {invoiceDate:dd/MM/yyyy} ở tương lai; chỉ được lập hóa đơn đến ngày {today:dd/MM/yyyy}.");
+        }
+
+        var latest = await _db.Invoices.AsNoTracking()
+            .Where(x => x.Series == series)
+            .MaxAsync(x => (DateOnly?)x.InvoiceDate);
+        if (latest is not null && invoiceDate < latest.Value)
+        {
+            throw new BusinessRuleException(
+                $"Ngày hóa đơn {invoiceDate:dd/MM/yyyy} sớm hơn hóa đơn gần nhất của ký hiệu {series} " +
+                $"({latest.Value:dd/MM/yyyy}). Số hóa đơn tăng dần nên ngày hóa đơn không được lùi.");
+        }
+    }
+
     private static void EnsureQuantitiesMatchOrder(SalesOrder order,
         IEnumerable<(int ItemId, decimal Quantity)> lines, string message)
     {
@@ -342,25 +368,12 @@ public class SalesService
             $"Số lượng đã xuất trên phiếu {order.StockDocument.DocumentNo} lệch với đơn bán {order.OrderNo}. " +
             "Không thể phát hành hóa đơn theo đơn bán khi hàng chưa xuất đủ.");
 
-        if (await _db.Invoices.AnyAsync(x => x.SalesOrderId == salesOrderId && x.Status == InvoiceStatus.Issued))
-        {
-            throw new BusinessRuleException("Đơn bán đã được phát hành hóa đơn hiệu lực.");
-        }
-
         var type = input.Type == InvoiceType.Sales ? InvoiceType.Sales : InvoiceType.Vat;
         var kind = type == InvoiceType.Vat ? DocumentTemplateKind.InvoiceVat : DocumentTemplateKind.InvoiceSales;
         var template = await _templates.ResolveForPrintAsync(kind, null);
         var content = DocumentTemplateJson.Read(template);
         var formNumber = content.Header.FormNumber
                          ?? (type == InvoiceType.Vat ? "01GTKT0/001" : "02GTTT0/001");
-        var series = string.IsNullOrWhiteSpace(content.Header.Symbol)
-            ? (type == InvoiceType.Vat ? "AA" : "BA")
-            : content.Header.Symbol!;
-
-        var profile = await _company.GetAtAsync(input.InvoiceDate)
-                      ?? await _company.GetCurrentAsync()
-                      ?? throw new BusinessRuleException(
-                          "Chưa cấu hình hồ sơ công ty. Vào Hệ thống → Hồ sơ công ty trước khi phát hành hóa đơn.");
 
         var invoiceDate = input.InvoiceDate == default ? DateOnly.FromDateTime(DateTime.Today) : input.InvoiceDate;
         if (invoiceDate < order.OrderDate)
@@ -368,7 +381,30 @@ public class SalesService
             throw new BusinessRuleException("Ngày hóa đơn không được trước ngày đơn bán.");
         }
 
+        // Ký hiệu mang năm của ngày hóa đơn (AA/26E → AA/27E): bộ đếm số bắt đầu lại mỗi năm,
+        // còn unique index là (Series, InvoiceNumber) — D046.
+        var symbol = string.IsNullOrWhiteSpace(content.Header.Symbol)
+            ? (type == InvoiceType.Vat ? "AA/26E" : "BA/26E")
+            : content.Header.Symbol!;
+        var series = InvoiceSeries.ForDate(symbol, invoiceDate);
+
+        // Cấp số TRƯỚC mọi lần đọc bảng Invoices: khóa dòng NumberSequences tuần tự hóa các phiên
+        // cùng series trước khi có khóa khoảng Serializable nào trên Invoices. Đọc trước (khóa khoảng
+        // chia sẻ) rồi cùng INSERT có thể deadlock. Nếu kiểm tra sau đó thất bại, transaction
+        // rollback nên số vừa cấp không bị mất.
         var number = await _numbers.NextNumberAsync($"INV-{series}", invoiceDate);
+
+        if (await _db.Invoices.AnyAsync(x => x.SalesOrderId == salesOrderId && x.Status == InvoiceStatus.Issued))
+        {
+            throw new BusinessRuleException("Đơn bán đã được phát hành hóa đơn hiệu lực.");
+        }
+
+        await EnsureInvoiceDateInSequenceAsync(series, invoiceDate);
+
+        var profile = await _company.GetAtAsync(invoiceDate)
+                      ?? await _company.GetCurrentAsync()
+                      ?? throw new BusinessRuleException(
+                          "Chưa cấu hình hồ sơ công ty. Vào Hệ thống → Hồ sơ công ty trước khi phát hành hóa đơn.");
         var invoiceNo = $"{series}-{number:D7}";
         var subtotal = order.Lines.Sum(x => x.Amount);
         var taxRate = type == InvoiceType.Vat ? order.TaxRate : 0m;
@@ -491,6 +527,11 @@ public class SalesService
 
     private async Task<StockDocument> BuildIssueAsync(SalesOrder order, UserContext user)
     {
+        // Phiếu xuất mang ngày đơn bán: chặn ngay khi xác nhận đơn (đơn còn Nháp, sửa được ngày)
+        // và khi tạo lại phiếu xuất, thay vì để lỗi kỳ khóa hiện ra ở bước trình phiếu.
+        // Kiểm tra trước khi cấp số phiếu để không tiêu số cho phiếu không ghi sổ được.
+        PostingPeriodPolicy.EnsurePostable(order.OrderDate, $"phiếu xuất cho đơn bán {order.OrderNo}");
+
         var issue = new StockDocument
         {
             DocumentNo = await _numbers.NextAsync(DocumentPrefixes.Issue, order.OrderDate),

@@ -21,7 +21,8 @@ public class InventoryPolicyService
         var viewAvailable = await ViewExistsAsync();
         var rows = viewAvailable
             ? await _db.InventoryPolicyRows.AsNoTracking()
-                .OrderByDescending(x => x.AnnualUsageValue)
+                .OrderBy(x => x.ItemType)
+                .ThenByDescending(x => x.AnnualUsageValue)
                 .ThenBy(x => x.ItemCode)
                 .ToListAsync()
             : new List<InventoryPolicyRow>();
@@ -31,9 +32,6 @@ public class InventoryPolicyService
             .Select(x => new { x.TransactionDate.Year, x.TransactionDate.Month })
             .Distinct()
             .CountAsync();
-
-        var totalUsageValue = rows.Sum(x => x.AnnualUsageValue);
-        var classAValue = rows.Where(x => x.AbcClass == "A").Sum(x => x.AnnualUsageValue);
 
         var matrix = new List<AbcXyzMatrixCell>();
         foreach (var abc in new[] { "A", "B", "C" })
@@ -47,7 +45,6 @@ public class InventoryPolicyService
                     XyzClass = xyz,
                     ItemCount = cellRows.Count,
                     ReorderCount = cellRows.Count(x => x.NeedsReorder),
-                    AnnualUsageValue = cellRows.Sum(x => x.AnnualUsageValue),
                     StockValue = cellRows.Sum(x => x.StockValue)
                 });
             }
@@ -60,16 +57,37 @@ public class InventoryPolicyService
             ViewAvailable = viewAvailable,
             CoverageMonths = coverageMonths,
             ItemCount = rows.Count,
-            TotalAnnualUsageValue = totalUsageValue,
             TotalStockValue = rows.Sum(x => x.StockValue),
             TotalSuggestedOrderValue = rows.Sum(x => x.SuggestedOrderValue),
             ReorderCount = rows.Count(x => x.NeedsReorder),
             ClassACount = rows.Count(x => x.AbcClass == "A"),
-            ClassAValueSharePct = totalUsageValue > 0 ? classAValue / totalUsageValue * 100 : 0,
+            Types = SummarizeByType(rows),
             Rows = rows,
             Matrix = matrix
         };
     }
+
+    /// <summary>
+    /// KPI ABC theo từng loại vật tư, khớp với Pareto riêng từng loại trong view (D045, #10).
+    /// Không cộng giá trị sử dụng của NVL và thành phẩm vì thành phẩm đã chứa NVL.
+    /// </summary>
+    private static List<AbcTypeSummary> SummarizeByType(IEnumerable<InventoryPolicyRow> rows) =>
+        rows.GroupBy(x => x.ItemType)
+            .OrderBy(g => g.Key)
+            .Select(g =>
+            {
+                var usage = g.Sum(x => x.AnnualUsageValue);
+                var classA = g.Where(x => x.AbcClass == "A").ToList();
+                return new AbcTypeSummary
+                {
+                    ItemType = g.Key,
+                    ItemCount = g.Count(),
+                    AnnualUsageValue = usage,
+                    ClassACount = classA.Count,
+                    ClassAValueSharePct = usage > 0 ? classA.Sum(x => x.AnnualUsageValue) / usage * 100 : 0
+                };
+            })
+            .ToList();
 
     private async Task<bool> ViewExistsAsync()
     {

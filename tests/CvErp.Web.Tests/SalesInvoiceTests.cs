@@ -43,17 +43,17 @@ public sealed class SalesInvoiceTests : IntegrationTestBase
     }
 
     private static SalesOrderInput OrderInput(int customerId, int warehouseId, int itemId,
-        decimal quantity = 10m, decimal price = 100m, decimal taxRate = 10m) =>
-        new(DateOnly.FromDateTime(DateTime.Today), customerId, warehouseId, taxRate, "Chuyển khoản", "Đơn kiểm thử",
-            new[] { new SalesOrderLineInput(itemId, quantity, price, "Dòng kiểm thử") });
+        decimal quantity = 10m, decimal price = 100m, decimal taxRate = 10m, DateOnly? orderDate = null) =>
+        new(orderDate ?? DateOnly.FromDateTime(DateTime.Today), customerId, warehouseId, taxRate, "Chuyển khoản",
+            "Đơn kiểm thử", new[] { new SalesOrderLineInput(itemId, quantity, price, "Dòng kiểm thử") });
 
     private async Task<(SalesOrder Order, StockDocument Issue)> CreateConfirmedOrderAsync(
-        Item item, Customer customer, Warehouse warehouse, decimal quantity = 5m)
+        Item item, Customer customer, Warehouse warehouse, decimal quantity = 5m, DateOnly? orderDate = null)
     {
         using var scope = CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<SalesService>();
-        var order = await service.CreateOrderAsync(OrderInput(customer.Id, warehouse.Id, item.Id, quantity),
-            TestUser);
+        var order = await service.CreateOrderAsync(
+            OrderInput(customer.Id, warehouse.Id, item.Id, quantity, orderDate: orderDate), TestUser);
         order = await service.ConfirmOrderAsync(order.Id, TestUser);
         var issue = await Db(scope).StockDocuments.AsNoTracking().SingleAsync(x => x.Id == order.StockDocumentId);
         return (order, issue);
@@ -141,6 +141,30 @@ public sealed class SalesInvoiceTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task ConfirmOrder_DateBeforeOpenPeriod_IsRejected_OrderStaysDraft()
+    {
+        // Phiếu xuất sinh ra mang ngày đơn bán; chặn ngay lúc xác nhận để đơn còn Nháp và sửa được ngày.
+        var item = await CreateItemAsync(ItemType.FinishedGood);
+        var warehouse = await CreateWarehouseAsync();
+        var customer = await CreateCustomerAsync();
+        var closedDate = PostingPeriodPolicy.EarliestOpenDate(DateOnly.FromDateTime(DateTime.Today)).AddDays(-1);
+
+        using var scope = CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<SalesService>();
+        var order = await service.CreateOrderAsync(
+            OrderInput(customer.Id, warehouse.Id, item.Id, orderDate: closedDate), TestUser);
+
+        var exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.ConfirmOrderAsync(order.Id, TestUser));
+        Assert.Contains("kỳ đã khóa", exception.Message);
+
+        using var verifyScope = CreateScope();
+        var stored = await Db(verifyScope).SalesOrders.AsNoTracking().SingleAsync(x => x.Id == order.Id);
+        Assert.Equal(SalesOrderStatus.Draft, stored.Status);
+        Assert.Null(stored.StockDocumentId);
+    }
+
+    [Fact]
     public async Task ConfirmOrder_Twice_IsRejected()
     {
         var item = await CreateItemAsync(ItemType.FinishedGood);
@@ -189,7 +213,10 @@ public sealed class SalesInvoiceTests : IntegrationTestBase
                 "HĐ-TEST-001", "Hóa đơn kiểm thử"), TestUser);
 
         Assert.Equal(InvoiceStatus.Issued, invoice.Status);
-        Assert.StartsWith("AA/26E-", invoice.InvoiceNo);
+        // Mẫu in lưu ký hiệu AA/26E; hóa đơn lấy ký hiệu của năm phát hành (D046).
+        var expectedSeries = $"AA/{DateTime.Today:yy}E";
+        Assert.Equal(expectedSeries, invoice.Series);
+        Assert.StartsWith(expectedSeries + "-", invoice.InvoiceNo);
         Assert.Equal("01GTKT0/001", invoice.FormNumber);
         Assert.Equal(customer.Name, invoice.BuyerName);
         Assert.Equal("3309999999", invoice.BuyerTaxCode);
@@ -302,6 +329,54 @@ public sealed class SalesInvoiceTests : IntegrationTestBase
                 new InvoiceInput(DateOnly.FromDateTime(DateTime.Today), InvoiceType.Vat, "Chuyển khoản", null, null),
                 TestUser));
         Assert.Contains("lệch", exception.Message);
+    }
+
+    [Fact]
+    public async Task IssueInvoice_FutureDate_IsRejected()
+    {
+        var item = await CreateItemAsync(ItemType.FinishedGood, standardCost: 50m);
+        var warehouse = await CreateWarehouseAsync();
+        var customer = await CreateCustomerAsync();
+        var (order, issue) = await CreateConfirmedOrderAsync(item, customer, warehouse);
+        await MarkIssuePostedAsync(issue.Id);
+
+        using var scope = CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<SalesService>();
+        var tomorrow = DateOnly.FromDateTime(DateTime.Today).AddDays(1);
+        var exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.IssueInvoiceAsync(order.Id,
+                new InvoiceInput(tomorrow, InvoiceType.Vat, "Chuyển khoản", null, null), TestUser));
+        Assert.Contains("tương lai", exception.Message);
+    }
+
+    [Fact]
+    public async Task IssueInvoice_DateEarlierThanLatestInSeries_IsRejected()
+    {
+        var item = await CreateItemAsync(ItemType.FinishedGood, standardCost: 50m);
+        var warehouse = await CreateWarehouseAsync();
+        var customer = await CreateCustomerAsync();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var yesterday = today.AddDays(-1);
+
+        // Hóa đơn thứ nhất cùng series, ngày hôm nay.
+        var (first, firstIssue) = await CreateConfirmedOrderAsync(item, customer, warehouse);
+        await MarkIssuePostedAsync(firstIssue.Id);
+        using (var scope = CreateScope())
+        {
+            var service = scope.ServiceProvider.GetRequiredService<SalesService>();
+            await service.IssueInvoiceAsync(first.Id,
+                new InvoiceInput(today, InvoiceType.Vat, "Chuyển khoản", null, null), TestUser);
+        }
+
+        // Đơn thứ hai đặt hôm qua, xuất hóa đơn lùi về hôm qua → số mới nhưng ngày cũ hơn.
+        var (second, secondIssue) = await CreateConfirmedOrderAsync(item, customer, warehouse, orderDate: yesterday);
+        await MarkIssuePostedAsync(secondIssue.Id);
+        using var secondScope = CreateScope();
+        var secondService = secondScope.ServiceProvider.GetRequiredService<SalesService>();
+        var exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            secondService.IssueInvoiceAsync(second.Id,
+                new InvoiceInput(yesterday, InvoiceType.Vat, "Chuyển khoản", null, null), TestUser));
+        Assert.Contains("sớm hơn", exception.Message);
     }
 
     [Fact]

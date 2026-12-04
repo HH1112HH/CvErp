@@ -128,14 +128,26 @@ jobs:
           }
           Write-Host "Historical coverage: $historyMonths inventory months, $demandMonths demand months."
 
-          # 3.2: view ABC-XYZ phải phủ toàn bộ vật tư active và ROP không thấp hơn safety stock.
-          $policyRows = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz WHERE ItemCode NOT LIKE 'TST-%';") |
+          # 3.2: view ABC-XYZ phải phủ đúng toàn bộ vật tư active (kể cả vật tư TST- do test tạo),
+          # dữ liệu seed có ít nhất 20 mã, và MỌI dòng thỏa bất biến (ROP >= safety stock, lớp hợp lệ, EOQ >= 0).
+          # Không lọc TST- khỏi phép kiểm tra lỗi: test tạo các ca biên nên càng cần được kiểm (D043, #5).
+          $policyRows = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz;") |
             Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
-          $policyInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz WHERE ItemCode NOT LIKE 'TST-%' AND (ReorderPoint < SafetyStock OR AbcClass NOT IN ('A','B','C') OR XyzClass NOT IN ('X','Y','Z') OR EconomicOrderQty < 0);") |
+          $activeItems = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Items WHERE IsActive = 1;") |
             Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
-          if (-not $policyRows -or [int]$policyRows -lt 20) { throw "ABC-XYZ view covers $policyRows items; expected at least 20." }
+          $seedRows = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz WHERE ItemCode NOT LIKE 'TST-%';") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $policyInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz WHERE ReorderPoint < SafetyStock OR AbcClass NOT IN ('A','B','C') OR XyzClass NOT IN ('X','Y','Z') OR EconomicOrderQty < 0;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $policyRows -or [int]$policyRows -ne [int]$activeItems) { throw "ABC-XYZ view covers $policyRows rows but there are $activeItems active items." }
+          if (-not $seedRows -or [int]$seedRows -lt 20) { throw "ABC-XYZ view covers $seedRows seed items; expected at least 20." }
           if (-not $policyInvalid -or [int]$policyInvalid -ne 0) { throw "ABC-XYZ view has $policyInvalid invalid policy rows." }
-          Write-Host "ABC-XYZ: $policyRows items classified."
+          # Pareto riêng từng loại vật tư (D045): trong mỗi loại có giá trị sử dụng, lũy kế phải đạt
+          # đúng 100% và có ít nhất một mã A. Pareto gộp NVL + thành phẩm sẽ làm phép kiểm này fail.
+          $paretoBroken = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM (SELECT ItemType FROM dbo.vw_InventoryAbcXyz WHERE AnnualUsageValue > 0 GROUP BY ItemType HAVING MAX(CumulativeValuePct) <> 100 OR SUM(CASE WHEN AbcClass = 'A' THEN 1 ELSE 0 END) = 0) x;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $paretoBroken -or [int]$paretoBroken -ne 0) { throw "ABC-XYZ Pareto is broken for $paretoBroken item types (cumulative must reach 100% with at least one A per type)." }
+          Write-Host "ABC-XYZ: $policyRows items classified ($seedRows seed items), 0 invalid rows, per-type Pareto OK."
 
           # vw_InventoryOnHand phải cảnh báo theo TỔNG tồn toàn hệ thống
           # (giống dashboard, báo cáo LowStock và job thông báo), không theo từng kho.

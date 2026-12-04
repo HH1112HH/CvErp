@@ -219,6 +219,57 @@ public sealed class ForecastTests : IntegrationTestBase
             Assert.Equal(3_000m, data.Monthly.Sum(x => x.Quantity));
             Assert.Equal(24, data.History.Count);
             Assert.Single(data.Products);
+            Assert.False(data.IsStale);
+        }
+        finally
+        {
+            db.ForecastRuns.Remove(run);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ForecastService_StaleRun_HistoryEndsBeforeFirstForecastMonth()
+    {
+        // Chưa có scheduler: sang tháng mới, lần chạy gần nhất vẫn bắt đầu từ tháng cũ.
+        // Lịch sử phải dừng ngay trước tháng dự báo đầu tiên để biểu đồ không chồng tháng.
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var item = await CreateItemAsync(ItemType.FinishedGood);
+        var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var firstForecastMonth = currentMonth.AddMonths(-2);
+        var run = new ForecastRun
+        {
+            Model = "TEST-SARIMA-STALE",
+            TrainedAt = DateTime.UtcNow.AddMonths(-2),
+            TrainFrom = firstForecastMonth.AddMonths(-24),
+            TrainTo = firstForecastMonth.AddDays(-1),
+            HorizonMonths = 3,
+            HoldoutMonths = 6,
+            Mae = 100m,
+            Mape = 2m,
+            Rmse = 120m,
+            ProductCount = 1
+        };
+        db.ForecastRuns.Add(run);
+        await db.SaveChangesAsync();
+        db.ForecastResults.AddRange(Enumerable.Range(0, 3).Select(index => new ForecastResult
+        {
+            ForecastRunId = run.Id, ItemId = item.Id, ForecastMonth = firstForecastMonth.AddMonths(index),
+            ForecastQuantity = 1_000m, LowerBound = 900m, UpperBound = 1_100m, Mae = 100m, Mape = 2m
+        }));
+        await db.SaveChangesAsync();
+
+        try
+        {
+            var service = scope.ServiceProvider.GetRequiredService<CvErp.Infrastructure.Services.ForecastService>();
+            var data = await service.GetLatestAsync();
+            Assert.NotNull(data);
+            Assert.Equal("TEST-SARIMA-STALE", data!.Model);
+            Assert.True(data.IsStale);
+            Assert.Equal(24, data.History.Count);
+            Assert.Equal(firstForecastMonth.AddMonths(-1), data.History[^1].PeriodStart);
+            Assert.DoesNotContain(data.History, point => point.PeriodStart >= firstForecastMonth);
         }
         finally
         {

@@ -166,7 +166,7 @@ def load_from_database(connection, as_of: dt.date, history_months: int) -> list[
     frame = pd.read_sql(query, connection, params=[as_of])
     if frame.empty:
         raise SystemExit("Khong co du lieu san luong de du bao.")
-    return build_series(frame, history_months, with_item_id=True)
+    return build_series(frame, history_months, with_item_id=True, as_of=as_of)
 
 
 def load_from_csv(path: Path, as_of: dt.date, history_months: int) -> list[ProductSeries]:
@@ -182,23 +182,29 @@ def load_from_csv(path: Path, as_of: dt.date, history_months: int) -> list[Produ
     frame["ItemId"] = frame["ItemId"].astype("Int64")
     frame["PeriodStart"] = pd.to_datetime(frame["PeriodStart"])
     frame = frame[frame["PeriodStart"] < pd.Timestamp(as_of)]
-    return build_series(frame, history_months, with_item_id=False)
+    return build_series(frame, history_months, with_item_id=False, as_of=as_of)
 
 
-def build_series(frame: pd.DataFrame, history_months: int, with_item_id: bool) -> list[ProductSeries]:
+def build_series(frame: pd.DataFrame, history_months: int, with_item_id: bool,
+                 as_of: dt.date) -> list[ProductSeries]:
     frame = frame.copy()
     frame["PeriodStart"] = pd.to_datetime(frame["PeriodStart"])
+    last_month = pd.Timestamp(add_months(as_of, -1))
     products: list[ProductSeries] = []
     for (code, name, unit), group in frame.groupby(["ProductCode", "ProductName", "Unit"], sort=True):
         series = (
             group.set_index("PeriodStart")["GoodQuantity"]
             .astype(float)
             .sort_index()
-            .asfreq("MS")
         )
-        # Tháng thiếu dữ liệu (nếu có) được điền để SARIMA không nhận NaN;
+        # Dự báo luôn gán nhãn từ tháng as_of, nên chuỗi phải kết thúc đúng tháng liền trước;
+        # thiếu tháng cuối thì SARIMA dự báo lệch một tháng so với nhãn → bỏ qua sản phẩm.
+        if series.empty or series.index.max() < last_month:
+            print(f"  ! Bo qua {code}: thieu san luong thang {last_month:%m/%Y} (thang cuoi truoc as_of).")
+            continue
+        # Tháng thiếu ở giữa chuỗi (nếu có) được điền để SARIMA không nhận NaN;
         # dữ liệu seed hiện tại luôn đủ 24 tháng nên bước này chỉ là phòng ngừa.
-        series = series.ffill().bfill()
+        series = series.asfreq("MS").ffill()
         if series.isna().any():
             print(f"  ! Bo qua {code}: khong co du lieu san luong.")
             continue
@@ -418,8 +424,9 @@ def main() -> int:
     print(f"Da ghi CSV: {output} ({len(forecasts) * args.horizon} dong)")
 
     if connection is not None and not args.no_db:
-        first = products[0].series.index.min().date()
-        last = products[0].series.index.max().date()
+        # Mọi chuỗi đều kết thúc ở tháng liền trước as_of; chuỗi bắt đầu sớm nhất quyết định TrainFrom.
+        first = min(product.series.index.min() for product in products).date()
+        last = max(product.series.index.max() for product in products).date()
         train_to = add_months(last, 1) - dt.timedelta(days=1)
         try:
             run_id = write_database(connection, forecasts, args, first, train_to)

@@ -3,15 +3,30 @@
     ViewData["Title"] = "Chính sách tồn kho ABC-XYZ";
     ViewData["Subtitle"] = "Phân loại theo giá trị sử dụng và độ biến động nhu cầu — đề xuất reorder point/EOQ từ sổ cái 24 tháng.";
     var data = Model.Data;
-    var pareto = data.Rows.Take(12).ToList();
-    var running = 0m;
-    var cumulative = pareto.Select(row =>
-    {
-        running += row.AnnualUsageValue;
-        return data.TotalAnnualUsageValue > 0 ? running / data.TotalAnnualUsageValue * 100 : 0;
-    }).ToList();
+    // Pareto riêng cho từng loại vật tư (D045, #10): lũy kế lấy thẳng từ view, đã tính trong loại.
+    // Rows đã sắp theo loại → giá trị giảm dần → mã ở SQL, đúng thứ tự cộng dồn của view.
+    var paretoGroups = data.Types
+        .Where(type => type.AnnualUsageValue > 0)
+        .Select(type =>
+        {
+            var top = data.Rows.Where(row => row.ItemType == type.ItemType && row.AnnualUsageValue > 0)
+                .Take(12)
+                .ToList();
+            return new
+            {
+                key = type.ItemType.ToString(),
+                label = UiText.ItemTypeLabel(type.ItemType),
+                labels = top.Select(row => row.ItemCode).ToList(),
+                values = top.Select(row => row.AnnualUsageValue).ToList(),
+                cumulative = top.Select(row => row.CumulativeValuePct).ToList()
+            };
+        })
+        .ToList();
+    var rawMaterial = data.Types.FirstOrDefault(type => type.ItemType == ItemType.RawMaterial);
+    var finishedGood = data.Types.FirstOrDefault(type => type.ItemType == ItemType.FinishedGood);
+    bool IsFinishedGood(InventoryPolicyRow row) => row.ItemType == ItemType.FinishedGood;
     string SegmentCss(string abc) => abc == "A" ? "text-bg-danger" : abc == "B" ? "text-bg-warning" : "text-bg-secondary";
-    string StatusCss(string status) => status is "Cần đặt hàng" or "Hết hàng"
+    string StatusCss(string status) => status is "Cần đặt hàng" or "Cần sản xuất" or "Hết hàng"
         ? "text-bg-danger"
         : status == "Theo dõi" ? "text-bg-warning" : status == "Đủ tồn" ? "text-bg-success" : "text-bg-secondary";
 }
@@ -57,9 +72,9 @@ else if (!data.CoverageComplete)
     <div class="kpi-card">
         <div class="kpi-icon bg-soft-teal"><i class="bi bi-cash-stack"></i></div>
         <div>
-            <div class="kpi-label">Giá trị sử dụng/năm</div>
-            <div class="kpi-value">@UiText.Money(data.TotalAnnualUsageValue)<small> đ</small></div>
-            <div class="kpi-note">Tổng giá trị xuất kho 24 tháng ÷ 2</div>
+            <div class="kpi-label">GT sử dụng NVL/năm</div>
+            <div class="kpi-value">@UiText.Money(rawMaterial?.AnnualUsageValue ?? 0)<small> đ</small></div>
+            <div class="kpi-note">Thành phẩm xuất bán @UiText.Money(finishedGood?.AnnualUsageValue ?? 0) đ/năm, tính riêng (đã chứa NVL)</div>
         </div>
     </div>
     <div class="kpi-card">
@@ -67,13 +82,16 @@ else if (!data.CoverageComplete)
         <div>
             <div class="kpi-label">Nhóm A</div>
             <div class="kpi-value">@data.ClassACount<small> mã</small></div>
-            <div class="kpi-note">Chiếm @UiText.Percent(data.ClassAValueSharePct) giá trị sử dụng</div>
+            <div class="kpi-note">
+                NVL @(rawMaterial?.ClassACount ?? 0) mã · @UiText.Percent(rawMaterial?.ClassAValueSharePct ?? 0);
+                TP @(finishedGood?.ClassACount ?? 0) mã · @UiText.Percent(finishedGood?.ClassAValueSharePct ?? 0) giá trị trong loại
+            </div>
         </div>
     </div>
     <div class="kpi-card">
         <div class="kpi-icon bg-soft-red"><i class="bi bi-cart-plus"></i></div>
         <div>
-            <div class="kpi-label">Cần đặt hàng</div>
+            <div class="kpi-label">Cần đặt hàng / sản xuất</div>
             <div class="kpi-value">@data.ReorderCount<small> mã</small></div>
             <div class="kpi-note">Giá trị đề xuất @UiText.Money(data.TotalSuggestedOrderValue) đ</div>
         </div>
@@ -83,8 +101,26 @@ else if (!data.CoverageComplete)
 <div class="row g-3 mb-3">
     <div class="col-xl-7">
         <div class="chart-card h-100">
-            <div class="chart-title">Pareto giá trị sử dụng</div>
-            <div class="chart-sub">Top 12 vật tư theo giá trị sử dụng/năm · đường: % lũy kế · ngưỡng A 80%, B 95%</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="chart-title">Pareto giá trị sử dụng</div>
+                    <div class="chart-sub">
+                        Pareto riêng cho từng loại@(paretoGroups.Count == 1 ? $" ({paretoGroups[0].label})" : "") · top 12 theo giá trị sử dụng/năm ·
+                        đường: % lũy kế trong loại · ngưỡng A 80%, B 95%
+                    </div>
+                </div>
+                @if (paretoGroups.Count > 1)
+                {
+                    <div class="btn-group btn-group-sm flex-shrink-0" role="group" aria-label="Chọn loại vật tư cho Pareto">
+                        @for (var index = 0; index < paretoGroups.Count; index++)
+                        {
+                            var group = paretoGroups[index];
+                            <button type="button" class="btn btn-outline-primary @(index == 0 ? "active" : "")"
+                                    data-pareto-type="@group.key" aria-pressed="@(index == 0 ? "true" : "false")">@group.label</button>
+                        }
+                    </div>
+                }
+            </div>
             <div class="chart-box"><canvas id="abcParetoChart"></canvas></div>
         </div>
     </div>
@@ -92,7 +128,7 @@ else if (!data.CoverageComplete)
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>Ma trận ABC-XYZ</span>
-                <span class="text-muted-sm">Số mã · giá trị sử dụng/năm</span>
+                <span class="text-muted-sm">Số mã · giá trị tồn kho (giá trị sử dụng xem theo loại ở Pareto)</span>
             </div>
             <div class="table-responsive">
                 <table class="table-erp">
@@ -115,10 +151,10 @@ else if (!data.CoverageComplete)
                                     var cell = data.Matrix.First(x => x.AbcClass == abc && x.XyzClass == xyz);
                                     <td class="num">
                                         <div class="fw-semibold">@cell.ItemCount mã</div>
-                                        <div class="text-muted-sm">@UiText.Money(cell.AnnualUsageValue) đ</div>
+                                        <div class="text-muted-sm">tồn @UiText.Money(cell.StockValue) đ</div>
                                         @if (cell.ReorderCount > 0)
                                         {
-                                            <span class="badge text-bg-danger mt-1">@cell.ReorderCount cần đặt</span>
+                                            <span class="badge text-bg-danger mt-1">@cell.ReorderCount cần bổ sung</span>
                                         }
                                     </td>
                                 }
@@ -130,8 +166,9 @@ else if (!data.CoverageComplete)
             <div class="card-body border-top">
                 <p class="text-muted-sm mb-0">
                     <i class="bi bi-info-circle me-1"></i>
-                    ABC theo lũy kế giá trị sử dụng: A ≤ 80%, B ≤ 95%, C còn lại. XYZ theo hệ số biến động
-                    CV của nhu cầu xuất kho 24 tháng; mã không phát sinh nhu cầu xếp Z.
+                    ABC theo lũy kế giá trị sử dụng trong từng loại (NVL và thành phẩm xếp riêng): A ≤ 80%,
+                    B ≤ 95%, C còn lại. XYZ theo hệ số biến động CV của nhu cầu xuất kho 24 tháng; mã không
+                    phát sinh nhu cầu xếp Z.
                 </p>
             </div>
         </div>
@@ -144,7 +181,7 @@ else if (!data.CoverageComplete)
         <div class="row g-3">
             <div class="col-md-6 col-xl-3">
                 <div class="fw-semibold mb-1"><i class="bi bi-1-circle me-1 text-brand"></i>ABC — giá trị</div>
-                <p class="text-muted-sm mb-0">Xếp hạng theo giá trị xuất kho bình quân năm trên 24 tháng (tổng 24 tháng ÷ 2); A ≤ 80%, B ≤ 95% lũy kế, C phần còn lại.</p>
+                <p class="text-muted-sm mb-0">Xếp hạng theo giá trị xuất kho bình quân năm trên 24 tháng (tổng 24 tháng ÷ 2), riêng cho NVL và thành phẩm vì giá trị thành phẩm đã chứa NVL; A ≤ 80%, B ≤ 95% lũy kế trong loại, C phần còn lại.</p>
             </div>
             <div class="col-md-6 col-xl-3">
                 <div class="fw-semibold mb-1"><i class="bi bi-2-circle me-1 text-brand"></i>XYZ — biến động</div>
@@ -155,8 +192,8 @@ else if (!data.CoverageComplete)
                 <p class="text-muted-sm mb-0">Nhu cầu/ngày × lead time + z × σ ngày × √lead time, không thấp hơn tồn tối thiểu đã cấu hình. Mức phục vụ 98% / 95% / 90% theo A / B / C.</p>
             </div>
             <div class="col-md-6 col-xl-3">
-                <div class="fw-semibold mb-1"><i class="bi bi-4-circle me-1 text-brand"></i>EOQ — lô đặt hàng</div>
-                <p class="text-muted-sm mb-0">√(2 × nhu cầu năm × chi phí đặt hàng / chi phí lưu kho đơn vị). Khi tồn dưới ROP, lượng đề xuất = max(EOQ, khoảng thiếu) để đưa tồn về ít nhất mức ROP.</p>
+                <div class="fw-semibold mb-1"><i class="bi bi-4-circle me-1 text-brand"></i>EOQ — lô đặt hàng / cỡ lô sản xuất</div>
+                <p class="text-muted-sm mb-0">√(2 × nhu cầu năm × chi phí đặt hàng / chi phí lưu kho đơn vị). Với thành phẩm, kết quả là cỡ lô sản xuất: chi phí đặt hàng hiểu là chi phí chuẩn bị một lô, lead time là thời gian sản xuất. Khi tồn dưới ROP, lượng đề xuất = max(EOQ, khoảng thiếu) để đưa tồn về ít nhất mức ROP.</p>
             </div>
         </div>
     </div>
@@ -174,61 +211,75 @@ else if (!data.CoverageComplete)
                     <th>Vật tư</th>
                     <th>ABC-XYZ</th>
                     <th class="text-end">GT sử dụng/năm</th>
-                    <th class="text-end">Tỷ lệ / lũy kế</th>
+                    <th class="text-end">Tỷ lệ / lũy kế<br /><span class="text-muted-sm fw-normal">trong loại</span></th>
                     <th class="text-end">Nhu cầu tháng</th>
                     <th class="text-end">Tồn hiện tại</th>
                     <th class="text-end">Tồn an toàn</th>
                     <th class="text-end">ROP</th>
-                    <th class="text-end">EOQ</th>
+                    <th class="text-end">EOQ / cỡ lô</th>
                     <th class="text-end">Lead time</th>
                     <th>Đề xuất</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach (var row in data.Rows)
+                @foreach (var typeGroup in data.Rows.GroupBy(row => row.ItemType))
                 {
                     <tr>
-                        <td>
-                            <div class="fw-semibold">@row.ItemName</div>
-                            <div class="text-muted-sm strong-code">@row.ItemCode · @row.Unit · @UiText.ItemTypeLabel(row.ItemType)</div>
-                        </td>
-                        <td>
-                            <span class="badge @SegmentCss(row.AbcClass)">@row.Segment</span>
-                            <div class="text-muted-sm mt-1">CV @UiText.Percent(row.DemandCv * 100)</div>
-                        </td>
-                        <td class="num">@UiText.Money(row.AnnualUsageValue) đ</td>
-                        <td class="num">
-                            @UiText.Percent(row.ValueSharePct)
-                            <div class="text-muted-sm">lũy kế @UiText.Percent(row.CumulativeValuePct)</div>
-                        </td>
-                        <td class="num">
-                            @UiText.Qty(row.AvgMonthlyDemand)
-                            <div class="text-muted-sm">@UiText.Qty(row.AnnualDemand) / năm</div>
-                        </td>
-                        <td class="num">
-                            @UiText.Qty(row.OnHandQuantity)
-                            <div class="text-muted-sm">@UiText.Money(row.StockValue) đ</div>
-                        </td>
-                        <td class="num">@UiText.Qty(row.SafetyStock)</td>
-                        <td class="num fw-semibold">@UiText.Qty(row.ReorderPoint)</td>
-                        <td class="num">@UiText.Qty(row.EconomicOrderQty)</td>
-                        <td class="num">@row.LeadTimeDays ngày</td>
-                        <td>
-                            @if (row.NeedsReorder)
-                            {
-                                <span class="badge text-bg-danger">Đặt @UiText.Qty(row.SuggestedOrderQty)</span>
-                                <div class="text-muted-sm">≈ @UiText.Money(row.SuggestedOrderValue) đ</div>
-                            }
-                            else
-                            {
-                                <span class="badge @StatusCss(row.PolicyStatus)">@row.PolicyStatus</span>
-                                @if (row.DaysOfCover is not null)
-                                {
-                                    <div class="text-muted-sm">đủ @row.DaysOfCover.Value.ToString("0") ngày</div>
-                                }
-                            }
-                        </td>
+                        <th colspan="11" scope="rowgroup" class="fw-semibold text-brand">
+                            @UiText.ItemTypeLabel(typeGroup.Key) · @typeGroup.Count() mã
+                        </th>
                     </tr>
+                    foreach (var row in typeGroup)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@row.ItemName</div>
+                                <div class="text-muted-sm strong-code">@row.ItemCode · @row.Unit · @UiText.ItemTypeLabel(row.ItemType)</div>
+                            </td>
+                            <td>
+                                <span class="badge @SegmentCss(row.AbcClass)">@row.Segment</span>
+                                <div class="text-muted-sm mt-1">CV @UiText.Percent(row.DemandCv * 100)</div>
+                            </td>
+                            <td class="num">@UiText.Money(row.AnnualUsageValue) đ</td>
+                            <td class="num">
+                                @UiText.Percent(row.ValueSharePct)
+                                <div class="text-muted-sm">lũy kế @UiText.Percent(row.CumulativeValuePct)</div>
+                            </td>
+                            <td class="num">
+                                @UiText.Qty(row.AvgMonthlyDemand)
+                                <div class="text-muted-sm">@UiText.Qty(row.AnnualDemand) / năm</div>
+                            </td>
+                            <td class="num">
+                                @UiText.Qty(row.OnHandQuantity)
+                                <div class="text-muted-sm">@UiText.Money(row.StockValue) đ</div>
+                            </td>
+                            <td class="num">@UiText.Qty(row.SafetyStock)</td>
+                            <td class="num fw-semibold">@UiText.Qty(row.ReorderPoint)</td>
+                            <td class="num">
+                                @UiText.Qty(row.EconomicOrderQty)
+                                @if (IsFinishedGood(row))
+                                {
+                                    <div class="text-muted-sm">cỡ lô sản xuất</div>
+                                }
+                            </td>
+                            <td class="num">@row.LeadTimeDays ngày</td>
+                            <td>
+                                @if (row.NeedsReorder)
+                                {
+                                    <span class="badge text-bg-danger">@(IsFinishedGood(row) ? "Sản xuất" : "Đặt") @UiText.Qty(row.SuggestedOrderQty)</span>
+                                    <div class="text-muted-sm">≈ @UiText.Money(row.SuggestedOrderValue) đ</div>
+                                }
+                                else
+                                {
+                                    <span class="badge @StatusCss(row.PolicyStatus)">@row.PolicyStatus</span>
+                                    @if (row.DaysOfCover is not null)
+                                    {
+                                        <div class="text-muted-sm">đủ @row.DaysOfCover.Value.ToString("0") ngày</div>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -246,13 +297,9 @@ else if (!data.CoverageComplete)
     <script src="~/lib/chartjs/chart.umd.min.js"></script>
     <script>
         (function () {
-            if (!window.Chart) return;
-            const pareto = @Html.Raw(JsonSerializer.Serialize(new
-            {
-                labels = pareto.Select(x => x.ItemCode).ToList(),
-                values = pareto.Select(x => x.AnnualUsageValue).ToList(),
-                cumulative
-            }));
+            const groups = @Html.Raw(JsonSerializer.Serialize(paretoGroups));
+            if (!window.Chart || groups.length === 0) return;
+            const pareto = groups[0];
 
             const options = erpCharts.barOptions('đ');
             options.scales.y1 = {
@@ -269,7 +316,7 @@ else if (!data.CoverageComplete)
                     : `${context.dataset.label}: ${erpCore.moneyFormat.format(value)} đ`;
             };
 
-            new Chart(document.getElementById('abcParetoChart'), {
+            const chart = new Chart(document.getElementById('abcParetoChart'), {
                 type: 'bar',
                 data: {
                     labels: pareto.labels,
@@ -296,6 +343,21 @@ else if (!data.CoverageComplete)
                 },
                 options: options
             });
+
+            const buttons = document.querySelectorAll('[data-pareto-type]');
+            buttons.forEach((button) => button.addEventListener('click', () => {
+                const group = groups.find((item) => item.key === button.dataset.paretoType);
+                if (!group) return;
+                chart.data.labels = group.labels;
+                chart.data.datasets[0].data = group.values;
+                chart.data.datasets[1].data = group.cumulative;
+                chart.update();
+                buttons.forEach((other) => {
+                    const selected = other === button;
+                    other.classList.toggle('active', selected);
+                    other.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                });
+            }));
         })();
     </script>
 }

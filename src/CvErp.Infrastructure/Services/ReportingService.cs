@@ -212,8 +212,10 @@ public class ReportingService
         var firstTransaction = await _db.InventoryTransactions.AsNoTracking()
             .MinAsync(x => (DateOnly?)x.TransactionDate);
 
+        // Đếm trong đúng kỳ hiển thị (24 tháng): không giới hạn từ "from" thì database seed
+        // từ tháng trước sẽ báo 25 tháng ngay sau khi sang tháng mới.
         var coveredMonths = await _db.InventoryTransactions.AsNoTracking()
-            .Where(x => x.TransactionDate < currentMonth)
+            .Where(x => x.TransactionDate >= from && x.TransactionDate < currentMonth)
             .Select(x => new { x.TransactionDate.Year, x.TransactionDate.Month })
             .Distinct()
             .CountAsync();

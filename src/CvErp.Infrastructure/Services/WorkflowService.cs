@@ -49,6 +49,9 @@ public class WorkflowService
             throw new BusinessRuleException("Chỉ chứng từ nháp mới được trình duyệt.");
         }
 
+        // Chặn sớm khi còn Nháp để người lập sửa được ngày; ghi sổ sẽ kiểm tra lại.
+        PostingPeriodPolicy.EnsurePostable(document.DocumentDate, $"chứng từ {document.DocumentNo}");
+
         document.Status = DocumentStatus.Submitted;
         document.SubmittedById = user.UserId;
         document.SubmittedAt = DateTime.UtcNow;
@@ -136,6 +139,8 @@ public class WorkflowService
         {
             throw new BusinessRuleException("Chỉ phiếu nháp mới được trình duyệt.");
         }
+
+        PostingPeriodPolicy.EnsurePostable(issue.IssueDate, $"phiếu cấp phát {issue.IssueNo}");
 
         issue.Status = DocumentStatus.Submitted;
         issue.SubmittedById = user.UserId;

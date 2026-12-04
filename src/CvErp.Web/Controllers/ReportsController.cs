@@ -156,9 +156,9 @@ public class ReportsController : BaseController
             new[]
             {
                 "Mã vật tư", "Tên vật tư", "ĐVT", "Nhóm", "Loại", "ABC", "XYZ", "Phân khúc",
-                "Giá trị sử dụng/năm", "Tỷ lệ giá trị (%)", "Lũy kế (%)", "Nhu cầu năm",
+                "Giá trị sử dụng/năm", "Tỷ lệ giá trị trong loại (%)", "Lũy kế trong loại (%)", "Nhu cầu năm",
                 "Nhu cầu tháng", "CV (%)", "Tồn hiện tại", "Giá trị tồn", "Lead time (ngày)",
-                "Tồn an toàn", "ROP", "EOQ", "Thiếu so với ROP", "SL đề xuất", "Giá trị đề xuất",
+                "Tồn an toàn", "ROP", "EOQ / cỡ lô sản xuất", "Thiếu so với ROP", "SL đề xuất", "Giá trị đề xuất",
                 "Ngày đủ tồn", "Trạng thái"
             },
             data.Rows.Select(x => (IReadOnlyList<object?>)new object?[]
@@ -167,7 +167,7 @@ public class ReportsController : BaseController
                 x.AbcClass, x.XyzClass, x.Segment, x.AnnualUsageValue, x.ValueSharePct, x.CumulativeValuePct,
                 x.AnnualDemand, x.AvgMonthlyDemand, x.DemandCv * 100, x.OnHandQuantity, x.StockValue, x.LeadTimeDays,
                 x.SafetyStock, x.ReorderPoint, x.EconomicOrderQty, x.ReorderGap, x.SuggestedOrderQty,
-                x.SuggestedOrderValue, x.DaysOfCover ?? 0, x.PolicyStatus
+                x.SuggestedOrderValue, x.DaysOfCover, x.PolicyStatus
             }));
     }
 

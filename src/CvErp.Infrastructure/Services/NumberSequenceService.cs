@@ -41,14 +41,18 @@ public class NumberSequenceService
         {
             await using var command = connection.CreateCommand();
             command.Transaction = _db.Database.CurrentTransaction?.GetDbTransaction();
+            // Một câu MERGE + HOLDLOCK (khóa khoảng khóa serializable) vừa tạo dòng đầu tiên
+            // vừa tăng số, nên hai phiên cùng cấp số đầu cho prefix/năm mới không thể cùng
+            // INSERT (trước đây IF NOT EXISTS + INSERT có khe hở → lỗi unique) — D043, #20.
             command.CommandText = """
-                IF NOT EXISTS (SELECT 1 FROM NumberSequences WHERE Prefix = @prefix AND Year = @year)
-                    INSERT INTO NumberSequences (Prefix, Year, LastNumber) VALUES (@prefix, @year, 0);
-
-                UPDATE NumberSequences
-                SET LastNumber = LastNumber + 1
-                OUTPUT INSERTED.LastNumber
-                WHERE Prefix = @prefix AND Year = @year;
+                MERGE NumberSequences WITH (HOLDLOCK) AS target
+                USING (SELECT @prefix AS Prefix, @year AS Year) AS source
+                    ON target.Prefix = source.Prefix AND target.Year = source.Year
+                WHEN MATCHED THEN
+                    UPDATE SET LastNumber = target.LastNumber + 1
+                WHEN NOT MATCHED THEN
+                    INSERT (Prefix, Year, LastNumber) VALUES (source.Prefix, source.Year, 1)
+                OUTPUT INSERTED.LastNumber;
                 """;
 
             var pPrefix = command.CreateParameter();

@@ -45,7 +45,7 @@ powershell -File database\run-views.ps1 -Server '.\SQLEXPRESS' -Database 'CvErp'
 | `vw_SalesRevenue` | Doanh thu, thuế GTGT và số hóa đơn hủy theo tháng/series | Invoices |
 | `vw_SalesDemandMonthly` | Nhu cầu bán theo tháng/sản phẩm (từ hóa đơn) cho Power BI; dự báo 3.1 đọc `vw_OutputMonthly` | Invoices, InvoiceLines, Items |
 | `vw_ForecastMonthly` | Dự báo sản lượng 6 tháng của lần chạy mới nhất, khoảng tin cậy và độ chính xác | ForecastRuns, ForecastResults, ProductionOutputs |
-| `vw_InventoryAbcXyz` | ABC-XYZ, nhu cầu 24 tháng (chỉ xuất bán + cấp phát sản xuất), safety stock, ROP, EOQ và lượng đề xuất theo vật tư | InventoryTransactions, Items |
+| `vw_InventoryAbcXyz` | ABC-XYZ (Pareto ABC xếp riêng NVL và thành phẩm), nhu cầu 24 tháng (chỉ xuất bán + cấp phát sản xuất), safety stock, ROP, EOQ (thành phẩm: cỡ lô sản xuất) và lượng đề xuất theo vật tư | InventoryTransactions, Items |
 
 ## Kiểm tra nhanh
 

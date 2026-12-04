@@ -32,10 +32,16 @@ public class ForecastService
             .ThenBy(x => x.Item!.Code)
             .ToListAsync();
 
+        // Lịch sử là 24 tháng liền trước tháng dự báo đầu tiên của lần chạy, không lấy theo
+        // hôm nay: chưa có scheduler nên sang tháng mới lần chạy cũ vẫn là mới nhất, lấy theo
+        // hôm nay sẽ chồng tháng giữa thực tế và dự báo. Không bao giờ lấy tháng hiện tại (dở dang).
         var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
-        var from = currentMonth.AddMonths(-24);
+        var firstForecastMonth = rows.Count > 0 ? rows.Min(x => x.ForecastMonth) : currentMonth;
+        firstForecastMonth = new DateOnly(firstForecastMonth.Year, firstForecastMonth.Month, 1);
+        var historyEnd = firstForecastMonth < currentMonth ? firstForecastMonth : currentMonth;
+        var from = historyEnd.AddMonths(-24);
         var historyByMonth = (await _db.ProductionOutputs.AsNoTracking()
-                .Where(x => x.OutputDate >= from && x.OutputDate < currentMonth)
+                .Where(x => x.OutputDate >= from && x.OutputDate < historyEnd)
                 .GroupBy(x => new { x.OutputDate.Year, x.OutputDate.Month })
                 .Select(g => new { g.Key.Year, g.Key.Month, Quantity = g.Sum(x => x.GoodQuantity) })
                 .ToListAsync())
@@ -74,6 +80,8 @@ public class ForecastService
         return new ForecastOverview
         {
             RunId = run.Id,
+            IsStale = firstForecastMonth < currentMonth,
+            FirstForecastMonth = firstForecastMonth,
             Model = run.Model,
             TrainedAt = run.TrainedAt,
             TrainFrom = run.TrainFrom,

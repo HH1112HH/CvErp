@@ -46,7 +46,7 @@
     <div class="col-md-4">
         <label asp-for="LeadTimeDays" class="form-label"></label>
         <input asp-for="LeadTimeDays" type="number" min="0" max="365" class="form-control" />
-        <div class="form-text">Số ngày từ lúc đặt hàng đến khi nhập kho.</div>
+        <div class="form-text">Số ngày từ lúc đặt hàng đến khi nhập kho; với thành phẩm là thời gian sản xuất một lô.</div>
         <span asp-validation-for="LeadTimeDays" class="text-danger small"></span>
     </div>
     <div class="col-md-4">
@@ -55,7 +55,7 @@
             <input asp-for="OrderingCost" type="number" step="1000" min="0" class="form-control" />
             <span class="input-group-text">đ</span>
         </div>
-        <div class="form-text">Chi phí cố định cho mỗi lần đặt hàng.</div>
+        <div class="form-text">Chi phí cố định cho mỗi lần đặt hàng; với thành phẩm là chi phí chuẩn bị một lô sản xuất (EOQ = cỡ lô).</div>
         <span asp-validation-for="OrderingCost" class="text-danger small"></span>
     </div>
     <div class="col-md-4">

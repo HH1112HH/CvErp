@@ -44,6 +44,8 @@ public class InventoryService
             throw new BusinessRuleException("Chỉ chứng từ đã duyệt mới được ghi sổ.");
         }
 
+        PostingPeriodPolicy.EnsurePostable(document.DocumentDate, $"chứng từ {document.DocumentNo}");
+
         if (document.Lines.Count == 0)
         {
             throw new BusinessRuleException("Chứng từ không có dòng vật tư.");
@@ -104,8 +106,9 @@ public class InventoryService
         {
             await EnsureStockAvailableAsync(document.WarehouseId, lines
                 .GroupBy(x => x.ItemId)
-                .Select(g => new StockDemand(g.Key, g.Sum(x => x.Quantity), g.First().Item?.Name ?? $"#{g.Key}")));
-            await EnsureLotStockAvailableAsync(document.WarehouseId, lines);
+                .Select(g => new StockDemand(g.Key, g.Sum(x => x.Quantity), g.First().Item?.Name ?? $"#{g.Key}")),
+                document.DocumentDate);
+            await EnsureLotStockAvailableAsync(document.WarehouseId, lines, document.DocumentDate);
         }
 
         var now = DateTime.UtcNow;
@@ -160,6 +163,8 @@ public class InventoryService
             throw new BusinessRuleException("Chỉ phiếu cấp phát đã duyệt mới được ghi sổ.");
         }
 
+        PostingPeriodPolicy.EnsurePostable(issue.IssueDate, $"phiếu cấp phát {issue.IssueNo}");
+
         var order = issue.ProductionOrder
             ?? throw new BusinessRuleException("Phiếu cấp phát chưa gắn lệnh sản xuất.");
 
@@ -194,8 +199,9 @@ public class InventoryService
 
         await EnsureStockAvailableAsync(issue.WarehouseId, issue.Lines
             .GroupBy(x => x.ItemId)
-            .Select(g => new StockDemand(g.Key, g.Sum(x => x.Quantity), g.First().Item?.Name ?? $"#{g.Key}")));
-        await EnsureLotStockAvailableAsync(issue.WarehouseId, issue.Lines);
+            .Select(g => new StockDemand(g.Key, g.Sum(x => x.Quantity), g.First().Item?.Name ?? $"#{g.Key}")),
+            issue.IssueDate);
+        await EnsureLotStockAvailableAsync(issue.WarehouseId, issue.Lines, issue.IssueDate);
 
         var total = issue.Lines.Sum(x => x.Amount);
         var now = DateTime.UtcNow;
@@ -272,7 +278,12 @@ public class InventoryService
         await _limits.EnsureApproverStillCoversAsync(approvedById, postedAmount, reference);
     }
 
-    internal async Task EnsureStockAvailableAsync(int warehouseId, IEnumerable<StockDemand> demands)
+    /// <summary>
+    /// Chặn xuất vượt tồn. Khả dụng = tồn thấp nhất từ ngày chứng từ đến nay, nên chứng từ
+    /// lùi ngày không thể làm tồn của những ngày trước đó bị âm (D043, #9).
+    /// </summary>
+    internal async Task EnsureStockAvailableAsync(int warehouseId, IEnumerable<StockDemand> demands,
+        DateOnly documentDate)
     {
         var list = demands.ToList();
         if (list.Count == 0)
@@ -281,7 +292,7 @@ public class InventoryService
         }
 
         var itemIds = list.Select(x => x.ItemId).Distinct().ToList();
-        var balances = await _inventoryQuery.GetBalancesAsync(warehouseId, itemIds);
+        var balances = await _inventoryQuery.GetBalancesAvailableFromAsync(warehouseId, itemIds, documentDate);
 
         foreach (var demand in list)
         {
@@ -289,7 +300,7 @@ public class InventoryService
             if (available < demand.Quantity)
             {
                 throw new BusinessRuleException(
-                    $"Không đủ tồn kho cho \"{demand.ItemName}\". Khả dụng {available.ToString("N4", Vi)}, cần {demand.Quantity.ToString("N4", Vi)}.");
+                    $"Không đủ tồn kho cho \"{demand.ItemName}\". Khả dụng {available.ToString("N4", Vi)}, cần {demand.Quantity.ToString("N4", Vi)}{BackdatedNote(documentDate)}.");
             }
         }
     }
@@ -348,7 +359,13 @@ public class InventoryService
         }
     }
 
-    private async Task EnsureLotStockAvailableAsync<T>(int warehouseId, IEnumerable<T> lines)
+    private static string BackdatedNote(DateOnly documentDate) =>
+        documentDate < PostingPeriodPolicy.Today
+            ? $" (tồn thấp nhất từ ngày chứng từ {documentDate:dd/MM/yyyy} đến nay)"
+            : string.Empty;
+
+    private async Task EnsureLotStockAvailableAsync<T>(int warehouseId, IEnumerable<T> lines,
+        DateOnly documentDate)
         where T : notnull
     {
         // Hai loại dòng chứng từ có cùng bộ ba ItemId/Quantity/Lot; chuẩn hóa qua projection.
@@ -366,8 +383,8 @@ public class InventoryService
             return;
         }
 
-        var balances = await _inventoryQuery.GetLotBalancesAsync(warehouseId,
-            demands.Select(x => x.ItemId));
+        var balances = await _inventoryQuery.GetLotBalancesAvailableFromAsync(warehouseId,
+            demands.Select(x => x.ItemId), documentDate);
         foreach (var group in demands.GroupBy(x => (x.ItemId, LotId: x.LotId!.Value)))
         {
             balances.TryGetValue((group.Key.ItemId, group.Key.LotId), out var available);
@@ -377,7 +394,7 @@ public class InventoryService
                 var first = group.First();
                 throw new BusinessRuleException(
                     $"Không đủ tồn lô {first.LotNumber ?? $"#{group.Key.LotId}"} cho \"{first.ItemName}\". " +
-                    $"Khả dụng {available.ToString("N4", Vi)}, cần {required.ToString("N4", Vi)}.");
+                    $"Khả dụng {available.ToString("N4", Vi)}, cần {required.ToString("N4", Vi)}{BackdatedNote(documentDate)}.");
             }
         }
     }

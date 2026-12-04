@@ -159,6 +159,40 @@ public sealed class HistoryDataTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task SeededHistory_NumbersFollowDates_WithinEachSeries()
+    {
+        // App chặn hóa đơn lùi ngày trong cùng series (D044), nên lịch sử seed cũng phải
+        // cấp số theo thứ tự ngày: số lớn hơn thì ngày không được sớm hơn.
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+        var invoices = await db.Invoices.AsNoTracking()
+            .Where(x => x.InvoiceDate < currentMonth)
+            .Select(x => new { x.Series, Number = x.InvoiceNumber, Date = x.InvoiceDate })
+            .ToListAsync();
+        var invoiceInversions = invoices
+            .GroupBy(x => x.Series)
+            .SelectMany(g => g.OrderBy(x => x.Number).Zip(g.OrderBy(x => x.Number).Skip(1)))
+            .Where(pair => pair.Second.Date < pair.First.Date)
+            .Select(pair => $"{pair.First.Series} #{pair.First.Number} {pair.First.Date} > #{pair.Second.Number} {pair.Second.Date}")
+            .ToList();
+        Assert.True(invoiceInversions.Count == 0,
+            $"{invoiceInversions.Count} cặp hóa đơn lùi ngày, ví dụ: {string.Join("; ", invoiceInversions.Take(3))}");
+
+        var orders = await db.SalesOrders.AsNoTracking()
+            .Where(x => x.OrderDate < currentMonth)
+            .Select(x => new { x.OrderNo, x.OrderDate })
+            .ToListAsync();
+        var orderInversions = orders
+            .GroupBy(x => x.OrderDate.Year)
+            .SelectMany(g => g.OrderBy(x => x.OrderNo, StringComparer.Ordinal)
+                .Zip(g.OrderBy(x => x.OrderNo, StringComparer.Ordinal).Skip(1)))
+            .Count(pair => pair.Second.OrderDate < pair.First.OrderDate);
+        Assert.Equal(0, orderInversions);
+    }
+
+    [Fact]
     public async Task SeededHistory_BackfillRestoresMissingSalesMonths()
     {
         using var scope = CreateScope();

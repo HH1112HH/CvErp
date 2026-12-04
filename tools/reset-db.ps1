@@ -47,7 +47,7 @@ try {
         Start-Sleep -Seconds 1
         if ($process.HasExited) { break }
 
-        $raw = & sqlcmd -S $Server -E -C -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT CASE WHEN (SELECT COUNT(*) FROM [$Database].dbo.Items) >= 20 AND (SELECT COUNT(*) FROM [$Database].dbo.ProductionOrders) >= 120 AND (SELECT COUNT(*) FROM [$Database].dbo.SalesOrders) >= 120 AND (SELECT COUNT(DISTINCT CONCAT(YEAR(TransactionDate), '-', MONTH(TransactionDate))) FROM [$Database].dbo.InventoryTransactions) >= 24 THEN 1 ELSE 0 END;" 2>&1
+        $raw = & sqlcmd -S $Server -E -C -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT CASE WHEN (SELECT COUNT(*) FROM [$Database].dbo.Items) >= 20 AND (SELECT COUNT(*) FROM [$Database].dbo.ProductionOrders) >= 120 AND (SELECT COUNT(*) FROM [$Database].dbo.SalesOrders) >= 120 AND (SELECT COUNT(DISTINCT CONCAT(YEAR(TransactionDate), '-', MONTH(TransactionDate))) FROM [$Database].dbo.InventoryTransactions) >= 24 AND EXISTS (SELECT 1 FROM [$Database].dbo.AuditLogs) THEN 1 ELSE 0 END;" 2>&1
         $readyText = @($raw) | Where-Object { $_ -match '^\s*[01]\s*$' } | Select-Object -Last 1
         if ($LASTEXITCODE -eq 0 -and $readyText -eq '1') {
             $seeded = $true
