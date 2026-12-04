@@ -85,3 +85,8 @@ public class InventoryPolicyReportViewModel
 {
     public InventoryPolicyOverview Data { get; set; } = new();
 }
+
+public class QualityReportViewModel
+{
+    public QualitySpcOverview Data { get; set; } = new();
+}

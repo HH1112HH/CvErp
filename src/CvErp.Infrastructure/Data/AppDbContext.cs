@@ -45,6 +45,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ForecastRun> ForecastRuns => Set<ForecastRun>();
     public DbSet<ForecastResult> ForecastResults => Set<ForecastResult>();
     public DbSet<InventoryPolicyRow> InventoryPolicyRows => Set<InventoryPolicyRow>();
+    public DbSet<QualityLotSpcRow> QualityLotSpcRows => Set<QualityLotSpcRow>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -479,6 +480,18 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(x => x.XyzClass).HasMaxLength(1);
             e.Property(x => x.Segment).HasMaxLength(2);
             e.Property(x => x.PolicyStatus).HasMaxLength(50);
+        });
+
+        builder.Entity<QualityLotSpcRow>(e =>
+        {
+            e.HasNoKey();
+            e.ToView("vw_QualityLotSpc");
+            e.Property(x => x.OrderNo).HasMaxLength(30);
+            e.Property(x => x.LotNumber).HasMaxLength(50);
+            e.Property(x => x.ProductCode).HasMaxLength(30);
+            e.Property(x => x.ProductName).HasMaxLength(200);
+            e.Property(x => x.Unit).HasMaxLength(30);
+            e.Property(x => x.SpcStatus).HasMaxLength(30);
         });
 
         // Tất cả số lượng/tiền tệ dùng DECIMAL(18,4), không dùng float.

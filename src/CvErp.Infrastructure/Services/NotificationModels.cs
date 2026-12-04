@@ -31,4 +31,4 @@ public sealed record NotificationPageData(
 }
 
 public sealed record NotificationScanResult(int Created, int Resolved, int LowStockItemCount,
-    int ReorderPointItemCount = 0);
+    int ReorderPointItemCount = 0, int QualitySignalLotCount = 0);

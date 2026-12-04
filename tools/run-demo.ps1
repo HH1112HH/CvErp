@@ -4,7 +4,7 @@
     [string]$Url = 'http://localhost:5088'
 )
 
-# Khởi động ứng dụng demo, chờ web sẵn sàng rồi tạo 13 SQL view.
+# Khởi động ứng dụng demo, chờ web sẵn sàng rồi tạo 14 SQL view.
 # Dùng: powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 
 $ErrorActionPreference = 'Stop'

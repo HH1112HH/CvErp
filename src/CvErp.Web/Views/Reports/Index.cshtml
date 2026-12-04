@@ -17,6 +17,7 @@
         <a class="btn btn-outline-primary" asp-action="History"><i class="bi bi-graph-up-arrow me-1"></i>Lịch sử 24 tháng</a>
         <a class="btn btn-outline-primary" asp-action="Forecast"><i class="bi bi-graph-up me-1"></i>Dự báo 6 tháng</a>
         <a class="btn btn-outline-primary" asp-action="InventoryPolicy"><i class="bi bi-diagram-3 me-1"></i>ABC-XYZ</a>
+        <a class="btn btn-outline-primary" asp-action="Quality"><i class="bi bi-activity me-1"></i>SPC chất lượng</a>
         @if (canViewVariance)
         {
             <a class="btn btn-outline-primary" asp-action="Variance"><i class="bi bi-currency-exchange me-1"></i>Chênh lệch chi phí</a>
@@ -103,7 +104,7 @@
 </div>
 
 <div class="row g-3 mb-3">
-    <div class="col-xl-4">
+    <div class="col-md-6 col-xl-3">
         <a class="card h-100 report-tile" asp-action="History">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="kpi-icon bg-soft-teal"><i class="bi bi-graph-up-arrow"></i></div>
@@ -115,7 +116,7 @@
             </div>
         </a>
     </div>
-    <div class="col-xl-4">
+    <div class="col-md-6 col-xl-3">
         <a class="card h-100 report-tile" asp-action="Forecast">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="kpi-icon bg-soft-amber"><i class="bi bi-graph-up"></i></div>
@@ -127,13 +128,25 @@
             </div>
         </a>
     </div>
-    <div class="col-xl-4">
+    <div class="col-md-6 col-xl-3">
         <a class="card h-100 report-tile" asp-action="InventoryPolicy">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="kpi-icon bg-soft-red"><i class="bi bi-diagram-3"></i></div>
                 <div class="flex-grow-1">
                     <h3 class="h6 fw-bold mb-1">Chính sách tồn kho ABC-XYZ</h3>
                     <p class="text-muted-sm mb-0">Phân loại theo giá trị và biến động, đề xuất reorder point/EOQ cho từng vật tư.</p>
+                </div>
+                <span class="text-brand small fw-semibold nowrap">Mở báo cáo <i class="bi bi-arrow-right"></i></span>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <a class="card h-100 report-tile" asp-action="Quality">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="kpi-icon bg-soft-blue"><i class="bi bi-activity"></i></div>
+                <div class="flex-grow-1">
+                    <h3 class="h6 fw-bold mb-1">SPC chất lượng theo lô</h3>
+                    <p class="text-muted-sm mb-0">p-chart tỷ lệ lỗi từng lô sản xuất, giới hạn Laney p′ và cảnh báo lô vượt UCL.</p>
                 </div>
                 <span class="text-brand small fw-semibold nowrap">Mở báo cáo <i class="bi bi-arrow-right"></i></span>
             </div>

@@ -1,0 +1,310 @@
+@model QualityReportViewModel
+@{
+    ViewData["Title"] = "SPC chất lượng theo lô";
+    ViewData["Subtitle"] = "p-chart tỷ lệ lỗi từng lô sản xuất với giới hạn Laney p′ — cảnh báo lô vượt giới hạn kiểm soát.";
+    var data = Model.Data;
+    var chartGroups = data.Products
+        .Select(product => new
+        {
+            key = product.ItemId.ToString(),
+            code = product.ProductCode,
+            name = product.ProductName,
+            center = product.CenterLinePct,
+            sigmaZ = product.SigmaZ,
+            hasLimits = product.HasLimits,
+            labels = product.Points.Select(point => point.OutputDate.ToString("dd/MM/yy")).ToList(),
+            orders = product.Points.Select(point => point.OrderNo).ToList(),
+            rates = product.Points.Select(point => point.DefectRatePct).ToList(),
+            ucl = product.Points.Select(point => point.UclPct).ToList(),
+            lcl = product.Points.Select(point => point.LclPct).ToList(),
+            signal = product.Points
+                .Select(point => point.SpcStatus is QualitySpcStatus.AboveUcl or QualitySpcStatus.BelowLcl)
+                .ToList()
+        })
+        .ToList();
+    var firstGroup = data.Products.FirstOrDefault();
+    var inControlProducts = data.Products.Count(product => product.HasLimits && product.AboveUclCount + product.BelowLclCount == 0);
+    string StatusCss(string status) => status switch
+    {
+        QualitySpcStatus.AboveUcl => "text-bg-danger",
+        QualitySpcStatus.BelowLcl => "text-bg-info",
+        QualitySpcStatus.InControl => "text-bg-success",
+        _ => "text-bg-secondary"
+    };
+    string Pct(decimal? value) => value.HasValue ? value.Value.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + "%" : "—";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">SPC chất lượng theo lô</h2>
+        <p class="page-subtitle">
+            Kỳ @UiText.Date(data.From) – @UiText.Date(data.To) · @data.LotCount lô · @data.Products.Count sản phẩm ·
+            mỗi lệnh sản xuất hoàn thành = 1 lô, cỡ mẫu n = tốt + lỗi
+        </p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Báo cáo</a>
+        <a class="btn btn-outline-primary" asp-action="ExportQuality">
+            <i class="bi bi-file-earmark-excel me-1"></i>Xuất CSV
+        </a>
+        <button class="btn btn-outline-primary" type="button" onclick="window.print()"><i class="bi bi-printer me-1"></i>In</button>
+    </div>
+</div>
+
+@if (!data.ViewAvailable)
+{
+    <div class="alert alert-warning">
+        <strong>Chưa có view SPC.</strong>
+        Chạy <code>powershell -ExecutionPolicy Bypass -File database\run-views.ps1</code> để tạo
+        <code>vw_QualityLotSpc</code>, sau đó tải lại trang.
+    </div>
+}
+else if (data.LotCount == 0)
+{
+    <div class="alert alert-info">Chưa có lệnh sản xuất hoàn thành trong kỳ phân tích.</div>
+}
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-blue"><i class="bi bi-box-seam"></i></div>
+        <div>
+            <div class="kpi-label">Lô phân tích</div>
+            <div class="kpi-value">@data.LotCount<small> lô</small></div>
+            <div class="kpi-note">@UiText.Qty0(data.InspectedQuantity) kg kiểm tra (tốt + lỗi)</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-teal"><i class="bi bi-percent"></i></div>
+        <div>
+            <div class="kpi-label">Tỷ lệ lỗi chung</div>
+            <div class="kpi-value">@Pct(data.OverallDefectRatePct)</div>
+            <div class="kpi-note">@UiText.Qty0(data.DefectQuantity) kg lỗi trong kỳ</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-red"><i class="bi bi-exclamation-octagon"></i></div>
+        <div>
+            <div class="kpi-label">Lô vượt UCL</div>
+            <div class="kpi-value">@data.AboveUclCount<small> lô</small></div>
+            <div class="kpi-note">@data.ProductsWithSignals sản phẩm có lô ngoài giới hạn</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-amber"><i class="bi bi-shield-check"></i></div>
+        <div>
+            <div class="kpi-label">Sản phẩm trong kiểm soát</div>
+            <div class="kpi-value">@inControlProducts<small> / @data.Products.Count</small></div>
+            <div class="kpi-note">Cần ≥ @QualitySpcStatus.MinLotsForLimits lô để tính giới hạn</div>
+        </div>
+    </div>
+</div>
+
+<div class="chart-card mb-3">
+    <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+        <div>
+            <div class="chart-title">p-chart tỷ lệ lỗi theo lô — <span id="spcProductLabel">@(firstGroup is null ? "" : $"{firstGroup.ProductCode} · {firstGroup.ProductName}")</span></div>
+            <div class="chart-sub" id="spcChartSub">
+                Đường tâm p̄, giới hạn Laney p′ = p̄ ± 3·σ<sub>p</sub>·σ<sub>z</sub> (thay đổi theo cỡ lô); điểm đỏ là lô ngoài giới hạn
+            </div>
+        </div>
+        @if (chartGroups.Count > 1)
+        {
+            <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Chọn sản phẩm cho p-chart">
+                @for (var index = 0; index < chartGroups.Count; index++)
+                {
+                    var group = chartGroups[index];
+                    <button type="button" class="btn btn-outline-primary @(index == 0 ? "active" : "")"
+                            data-spc-product="@group.key" aria-pressed="@(index == 0 ? "true" : "false")">@group.code</button>
+                }
+            </div>
+        }
+    </div>
+    <div class="chart-box"><canvas id="spcChart" aria-label="Biểu đồ kiểm soát p theo lô"></canvas></div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-7">
+        <div class="card h-100">
+            <div class="card-header">Tóm tắt theo sản phẩm</div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead>
+                        <tr>
+                            <th scope="col">Sản phẩm</th>
+                            <th scope="col" class="text-end">Số lô</th>
+                            <th scope="col" class="text-end">Đường tâm p̄</th>
+                            <th scope="col" class="text-end">σz</th>
+                            <th scope="col" class="text-end">Lô gần nhất</th>
+                            <th scope="col">Trạng thái lô gần nhất</th>
+                            <th scope="col" class="text-end">Vượt UCL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var product in data.Products)
+                        {
+                            <tr>
+                                <td><span class="strong-code">@product.ProductCode</span><div class="text-muted-sm">@product.ProductName</div></td>
+                                <td class="num">@product.LotCount</td>
+                                <td class="num">@Pct(product.CenterLinePct)</td>
+                                <td class="num">@(product.SigmaZ?.ToString("0.0") ?? "—")</td>
+                                <td class="num">@Pct(product.LastLot?.DefectRatePct)</td>
+                                <td>
+                                    @if (product.LastLot is not null)
+                                    {
+                                        <span class="badge @StatusCss(product.LastLot.SpcStatus)">@product.LastLot.SpcStatus</span>
+                                    }
+                                </td>
+                                <td class="num @(product.AboveUclCount > 0 ? "stock-zero" : "")">@product.AboveUclCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card h-100">
+            <div class="card-header">Cách đọc biểu đồ</div>
+            <div class="card-body text-muted-sm">
+                <p class="mb-2">
+                    Cỡ lô tính bằng kg (hàng chục nghìn kg/lô) nên p-chart nhị thức cổ điển có giới hạn rất hẹp và báo gần như
+                    mọi lô "ngoài kiểm soát". Trang này dùng <strong>Laney p′</strong>: chuẩn hóa z = (p − p̄)/σ<sub>p</sub>,
+                    ước lượng σ<sub>z</sub> từ moving range của z rồi nới giới hạn theo σ<sub>z</sub>.
+                </p>
+                <p class="mb-2">
+                    σ<sub>z</sub> &gt; 1 nghĩa là biến động giữa các lô lớn hơn mức nhị thức (khác biệt nguyên liệu, máy, ca);
+                    giới hạn được tính riêng cho từng sản phẩm từ các lô trong kỳ.
+                </p>
+                <p class="mb-0">
+                    Lô <span class="badge text-bg-danger">Vượt UCL</span> cần điều tra nguyên nhân đặc biệt; lô hoàn thành trong
+                    @NotificationService.QualityAlertWindowDays ngày gần nhất được gửi vào chuông thông báo.
+                    Lô <span class="badge text-bg-info">Dưới LCL</span> là chất lượng tốt bất thường, nên kiểm tra lại cách ghi nhận.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Lô ngoài giới hạn kiểm soát</span>
+        <span class="text-muted-sm">@data.Signals.Count lô · mới nhất trước</span>
+    </div>
+    @if (data.Signals.Count == 0)
+    {
+        <div class="card-body text-muted-sm">Không có lô nào ngoài giới hạn trong kỳ.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-erp">
+                <thead>
+                    <tr>
+                        <th scope="col">Ngày hoàn thành</th>
+                        <th scope="col">Sản phẩm</th>
+                        <th scope="col">Lệnh / lô</th>
+                        <th scope="col" class="text-end">Cỡ mẫu (kg)</th>
+                        <th scope="col" class="text-end">Lỗi (kg)</th>
+                        <th scope="col" class="text-end">Tỷ lệ lỗi</th>
+                        <th scope="col" class="text-end">LCL – UCL</th>
+                        <th scope="col">Trạng thái</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var lot in data.Signals)
+                    {
+                        <tr>
+                            <td class="nowrap">@UiText.Date(lot.OutputDate)</td>
+                            <td><span class="strong-code">@lot.ProductCode</span></td>
+                            <td>@lot.OrderNo@(lot.LotNumber is not null && lot.LotNumber != lot.OrderNo ? $" · {lot.LotNumber}" : "")</td>
+                            <td class="num">@UiText.Qty0(lot.InspectedQuantity)</td>
+                            <td class="num">@UiText.Qty0(lot.DefectQuantity)</td>
+                            <td class="num fw-semibold">@Pct(lot.DefectRatePct)</td>
+                            <td class="num">@Pct(lot.LclPct) – @Pct(lot.UclPct)</td>
+                            <td><span class="badge @StatusCss(lot.SpcStatus)">@lot.SpcStatus</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            const groups = @Html.Raw(JsonSerializer.Serialize(chartGroups));
+            const minLots = @QualitySpcStatus.MinLotsForLimits;
+            if (!window.Chart || groups.length === 0) return;
+
+            const signalColor = '#c0392b';
+            const pointColor = '#146c8a';
+            const percent = (value) => value === null || value === undefined ? '—' : `${Number(value).toFixed(2)}%`;
+            const constant = (group) => group.labels.map(() => group.center);
+            const pointColors = (group) => group.signal.map((flag) => flag ? signalColor : pointColor);
+            const pointSizes = (group) => group.signal.map((flag) => flag ? 6 : 3);
+            let current = groups[0];
+
+            const options = erpCharts.lineOptions('');
+            options.scales.y.ticks.callback = (value) => `${value}%`;
+            options.plugins.tooltip.callbacks.title = (items) => {
+                const index = items[0]?.dataIndex ?? 0;
+                return `${current.labels[index]} · ${current.orders[index]}`;
+            };
+            options.plugins.tooltip.callbacks.label = (context) => `${context.dataset.label}: ${percent(context.parsed.y)}`;
+
+            const chart = new Chart(document.getElementById('spcChart'), {
+                type: 'line',
+                data: {
+                    labels: current.labels,
+                    datasets: [
+                        {
+                            label: 'Tỷ lệ lỗi lô',
+                            data: current.rates,
+                            borderColor: pointColor,
+                            backgroundColor: pointColors(current),
+                            pointBackgroundColor: pointColors(current),
+                            pointRadius: pointSizes(current),
+                            tension: 0
+                        },
+                        { label: 'UCL', data: current.ucl, borderColor: '#d99a3e', borderDash: [6, 4], pointRadius: 0, stepped: 'middle' },
+                        { label: 'Đường tâm p̄', data: constant(current), borderColor: '#178a74', pointRadius: 0 },
+                        { label: 'LCL', data: current.lcl, borderColor: '#d99a3e', borderDash: [2, 4], pointRadius: 0, stepped: 'middle' }
+                    ]
+                },
+                options: options
+            });
+
+            const label = document.getElementById('spcProductLabel');
+            const subtitle = document.getElementById('spcChartSub');
+            const describe = (group) => group.hasLimits
+                ? `Đường tâm p̄ = ${percent(group.center)} · σz = ${Number(group.sigmaZ).toFixed(1)} (biến động giữa các lô gấp ${Number(group.sigmaZ).toFixed(1)} lần mức nhị thức) · giới hạn Laney p′ = p̄ ± 3·σp·σz; điểm đỏ là lô ngoài giới hạn`
+                : `Đường tâm p̄ = ${percent(group.center)} · chưa đủ ${minLots} lô để tính giới hạn kiểm soát`;
+            subtitle.textContent = describe(current);
+
+            const buttons = document.querySelectorAll('[data-spc-product]');
+            buttons.forEach((button) => button.addEventListener('click', () => {
+                const group = groups.find((item) => item.key === button.dataset.spcProduct);
+                if (!group) return;
+                current = group;
+                chart.data.labels = group.labels;
+                const series = chart.data.datasets[0];
+                series.data = group.rates;
+                series.backgroundColor = pointColors(group);
+                series.pointBackgroundColor = pointColors(group);
+                series.pointRadius = pointSizes(group);
+                chart.data.datasets[1].data = group.ucl;
+                chart.data.datasets[2].data = constant(group);
+                chart.data.datasets[3].data = group.lcl;
+                chart.update();
+                label.textContent = `${group.code} · ${group.name}`;
+                subtitle.textContent = describe(group);
+                buttons.forEach((other) => {
+                    const selected = other === button;
+                    other.classList.toggle('active', selected);
+                    other.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                });
+            }));
+        })();
+    </script>
+}

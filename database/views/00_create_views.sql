@@ -874,5 +874,116 @@ SELECT
 FROM WithRop;
 GO
 
-PRINT N'Đã tạo 13 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly, vw_ForecastMonthly, vw_InventoryAbcXyz';
+/* ============================================================
+   14. SPC chất lượng — p-chart theo lô (3.3, D047)
+   - Mỗi lệnh sản xuất hoàn thành = 1 lô; n = sản lượng tốt + lỗi (kg), p = lỗi / n
+   - Cửa sổ: 24 tháng trọn + tháng hiện tại, theo ngày nhập thành phẩm
+   - Giới hạn Laney p′ riêng từng sản phẩm. n tính bằng kg (hàng chục nghìn) nên
+     σ_p nhị thức chỉ ~0,05% và p-chart cổ điển báo gần như mọi lô ngoài kiểm soát
+     (biến động giữa các lô lớn hơn nhiều mức nhị thức). Laney chuẩn hóa
+     z_i = (p_i − p̄)/σ_pi, ước lượng σ_z = MR̄(z)/1,128 rồi nới giới hạn:
+     UCL/LCL = p̄ ± 3·σ_pi·σ_z (kẹp trong [0, 1])
+   - Chỉ tính giới hạn khi sản phẩm có ≥ 20 lô trong cửa sổ (Phase I); ít hơn
+     thì trạng thái 'Chưa đủ lô'
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_QualityLotSpc
+AS
+WITH Bounds AS (
+    SELECT DATEADD(month, -24, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)) AS FromDate
+),
+Lots AS (
+    SELECT
+        o.Id                                AS ProductionOrderId,
+        o.OrderNo,
+        o.FinishedGoodItemId                AS ItemId,
+        MAX(po.OutputDate)                  AS OutputDate,
+        SUM(po.GoodQuantity)                AS GoodQuantity,
+        SUM(po.DefectQuantity)              AS DefectQuantity,
+        MAX(l.LotNumber)                    AS LotNumber
+    FROM dbo.ProductionOutputs po
+    JOIN dbo.ProductionOrders o ON o.Id = po.ProductionOrderId
+    LEFT JOIN dbo.ItemLots l ON l.Id = po.LotId
+    CROSS JOIN Bounds b
+    WHERE o.Status = 4                      -- Completed
+      AND po.OutputDate >= b.FromDate
+    GROUP BY o.Id, o.OrderNo, o.FinishedGoodItemId
+    HAVING SUM(po.GoodQuantity + po.DefectQuantity) > 0
+),
+Center AS (
+    SELECT
+        ItemId,
+        COUNT(*)                            AS LotCount,
+        CAST(SUM(DefectQuantity) AS float)
+            / CAST(SUM(GoodQuantity + DefectQuantity) AS float) AS PBar
+    FROM Lots
+    GROUP BY ItemId
+),
+Scored AS (
+    SELECT
+        l.ProductionOrderId, l.OrderNo, l.ItemId, l.OutputDate, l.GoodQuantity, l.DefectQuantity, l.LotNumber,
+        c.LotCount,
+        c.PBar,
+        CAST(l.DefectQuantity AS float) / CAST(l.GoodQuantity + l.DefectQuantity AS float) AS P,
+        SQRT(c.PBar * (1 - c.PBar) / CAST(l.GoodQuantity + l.DefectQuantity AS float)) AS SigmaP,
+        ROW_NUMBER() OVER (PARTITION BY l.ItemId ORDER BY l.OutputDate, l.ProductionOrderId) AS LotSeq
+    FROM Lots l
+    JOIN Center c ON c.ItemId = l.ItemId
+),
+Standardized AS (
+    SELECT s.*,
+        CASE WHEN s.SigmaP > 0 THEN (s.P - s.PBar) / s.SigmaP ELSE 0 END AS Z
+    FROM Scored s
+),
+MovingRange AS (
+    SELECT z.*,
+        ABS(z.Z - LAG(z.Z) OVER (PARTITION BY z.ItemId ORDER BY z.LotSeq)) AS MR
+    FROM Standardized z
+),
+Dispersion AS (
+    SELECT ItemId, AVG(MR) / 1.128 AS SigmaZ     -- AVG bỏ qua MR NULL của lô đầu tiên
+    FROM MovingRange
+    GROUP BY ItemId
+),
+Limits AS (
+    SELECT m.*, d.SigmaZ,
+        CASE WHEN m.LotCount >= 20 AND d.SigmaZ IS NOT NULL THEN
+            CASE WHEN m.PBar + 3 * m.SigmaP * d.SigmaZ > 1 THEN 1 ELSE m.PBar + 3 * m.SigmaP * d.SigmaZ END
+        END AS Ucl,
+        CASE WHEN m.LotCount >= 20 AND d.SigmaZ IS NOT NULL THEN
+            CASE WHEN m.PBar - 3 * m.SigmaP * d.SigmaZ < 0 THEN 0 ELSE m.PBar - 3 * m.SigmaP * d.SigmaZ END
+        END AS Lcl
+    FROM MovingRange m
+    JOIN Dispersion d ON d.ItemId = m.ItemId
+)
+SELECT
+    x.ProductionOrderId,
+    x.OrderNo,
+    x.LotNumber,
+    x.ItemId,
+    i.Code                                  AS ProductCode,
+    i.Name                                  AS ProductName,
+    i.Unit,
+    x.OutputDate,
+    CAST(x.GoodQuantity AS decimal(18,4))   AS GoodQuantity,
+    CAST(x.DefectQuantity AS decimal(18,4)) AS DefectQuantity,
+    CAST(x.GoodQuantity + x.DefectQuantity AS decimal(18,4)) AS InspectedQuantity,
+    CAST(x.P * 100 AS decimal(18,4))        AS DefectRatePct,
+    CAST(x.LotSeq AS int)                   AS LotSeq,
+    x.LotCount,
+    CAST(x.PBar * 100 AS decimal(18,4))     AS CenterLinePct,
+    CAST(x.SigmaZ AS decimal(18,4))         AS SigmaZ,
+    CAST(x.Z AS decimal(18,4))              AS ZScore,
+    CAST(x.Ucl * 100 AS decimal(18,4))      AS UclPct,
+    CAST(x.Lcl * 100 AS decimal(18,4))      AS LclPct,
+    CAST(CASE
+        WHEN x.Ucl IS NULL THEN N'Chưa đủ lô'
+        WHEN x.P > x.Ucl + 1e-9 THEN N'Vượt UCL'      -- dung sai tránh nhiễu dấu phẩy động khi σ_z = 0
+        WHEN x.P < x.Lcl - 1e-9 THEN N'Dưới LCL'
+        ELSE N'Trong kiểm soát'
+    END AS nvarchar(30))                    AS SpcStatus
+FROM Limits x
+JOIN dbo.Items i ON i.Id = x.ItemId;
+GO
+
+PRINT N'Đã tạo 14 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly, vw_ForecastMonthly, vw_InventoryAbcXyz, vw_QualityLotSpc';
 GO

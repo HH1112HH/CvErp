@@ -60,7 +60,8 @@ public enum NotificationCategory
     System = 0,
     LowStock = 1,
     Production = 2,
-    ReorderPoint = 3
+    ReorderPoint = 3,
+    Quality = 4
 }
 
 public enum NotificationSeverity

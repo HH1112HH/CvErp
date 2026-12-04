@@ -104,7 +104,8 @@ jobs:
             'vw_SalesRevenue',
             'vw_SalesDemandMonthly',
             'vw_ForecastMonthly',
-            'vw_InventoryAbcXyz'
+            'vw_InventoryAbcXyz',
+            'vw_QualityLotSpc'
           )
           foreach ($view in $views) {
             $count = sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.$view;"
@@ -148,6 +149,20 @@ jobs:
             Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
           if (-not $paretoBroken -or [int]$paretoBroken -ne 0) { throw "ABC-XYZ Pareto is broken for $paretoBroken item types (cumulative must reach 100% with at least one A per type)." }
           Write-Host "ABC-XYZ: $policyRows items classified ($seedRows seed items), 0 invalid rows, per-type Pareto OK."
+
+          # 3.3 SPC (D047): mỗi sản phẩm seed có >= 20 lô và có giới hạn Laney p′; dữ liệu theo kg phải
+          # quá phân tán so với nhị thức (σz > 1); mọi dòng có giới hạn thỏa 0 <= LCL <= CL <= UCL <= 100;
+          # và seed có lô vượt UCL để biểu đồ/cảnh báo có tín hiệu thật.
+          $spcProducts = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(DISTINCT ProductCode) FROM dbo.vw_QualityLotSpc WHERE ProductCode NOT LIKE 'TST-%' AND LotCount >= 20 AND UclPct IS NOT NULL AND SigmaZ > 1;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $spcInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_QualityLotSpc WHERE UclPct IS NOT NULL AND (LclPct < 0 OR LclPct > CenterLinePct OR CenterLinePct > UclPct OR UclPct > 100 OR InspectedQuantity <= 0);") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $spcSignals = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_QualityLotSpc WHERE ProductCode NOT LIKE 'TST-%' AND SpcStatus = N'Vượt UCL';") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $spcProducts -or [int]$spcProducts -lt 5) { throw "SPC view has limits for only $spcProducts seed products; expected 5." }
+          if (-not $spcInvalid -or [int]$spcInvalid -ne 0) { throw "SPC view has $spcInvalid rows with inconsistent control limits." }
+          if (-not $spcSignals -or [int]$spcSignals -lt 1) { throw "SPC view flags no seed lot above UCL; the demo special-cause lots are missing." }
+          Write-Host "SPC: $spcProducts seed products with Laney limits, 0 invalid rows, $spcSignals lots above UCL."
 
           # vw_InventoryOnHand phải cảnh báo theo TỔNG tồn toàn hệ thống
           # (giống dashboard, báo cáo LowStock và job thông báo), không theo từng kho.

@@ -14,7 +14,7 @@
 
 ## Dashboard Power BI — 3 trang
 
-Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 13 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
+Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 14 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
 
 | Trang | Nội dung chính |
 |---|---|
@@ -36,7 +36,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 
 - **Kho vận:** danh mục vật tư, kho, nhà cung cấp; phiếu nhập – xuất – điều chuyển; sổ cái kho; thẻ kho; cảnh báo tồn thấp.
 - **Sản xuất:** định mức BOM có phiên bản; lệnh sản xuất; nhu cầu vật tư được chốt theo BOM tại thời điểm tạo lệnh; cấp phát vật tư; ghi nhận thành phẩm; phân tích chênh lệch chi phí.
-- **Cảnh báo vận hành:** job nền quét tồn kho định kỳ, lưu thông báo in-app; chuông ở góc phải giúp đọc lại cảnh báo đã lỡ tắt.
+- **Cảnh báo vận hành:** job nền quét tồn kho định kỳ (dưới định mức, dưới reorder point) và lô sản xuất vượt giới hạn kiểm soát SPC, lưu thông báo in-app; chuông ở góc phải giúp đọc lại cảnh báo đã lỡ tắt.
 
 Điểm cốt lõi của dự án là **tính đúng đắn của luồng chứng từ**: trạng thái rõ ràng, phân quyền theo vai trò, ghi sổ một lần, chống ghi trùng, chặn xuất vượt tồn và lưu vết kiểm toán.
 
@@ -473,7 +473,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Báo cáo:** `/Reports/InventoryPolicy` hiển thị KPI theo từng loại (không cộng giá trị NVL với thành phẩm), Pareto giá trị sử dụng có nút chuyển NVL/thành phẩm, ma trận ABC-XYZ 3×3, bảng đề xuất nhóm theo loại vật tư và xuất CSV. View thứ 13 `vw_InventoryAbcXyz` cung cấp cùng dữ liệu cho Power BI. Trang kiểm tra **độ phủ 24 tháng thật** từ sổ cái và có thông báo hướng dẫn nếu view chưa được tạo.
 - **Cảnh báo:** job quét tồn kho tạo thêm thông báo **dưới reorder point** (category `ReorderPoint`), liên kết thẳng tới trang chính sách; tự đóng khi tồn được bổ sung. Thành phẩm ghi «đề xuất sản xuất lô», NVL ghi «đề xuất đặt».
 - **Dữ liệu demo:** 20 mã = **6 A / 3 B / 11 C** (NVL 3/2/7, thành phẩm 3/1/4); nhóm A chiếm **72,8%** giá trị NVL và **69,5%** giá trị thành phẩm. So với Pareto gộp trước D045: COT-BR lên AX, RECY-F lên BX, TCCD-30 xuống BX, RECY-30 xuống CX. **2 mã cần đặt hàng**: COT-BR (tồn 57.240 kg, ROP 74.695 kg — lên nhóm A nên mức phục vụ 98%) và OIL-SP (tồn 7.659 kg, ROP 12.000 kg theo `MinStock`); tổng giá trị đề xuất ~1,24 tỷ đ.
-- **Kiểm thử:** 14 test C# liên quan 3.2/hardening (ROP/EOQ trên dữ liệu xác định, XYZ X/Y/Z + biên CV, safety stock σ > 0, loại điều chuyển, edge case không nhu cầu/tồn âm, view thiếu, coverage, trang + CSV, forecast run rỗng, ROP alert, parity bảng Tết; D045: Pareto riêng từng loại, mã áp đảo loại vẫn là A, thành phẩm dưới ROP đề xuất sản xuất lô); CI kiểm tra 20 dòng, ROP ≥ safety stock và ABC/XYZ hợp lệ. Tổng bộ test C#: **161**.
+- **Kiểm thử:** 14 test C# liên quan 3.2/hardening (ROP/EOQ trên dữ liệu xác định, XYZ X/Y/Z + biên CV, safety stock σ > 0, loại điều chuyển, edge case không nhu cầu/tồn âm, view thiếu, coverage, trang + CSV, forecast run rỗng, ROP alert, parity bảng Tết; D045: Pareto riêng từng loại, mã áp đảo loại vẫn là A, thành phẩm dưới ROP đề xuất sản xuất lô); CI kiểm tra 20 dòng, ROP ≥ safety stock và ABC/XYZ hợp lệ.
+
+### SPC chất lượng theo lô (3.3)
+
+- **Phạm vi:** p-chart tỷ lệ lỗi theo lô với `DefectQuantity` hiện có: mỗi lệnh sản xuất hoàn thành = 1 lô, cỡ mẫu n = sản lượng tốt + lỗi (kg), p = lỗi / n. Chưa tách theo ca/máy vì schema chưa có bảng máy, ca, lý do lỗi hay phiếu kiểm tra QC.
+- **Phương pháp — Laney p′ (D047):** cỡ lô hàng chục nghìn kg nên σ<sub>p</sub> nhị thức chỉ ~0,05%; trên dữ liệu seed, p-chart cổ điển báo 21–23/24 lô của mỗi sản phẩm là "ngoài kiểm soát" vì biến động thật giữa các lô lớn gấp 16,6–27,3 lần mức nhị thức. View chuẩn hóa z = (p − p̄)/σ<sub>p</sub>, ước lượng σ<sub>z</sub> = MR̄(z)/1,128 rồi đặt UCL/LCL = p̄ ± 3·σ<sub>p</sub>·σ<sub>z</sub> (kẹp trong 0–100%), tính **riêng từng sản phẩm** trên 24 tháng trọn + tháng hiện tại. Cần ≥ 20 lô mới tính giới hạn (Phase I); ít hơn ghi «Chưa đủ lô».
+- **Nguồn duy nhất:** view thứ 14 `vw_QualityLotSpc` cấp dữ liệu cho trang `/Reports/Quality` (KPI, p-chart chuyển theo sản phẩm với UCL/LCL bậc thang theo cỡ lô, điểm đỏ là lô ngoài giới hạn, bảng σ<sub>z</sub> theo sản phẩm, bảng lô ngoài giới hạn) + CSV, cho cảnh báo và cho Power BI.
+- **Cảnh báo:** job quét thông báo tạo cảnh báo category `Quality` cho lô hoàn thành trong **30 ngày gần nhất** có tỷ lệ lỗi vượt UCL (mỗi lệnh một cảnh báo, liên kết tới trang SPC); cảnh báo tự đóng khi lô ra khỏi cửa sổ hoặc giới hạn tính lại không còn vượt.
+- **Dữ liệu demo:** lỗi nền ngẫu nhiên 1–4% sản lượng tốt; seeder thêm **2 lô có nguyên nhân đặc biệt** (ghi chú trên phiếu nhập thành phẩm): RECY-30 cách đây 9 tháng (xơ tái chế nhiễm tạp, 9,9% > UCL 7,2%) và lô CVCM-30 của tháng hiện tại (kim chải thô mòn, 9,1% > UCL 5,8% — hiện trong chuông thông báo). Tỷ lệ lỗi được ghi đè sau khi đã rút số ngẫu nhiên nên mọi dữ liệu seed khác giữ nguyên.
+- **Kiểm thử:** 7 test C# (giới hạn Laney khớp tính tham chiếu và chỉ lô bất thường bị đánh dấu; chưa đủ 20 lô, lô n = 0 và lô ngoài cửa sổ; sản phẩm không có lỗi không chia cho 0; seed quá phân tán và chỉ 2 lô bất thường; service nhóm điểm và thứ tự tín hiệu; cảnh báo lô mới vượt UCL đúng một lần, lô cũ không cảnh báo; trang + CSV); CI kiểm tra 5 sản phẩm seed có giới hạn với σ<sub>z</sub> > 1, 0 ≤ LCL ≤ CL ≤ UCL ≤ 100 và có lô vượt UCL. Tổng bộ test C#: **168**.
 
 ### Phi chức năng
 
@@ -622,7 +631,7 @@ Mở `http://localhost:5088`.
 1. Chạy migration EF Core.
 2. Seed dữ liệu demo nếu database chưa có vật tư.
 
-Sau lần chạy đầu, chạy `database\run-views.ps1` (hoặc dùng `tools\run-demo.ps1`) để tạo 13 SQL view báo cáo — cần cho trang `/Reports/InventoryPolicy`, dự báo và nguồn Power BI.
+Sau lần chạy đầu, chạy `database\run-views.ps1` (hoặc dùng `tools\run-demo.ps1`) để tạo 14 SQL view báo cáo — cần cho trang `/Reports/InventoryPolicy`, `/Reports/Quality`, dự báo và nguồn Power BI.
 
 Nếu chạy không dùng launch profile:
 
@@ -637,7 +646,7 @@ dotnet run --project src/CvErp.Web --urls http://localhost:5088
 powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 ```
 
-Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 13 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 14 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
 
 ### Chạy dự báo sản lượng
 
@@ -731,16 +740,16 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-161 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+168 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ (kể cả nhiều phiên cùng cấp số đầu tiên của năm), **kỳ ghi sổ: chặn ngày tương lai và kỳ đã khóa khi trình/ghi sổ, xuất lùi ngày không làm âm tồn quá khứ theo vật tư và theo lô**, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker so cả người trình và người tạo (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, **hạn mức tính trên giá trị server định giá theo bình quân (đơn giá người lập nhập không lách được), ghi sổ chặn khi giá trị định giá lại vượt hạn mức người đã duyệt**, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ hoặc số lượng đã xuất lệch đơn bán, phiếu xuất bán chỉ được đổi lô/tách dòng (giữ kho và tổng số lượng), cấp số 7 chữ số liên tục theo series, ngày hóa đơn không ở tương lai và không lùi trước hóa đơn mới nhất cùng series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**; **dự báo SARIMA: đọc lần chạy mới nhất, render trang + CSV, tổng hợp khoảng tin cậy theo tháng**; **ABC-XYZ: ROP/EOQ trên dữ liệu xác định, phân lớp X/Y/Z theo CV, biên CV, safety stock σ>0, loại điều chuyển, edge case, view thiếu, coverage, ROP alert, parity bảng Tết, trang + CSV**.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ (kể cả nhiều phiên cùng cấp số đầu tiên của năm), **kỳ ghi sổ: chặn ngày tương lai và kỳ đã khóa khi trình/ghi sổ, xuất lùi ngày không làm âm tồn quá khứ theo vật tư và theo lô**, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker so cả người trình và người tạo (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, **hạn mức tính trên giá trị server định giá theo bình quân (đơn giá người lập nhập không lách được), ghi sổ chặn khi giá trị định giá lại vượt hạn mức người đã duyệt**, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ hoặc số lượng đã xuất lệch đơn bán, phiếu xuất bán chỉ được đổi lô/tách dòng (giữ kho và tổng số lượng), cấp số 7 chữ số liên tục theo series, ngày hóa đơn không ở tương lai và không lùi trước hóa đơn mới nhất cùng series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**; **dự báo SARIMA: đọc lần chạy mới nhất, render trang + CSV, tổng hợp khoảng tin cậy theo tháng**; **ABC-XYZ: ROP/EOQ trên dữ liệu xác định, phân lớp X/Y/Z theo CV, biên CV, safety stock σ>0, loại điều chuyển, edge case, view thiếu, coverage, ROP alert, parity bảng Tết, trang + CSV**; **SPC theo lô: giới hạn Laney p′ khớp tính tham chiếu, chưa đủ lô/lô rỗng/lô ngoài cửa sổ, sản phẩm không lỗi, seed chỉ báo 2 lô bất thường, cảnh báo lô mới vượt UCL đúng một lần, trang + CSV**.
 
 Ngoài bộ test C#, pipeline Python có 6 test độc lập (`python analytics/test_forecast.py`) chạy trên dữ liệu tổng hợp: kiểm tra 30 dòng dự báo, thứ tự tháng, cận tin cậy, tháng thiếu ở giữa được điền, thiếu tháng cuối thì bỏ qua sản phẩm (tránh lệch nhãn tháng), hệ số Tết theo ngày thực tế và dự báo tháng Tết thấp hơn tháng kế tiếp.
 
-Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 13 view, độ phủ lịch sử ≥ 24 tháng, **cài Python và chạy SARIMA thật trên `CvErp_Test`** (30 dòng, 5 sản phẩm, 6 tháng, MAPE hợp lệ), kiểm tra ABC-XYZ (≥ 20 mã, ROP ≥ safety stock), đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 14 view, độ phủ lịch sử ≥ 24 tháng, **cài Python và chạy SARIMA thật trên `CvErp_Test`** (30 dòng, 5 sản phẩm, 6 tháng, MAPE hợp lệ), kiểm tra ABC-XYZ (≥ 20 mã, ROP ≥ safety stock), SPC (5 sản phẩm có giới hạn Laney, 0 ≤ LCL ≤ CL ≤ UCL, có lô vượt UCL), đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 
@@ -756,6 +765,7 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Kiểm tra Chart.js trên 3 dashboard và 3 báo cáo.
 - Kiểm tra ABC-XYZ: 20 mã đủ 3 nhóm A/B/C, Pareto riêng NVL/thành phẩm (lũy kế đạt 100% trong từng loại), ma trận 3×3, 2 mã dưới ROP (COT-BR, OIL-SP), ROP/EOQ khớp công thức và xuất CSV.
 - Kiểm tra audit log: lọc theo hành động/đối tượng/người dùng/ngày, xuất CSV.
+- Kiểm tra SPC chất lượng: p-chart 5 sản phẩm, σz 16,6–27,3, RECY-30 (9 tháng trước) và CVCM-30 (tháng hiện tại) là 2 điểm đỏ vượt UCL, bảng lô ngoài giới hạn và CSV khớp view `vw_QualityLotSpc`; chuông có cảnh báo lô CVCM-30.
 - Cảnh báo tồn kho: chờ job nền tạo thông báo OIL-SP, chuông hiển thị badge 1; mở thông báo chuyển tới danh sách tồn thấp; trạng thái đọc lưu theo tài khoản.
 - Quét lại thủ công trên trang Thông báo; đánh dấu tất cả đã đọc và kiểm tra badge biến mất.
 - In nhãn QR cho OIL-SP với 2 nhãn/mã; kiểm tra QR, mã, tên, ĐVT và bố cục A4 khi print preview.
@@ -846,10 +856,11 @@ src/CvErp.Web/
 - **Sản xuất:** ngày hoàn thành lệnh (ngày nhập thành phẩm) luôn là ngày bấm hoàn thành, kể cả khi phiếu cấp phát ghi ngày trước đó. Lệnh hoàn thành với sản lượng tốt = 0 giữ chi phí trên lệnh nhưng chưa ghi nhận tổn thất sản xuất vào sổ.
 - **Dự báo:** SARIMA chạy batch qua Python, đã hiệu chỉnh Tết theo ngày thực tế nhưng chưa dùng biến ngoại sinh khác (đơn hàng, giá xơ, lịch nghỉ ngoài Tết); chưa có scheduler tự động (sang tháng mới, trang dự báo cảnh báo lần chạy đã cũ và neo lịch sử theo lần chạy); dự báo của mô hình dự phòng seasonal naive dùng dải ±20% cố định chứ không phải khoảng tin cậy thống kê; PBIP hiện vẫn dùng 6 view, chưa bổ sung trang dự báo. **Dữ liệu seeder là synthetic** nên MAPE ~2,8% chứng minh pipeline chạy đúng chứ không chứng minh mô hình giỏi trên dữ liệu thật; sau differencing chỉ còn ~11 quan sát hiệu dụng, holdout 6–11 không chứa Tết và MAPE là trung bình cộng không trọng số.
 - **ABC-XYZ:** lead time và chi phí đặt hàng/lưu kho là tham số người dùng nhập, chưa nối lịch sử giao hàng thực tế của nhà cung cấp; ROP giả định nhu cầu phân bố chuẩn, lead time hằng định và chưa trừ lượng đang đặt (chưa có bảng đơn mua hàng); EOQ chỉ là gợi ý, chưa ràng buộc MOQ/đơn vị đóng gói. XYZ vẫn dùng CV thô nên sản phẩm có mùa vụ đặn có thể bị xếp Y/Z; hướng cải tiến là phân lớp theo forecast error. Cảnh báo dưới ROP chỉ tạo/đóng, chưa cập nhật số tồn hay nâng mức độ khi tồn về 0; mã vừa dưới `MinStock` vừa dưới ROP nhận hai cảnh báo.
+- **SPC chất lượng:** p-chart chỉ theo lô (lệnh sản xuất) với cỡ mẫu tính bằng kg, chưa có ca/máy/lý do lỗi/phiếu QC nên chưa tách được nguồn biến động. Giới hạn Phase I tính lại trên mọi lô trong cửa sổ, **kể cả lô bất thường** (chưa loại điểm có nguyên nhân rồi tính lại, chưa khóa giới hạn chuẩn cho Phase II); chỉ áp dụng luật vượt 3σ, chưa có luật Western Electric/Nelson (chuỗi 8 điểm, xu hướng). σ<sub>z</sub> ước lượng từ moving range theo thứ tự ngày hoàn thành nên phụ thuộc thứ tự lô. Lỗi trong seed là nhiễu đều synthetic cộng 2 lô bất thường chủ động.
 - **Giá thành và giá vốn:** nhân công, khấu hao, chi phí chung nhập tay theo từng lệnh (giá thành định mức theo lệnh), chưa phân bổ cuối kỳ và chưa tính chênh lệch. Seeder lịch sử tính giá vốn xuất bán theo giá thành lô (D038), còn app dùng bình quân theo kho (D028), nên giá vốn lịch sử không tái lập đúng được bằng quy tắc của app.
 - **Dữ liệu demo:** sản lượng tốt năm 2025 là 6.211 tấn (~518 tấn/tháng, ~51% công suất thiết kế 1.007 tấn/tháng); 12 tháng gần nhất 6.590 tấn (~55%), do seed có xu hướng tăng nhẹ.
 - **Kỳ ghi sổ:** chỉ trình duyệt/ghi sổ chứng từ kho và cấp phát có ngày trong tháng hiện tại hoặc tháng trước, không ở tương lai (`PostingPeriodPolicy`). Chứng từ xuất lùi ngày phải đủ tồn tại mọi ngày từ ngày chứng từ đến nay (cả theo lô), nên tồn lịch sử không âm. Đây là khóa sổ theo lịch: chưa có màn hình để kế toán chủ động khóa/mở kỳ, và giá vốn của chứng từ lùi ngày vẫn lấy bình quân tại lúc ghi sổ. Đơn bán có ngày ngoài kỳ mở bị chặn ngay khi xác nhận. Database demo để quá 1–2 tháng thì các chứng từ mẫu đang chờ ghi sổ sẽ rơi vào kỳ đã khóa — chạy `tools\reset-db.ps1` trước khi demo. "Hôm nay" lấy theo giờ máy chủ (`DateTime.Today`); triển khai trên máy chủ UTC cần đổi sang múi giờ Việt Nam.
-- Kiểm thử tự động phủ 161 kịch bản C# + 6 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
+- Kiểm thử tự động phủ 168 kịch bản C# + 6 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

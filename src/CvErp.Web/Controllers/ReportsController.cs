@@ -18,14 +18,16 @@ public class ReportsController : BaseController
     private readonly ReportingService _reporting;
     private readonly ForecastService _forecast;
     private readonly InventoryPolicyService _inventoryPolicy;
+    private readonly QualitySpcService _qualitySpc;
 
     public ReportsController(AppDbContext db, ReportingService reporting, ForecastService forecast,
-        InventoryPolicyService inventoryPolicy)
+        InventoryPolicyService inventoryPolicy, QualitySpcService qualitySpc)
     {
         _db = db;
         _reporting = reporting;
         _forecast = forecast;
         _inventoryPolicy = inventoryPolicy;
+        _qualitySpc = qualitySpc;
     }
 
     public async Task<IActionResult> Index()
@@ -168,6 +170,30 @@ public class ReportsController : BaseController
                 x.AnnualDemand, x.AvgMonthlyDemand, x.DemandCv * 100, x.OnHandQuantity, x.StockValue, x.LeadTimeDays,
                 x.SafetyStock, x.ReorderPoint, x.EconomicOrderQty, x.ReorderGap, x.SuggestedOrderQty,
                 x.SuggestedOrderValue, x.DaysOfCover, x.PolicyStatus
+            }));
+    }
+
+    public async Task<IActionResult> Quality()
+    {
+        var data = await _qualitySpc.GetOverviewAsync();
+        return View(new QualityReportViewModel { Data = data });
+    }
+
+    public async Task<IActionResult> ExportQuality()
+    {
+        var data = await _qualitySpc.GetOverviewAsync();
+        return Csv.Export($"spc-chat-luong-theo-lo-{DateTime.Now:yyyyMMdd}.csv",
+            new[]
+            {
+                "Mã sản phẩm", "Tên sản phẩm", "Lệnh sản xuất", "Số lô", "Ngày hoàn thành", "STT lô",
+                "SL tốt", "SL lỗi", "Cỡ mẫu (tốt + lỗi)", "Tỷ lệ lỗi (%)", "Đường tâm (%)", "σz Laney", "z",
+                "LCL (%)", "UCL (%)", "Trạng thái"
+            },
+            data.Products.SelectMany(product => product.Points).Select(x => (IReadOnlyList<object?>)new object?[]
+            {
+                x.ProductCode, x.ProductName, x.OrderNo, x.LotNumber, x.OutputDate, x.LotSeq,
+                x.GoodQuantity, x.DefectQuantity, x.InspectedQuantity, x.DefectRatePct, x.CenterLinePct, x.SigmaZ,
+                x.ZScore, x.LclPct, x.UclPct, x.SpcStatus
             }));
     }
 

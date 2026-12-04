@@ -71,11 +71,12 @@ public class NotificationsController : BaseController
 
         if (result.Created == 0 && result.Resolved == 0)
         {
-            Success($"Đã quét {result.LowStockItemCount} vật tư dưới định mức; không có cảnh báo mới.");
+            Success($"Đã quét {result.LowStockItemCount} vật tư dưới định mức, {result.ReorderPointItemCount} dưới điểm đặt hàng, " +
+                    $"{result.QualitySignalLotCount} lô vượt UCL gần đây; không có cảnh báo mới.");
         }
         else
         {
-            Success($"Đã quét: tạo {result.Created} cảnh báo, đóng {result.Resolved} cảnh báo đã được bổ sung tồn.");
+            Success($"Đã quét: tạo {result.Created} cảnh báo, đóng {result.Resolved} cảnh báo không còn hiệu lực.");
         }
 
         return RedirectToAction(nameof(Index));

@@ -802,6 +802,14 @@ public partial class DbSeeder
                         goodQty = plannedQuantity;
                     }
 
+                    // 3.3: vài lô có nguyên nhân đặc biệt để p-chart có tín hiệu thật. Ghi đè sau khi đã
+                    // rút số ngẫu nhiên nên chuỗi _random — và mọi dữ liệu seed khác — không đổi.
+                    var specialCause = SpecialCauseLot(products[p], month);
+                    if (specialCause is not null)
+                    {
+                        defectQty = decimal.Round(goodQty * specialCause.Value.DefectRatio, 0, MidpointRounding.AwayFromZero);
+                    }
+
                     var totalCost = postedCost + nonMaterialCost;
                     var unitCost = goodQty > 0 ? decimal.Round(totalCost / goodQty, 4) : 0;
                     var outputDate = dueDate > _today ? _today : dueDate;
@@ -816,7 +824,7 @@ public partial class DbSeeder
                         UnitCost = unitCost,
                         TotalCost = totalCost,
                         Lot = outputLot,
-                        Note = "Nhập thành phẩm hoàn thành lệnh sản xuất",
+                        Note = specialCause?.Note ?? "Nhập thành phẩm hoàn thành lệnh sản xuất",
                         CreatedById = _production.Id,
                         CreatedAt = Stamp(outputDate, 16)
                     });
@@ -848,6 +856,18 @@ public partial class DbSeeder
             }
         }
     }
+
+    /// <summary>
+    /// Lô demo có tỷ lệ lỗi bất thường (≈ 9–10% so với nền 1–4%) cho SPC 3.3: một lô lịch sử của
+    /// sợi tái chế và lô hoàn thành tháng hiện tại của CVCM-30 (hiện trong chuông cảnh báo).
+    /// </summary>
+    private static (decimal DefectRatio, string Note)? SpecialCauseLot(string productCode, int month) =>
+        (productCode, month) switch
+        {
+            ("RECY-30", -9) => (0.11m, "Lô bất thường: xơ tái chế nhiễm tạp chất, tỷ lệ sợi lỗi tăng"),
+            ("CVCM-30", 0) => (0.10m, "Lô bất thường: kim chải thô mòn, nhiều sợi kết tạp"),
+            _ => null
+        };
 
     private async Task<decimal> AddMaterialIssueAsync(ProductionOrder order, DateOnly date,
         List<(Item Item, decimal Quantity, decimal UnitCost, string? Note)> lineData, DocumentStatus status,

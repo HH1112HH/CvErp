@@ -2,6 +2,7 @@ using System.Globalization;
 using CvErp.Domain.Entities;
 using CvErp.Domain.Enums;
 using CvErp.Infrastructure.Data;
+using CvErp.Infrastructure.Reporting;
 using Microsoft.EntityFrameworkCore;
 
 namespace CvErp.Infrastructure.Services;
@@ -107,11 +108,13 @@ public class NotificationService
         }
 
         var reorderPoint = await ScanReorderPointCoreAsync(cancellationToken);
+        var quality = await ScanQualityCoreAsync(cancellationToken);
         return new NotificationScanResult(
-            created + reorderPoint.Created,
-            resolved + reorderPoint.Resolved,
+            created + reorderPoint.Created + quality.Created,
+            resolved + reorderPoint.Resolved + quality.Resolved,
             lowStock.Count,
-            reorderPoint.ReorderPointItemCount);
+            reorderPoint.ReorderPointItemCount,
+            quality.QualitySignalLotCount);
     }
 
     /// <summary>
@@ -175,6 +178,69 @@ public class NotificationService
         }
 
         return new NotificationScanResult(created, resolved, 0, rows.Count);
+    }
+
+    /// <summary>
+    /// Cảnh báo SPC 3.3: lô hoàn thành trong <see cref="QualityAlertWindowDays"/> ngày gần nhất có tỷ lệ
+    /// lỗi vượt UCL (view <c>vw_QualityLotSpc</c>). Lô cũ hơn cửa sổ, hoặc không còn vượt khi giới hạn
+    /// được tính lại, thì cảnh báo được đóng. Thiếu view thì bỏ qua như cảnh báo ROP.
+    /// </summary>
+    private async Task<NotificationScanResult> ScanQualityCoreAsync(CancellationToken cancellationToken)
+    {
+        if (!await QualitySpcService.ViewExistsAsync(_db, cancellationToken))
+        {
+            return new NotificationScanResult(0, 0, 0);
+        }
+
+        var since = DateOnly.FromDateTime(DateTime.Today).AddDays(-QualityAlertWindowDays);
+        var rows = await _db.QualityLotSpcRows.AsNoTracking()
+            .Where(x => x.SpcStatus == QualitySpcStatus.AboveUcl && x.OutputDate >= since)
+            .ToListAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var active = await _db.Notifications
+            .Where(x => x.Category == NotificationCategory.Quality && x.IsActive)
+            .ToListAsync(cancellationToken);
+
+        var signalKeys = rows
+            .Select(x => BuildQualityKey(x.ProductionOrderId))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var activeKeys = active
+            .Select(x => x.DedupKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var resolved = 0;
+        foreach (var notification in active.Where(x => !signalKeys.Contains(x.DedupKey)))
+        {
+            notification.IsActive = false;
+            notification.ResolvedAt = now;
+            resolved++;
+        }
+
+        var created = 0;
+        foreach (var row in rows.Where(x => !activeKeys.Contains(BuildQualityKey(x.ProductionOrderId))))
+        {
+            _db.Notifications.Add(new Notification
+            {
+                Title = $"Lô vượt giới hạn kiểm soát: {row.ProductName} ({row.ProductCode})",
+                Message = $"Lệnh {row.OrderNo} ngày {row.OutputDate.ToString("dd/MM/yyyy", Vi)}: tỷ lệ lỗi " +
+                          $"{Pct(row.DefectRatePct)} > UCL {Pct(row.UclPct ?? 0)} (đường tâm {Pct(row.CenterLinePct)}). " +
+                          "Kiểm tra nguyên liệu, máy và quy trình của lô.",
+                Category = NotificationCategory.Quality,
+                Severity = NotificationSeverity.Warning,
+                LinkUrl = "/Reports/Quality",
+                DedupKey = BuildQualityKey(row.ProductionOrderId),
+                CreatedAt = now,
+                IsActive = true
+            });
+            created++;
+        }
+
+        if (created > 0 || resolved > 0)
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        return new NotificationScanResult(created, resolved, 0, 0, rows.Count);
     }
 
     public async Task<NotificationCounts> GetCountsAsync(string userId, CancellationToken cancellationToken = default)
@@ -299,9 +365,16 @@ public class NotificationService
 
     private static string BuildReorderPointKey(int itemId) => $"reorder-point:item:{itemId}";
 
+    private static string BuildQualityKey(int productionOrderId) => $"spc:order:{productionOrderId}";
+
+    /// <summary>Chỉ cảnh báo lô mới: lô cũ hơn số ngày này đã qua khâu xử lý, xem trên biểu đồ.</summary>
+    public const int QualityAlertWindowDays = 30;
+
     /// <summary>Thành phẩm bổ sung bằng lệnh sản xuất (EOQ = cỡ lô), NVL bằng đơn mua.</summary>
     private static string ReplenishmentVerb(ItemType type) =>
         type == ItemType.FinishedGood ? "đề xuất sản xuất lô" : "đề xuất đặt";
 
     private static string Qty(decimal value) => value.ToString("#,##0.####", Vi);
+
+    private static string Pct(decimal value) => value.ToString("0.00", Vi) + "%";
 }
