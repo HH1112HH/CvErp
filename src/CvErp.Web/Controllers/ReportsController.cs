@@ -1,5 +1,6 @@
 using CvErp.Domain.Entities;
 using CvErp.Domain.Enums;
+using CvErp.Domain.Manufacturing;
 using CvErp.Infrastructure.Data;
 using CvErp.Infrastructure.Reporting;
 using CvErp.Infrastructure.Services;
@@ -19,15 +20,17 @@ public class ReportsController : BaseController
     private readonly ForecastService _forecast;
     private readonly InventoryPolicyService _inventoryPolicy;
     private readonly QualitySpcService _qualitySpc;
+    private readonly OeeService _oee;
 
     public ReportsController(AppDbContext db, ReportingService reporting, ForecastService forecast,
-        InventoryPolicyService inventoryPolicy, QualitySpcService qualitySpc)
+        InventoryPolicyService inventoryPolicy, QualitySpcService qualitySpc, OeeService oee)
     {
         _db = db;
         _reporting = reporting;
         _forecast = forecast;
         _inventoryPolicy = inventoryPolicy;
         _qualitySpc = qualitySpc;
+        _oee = oee;
     }
 
     public async Task<IActionResult> Index()
@@ -137,11 +140,23 @@ public class ReportsController : BaseController
             return RedirectToAction(nameof(Forecast));
         }
 
+        var accuracy = data.Products.ToDictionary(x => x.Code, x => x.Accuracy);
         return Csv.Export($"du-bao-san-luong-{data.TrainTo:yyyyMMdd}.csv",
-            new[] { "Mã sản phẩm", "Tên sản phẩm", "Tháng", "Dự báo (kg)", "Cận dưới", "Cận trên", "MAE", "MAPE (%)" },
-            data.Points.Select(x => (IReadOnlyList<object?>)new object?[]
+            new[]
             {
-                x.ProductCode, x.ProductName, x.Month, x.Quantity, x.Lower, x.Upper, x.Mae, x.Mape
+                "Mã sản phẩm", "Tên sản phẩm", "Tháng", "Dự báo (kg)", "Cận dưới", "Cận trên", "MAE", "MAPE (%)",
+                "WAPE (%)", "MASE", "WAPE naive (%)", "Phủ khoảng 80% (%)", "Số cửa sổ rolling",
+                "Rolling WAPE TB (%)", "Rolling WAPE min (%)", "Rolling WAPE max (%)", "Ljung-Box p"
+            },
+            data.Points.Select(x =>
+            {
+                var a = accuracy.GetValueOrDefault(x.ProductCode);
+                return (IReadOnlyList<object?>)new object?[]
+                {
+                    x.ProductCode, x.ProductName, x.Month, x.Quantity, x.Lower, x.Upper, x.Mae, x.Mape,
+                    a?.Wape, a?.Mase, a?.NaiveWape, a?.IntervalCoverage, a?.RollingOrigins,
+                    a?.RollingWapeMean, a?.RollingWapeMin, a?.RollingWapeMax, a?.LjungBoxPValue
+                };
             }));
     }
 
@@ -194,6 +209,45 @@ public class ReportsController : BaseController
                 x.ProductCode, x.ProductName, x.OrderNo, x.LotNumber, x.OutputDate, x.LotSeq,
                 x.GoodQuantity, x.DefectQuantity, x.InspectedQuantity, x.DefectRatePct, x.CenterLinePct, x.SigmaZ,
                 x.ZScore, x.LclPct, x.UclPct, x.SpcStatus
+            }));
+    }
+
+    public async Task<IActionResult> Oee(int months = OeeOverview.DefaultMonths, int? machineId = null)
+    {
+        var data = await _oee.GetOverviewAsync(months, machineId);
+        return View(new OeeReportViewModel { Data = data });
+    }
+
+    public async Task<IActionResult> ExportOee(int months = OeeOverview.DefaultMonths, int? machineId = null)
+    {
+        var data = await _oee.GetOverviewAsync(months, machineId);
+        var header = new List<string>
+        {
+            "Mã máy", "Tên máy", "Khu vực", "Tháng", "Ca", "Số ca", "Kế hoạch (phút)", "Dừng (phút)", "Chạy (phút)"
+        };
+        header.AddRange(MachineStopReasons.All.Select(x => $"{MachineStopReasons.Label(x)} (phút)"));
+        header.AddRange(new[]
+        {
+            "Sản lượng (kg)", "Phế phẩm (kg)", "Sản lượng lý tưởng (kg)",
+            "Availability (%)", "Performance (%)", "Quality (%)", "OEE (%)"
+        });
+
+        return Csv.Export($"oee-thiet-bi-{data.From:yyyyMM}-{data.To:yyyyMMdd}.csv", header,
+            data.Rows.Select(x =>
+            {
+                var values = new List<object?>
+                {
+                    x.MachineCode, x.MachineName, x.Area, x.MonthStart.ToString("MM/yyyy"), x.Shift, x.ShiftCount,
+                    x.PlannedMinutes, x.StopMinutes, x.RunMinutes
+                };
+                values.AddRange(MachineStopReasons.All.Select(reason => (object?)x.StopMinutesFor(reason)));
+                values.AddRange(new object?[]
+                {
+                    x.OutputQuantity, x.DefectQuantity, Math.Round(x.IdealOutputQuantity, 1),
+                    Math.Round(x.AvailabilityPct, 2), Math.Round(x.PerformancePct, 2),
+                    Math.Round(x.QualityPct, 2), Math.Round(x.OeePct, 2)
+                });
+                return (IReadOnlyList<object?>)values;
             }));
     }
 

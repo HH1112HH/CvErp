@@ -112,6 +112,12 @@
                 <a class="@NavClass("MaterialIssues")" asp-controller="MaterialIssues" asp-action="Index">
                     <i class="bi bi-arrow-down-square"></i><span>Cấp phát vật tư</span>
                 </a>
+                <a class="@NavClass("MachineLogs")" asp-controller="MachineLogs" asp-action="Index">
+                    <i class="bi bi-journal-text"></i><span>Nhật ký ca máy</span>
+                </a>
+                <a class="@NavClass("Machines")" asp-controller="Machines" asp-action="Index">
+                    <i class="bi bi-gear-wide-connected"></i><span>Máy &amp; thiết bị</span>
+                </a>
                 @if (canApprove)
                 {
                     <a class="@NavClass("ProductionOrders", "CostRates")" asp-controller="ProductionOrders" asp-action="CostRates">

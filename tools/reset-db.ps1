@@ -5,7 +5,7 @@
     [switch]$Force
 )
 
-# Xóa database demo, để ứng dụng tạo lại + seed + tạo 14 view.
+# Xóa database demo, để ứng dụng tạo lại + seed + tạo 15 view.
 # Dùng: powershell -ExecutionPolicy Bypass -File tools\reset-db.ps1 -Force
 # CẢNH BÁO: toàn bộ dữ liệu hiện có trong database sẽ mất.
 
@@ -89,7 +89,7 @@ try {
     $orders = sqlcmd -S $Server -E -C -d $Database -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.ProductionOrders;"
 
     Write-Host ''
-    Write-Host "Đã tạo lại database ${Database}: $items vật tư, $orders lệnh sản xuất, 14 view."
+    Write-Host "Đã tạo lại database ${Database}: $items vật tư, $orders lệnh sản xuất, 15 view."
     Write-Host 'Chạy demo bằng: powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1'
 }
 finally {

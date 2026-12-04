@@ -110,7 +110,17 @@ public record ForecastHistoryPoint(string Month, DateOnly PeriodStart, decimal O
 public record ForecastPoint(string ProductCode, string ProductName, string Unit, DateOnly Month,
     decimal Quantity, decimal Lower, decimal Upper, decimal Mae, decimal Mape);
 
-public record ForecastProductRow(int ItemId, string Code, string Name, string Unit, decimal Mae, decimal Mape);
+public record ForecastProductRow(int ItemId, string Code, string Name, string Unit, decimal Mae, decimal Mape)
+{
+    /// <summary>Đánh giá mở rộng D048; null với lần chạy cũ chưa có bảng ForecastAccuracies.</summary>
+    public ForecastProductAccuracy? Accuracy { get; init; }
+}
+
+/// <summary>Độ chính xác backtest một sản phẩm: so với naive, độ phủ khoảng 80%, rolling-origin (D048).</summary>
+public sealed record ForecastProductAccuracy(
+    string Model, decimal Wape, decimal? Mase, decimal NaiveWape, decimal NaiveMape, decimal? NaiveMase,
+    decimal IntervalCoverage, int RollingOrigins, decimal? RollingWapeMean, decimal? RollingWapeMin,
+    decimal? RollingWapeMax, decimal? NaiveRollingWapeMean, decimal? LjungBoxPValue);
 
 public record ForecastMonthlyTotal(DateOnly Month, string Label, decimal Quantity, decimal Lower, decimal Upper);
 
@@ -131,6 +141,24 @@ public sealed class ForecastOverview
     public decimal Rmse { get; init; }
     public int ProductCount { get; init; }
     public string? Note { get; init; }
+
+    // D048 — null khi lần chạy được tạo trước pipeline đánh giá mở rộng.
+    public decimal? Wape { get; init; }
+    public decimal? NaiveWape { get; init; }
+    public decimal? Mase { get; init; }
+    public decimal? IntervalCoverage { get; init; }
+    public int? RollingOrigins { get; init; }
+    public decimal? RollingWapeMean { get; init; }
+    public decimal? RollingWapeMin { get; init; }
+    public decimal? RollingWapeMax { get; init; }
+    public decimal? NaiveRollingWapeMean { get; init; }
+    public bool HasAccuracy => Wape.HasValue && NaiveWape.HasValue;
+
+    /// <summary>Mức WAPE giảm so với baseline naive (%, dương là SARIMA tốt hơn).</summary>
+    public decimal? WapeImprovementPct => HasAccuracy && NaiveWape > 0
+        ? (NaiveWape - Wape) / NaiveWape * 100
+        : null;
+
     public List<ForecastHistoryPoint> History { get; init; } = new();
     public List<ForecastPoint> Points { get; init; } = new();
     public List<ForecastProductRow> Products { get; init; } = new();

@@ -1,0 +1,118 @@
+@model MachineLogListViewModel
+@{
+    ViewData["Title"] = "Nhật ký ca máy";
+    ViewData["Subtitle"] = "Sản lượng, phế phẩm và thời gian dừng máy theo ca — nguồn dữ liệu OEE.";
+    var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+    string Pct(decimal value) => value.ToString("0.0", vi) + "%";
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Nhật ký ca máy</h2>
+        <p class="page-subtitle">
+            @UiText.Date(Model.From) – @UiText.Date(Model.To) · @Model.Logs.TotalCount ca ·
+            OEE @(Model.Total.PlannedMinutes > 0 ? Pct(Model.Total.OeePct) : "—")
+        </p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-outline-primary" asp-controller="Reports" asp-action="Oee"><i class="bi bi-speedometer2 me-1"></i>Báo cáo OEE</a>
+        <a class="btn btn-outline-primary" asp-controller="Machines" asp-action="Index"><i class="bi bi-gear-wide-connected me-1"></i>Danh mục máy</a>
+        @if (Model.CanCreate)
+        {
+            <a class="btn btn-primary" asp-action="Create" asp-route-machineId="@Model.MachineId"><i class="bi bi-plus-lg me-1"></i>Ghi nhật ký ca</a>
+        }
+    </div>
+</div>
+
+<form method="get" class="filter-bar">
+    <div class="filter-grid">
+        <div class="span-4">
+            <label class="form-label" for="machineId">Máy</label>
+            <select id="machineId" name="machineId" class="form-select" asp-items="Model.Machines">
+                <option value="">Tất cả máy</option>
+            </select>
+        </div>
+        <div class="span-3">
+            <label class="form-label" for="from">Từ ngày</label>
+            <input id="from" name="from" type="date" class="form-control" value="@Model.From.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="span-3">
+            <label class="form-label" for="to">Đến ngày</label>
+            <input id="to" name="to" type="date" class="form-control" value="@Model.To.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="span-2 d-flex align-items-end gap-2">
+            <button class="btn btn-primary" type="submit"><i class="bi bi-search me-1"></i>Lọc</button>
+            <a class="btn btn-light" asp-action="Index">Xóa</a>
+        </div>
+    </div>
+</form>
+
+<div class="table-wrap">
+    <div class="table-responsive">
+        <table class="table-erp">
+            <thead>
+                <tr>
+                    <th>Ngày</th>
+                    <th>Ca</th>
+                    <th>Máy</th>
+                    <th class="text-end">Kế hoạch (phút)</th>
+                    <th>Dừng máy</th>
+                    <th class="text-end">Sản lượng (kg)</th>
+                    <th class="text-end">Phế phẩm (kg)</th>
+                    <th class="text-end">A</th>
+                    <th class="text-end">P</th>
+                    <th class="text-end">Q</th>
+                    <th class="text-end">OEE</th>
+                    @if (Model.CanDelete) { <th></th> }
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Logs.Items.Count == 0)
+                {
+                    <tr><td colspan="12"><div class="empty-state"><i class="bi bi-journal-text"></i><strong>Chưa có nhật ký ca</strong><p>Thử đổi bộ lọc hoặc ghi nhật ký ca mới.</p></div></td></tr>
+                }
+                @foreach (var log in Model.Logs.Items)
+                {
+                    var stopMinutes = log.Stops.Sum(x => x.Minutes);
+                    var totals = OeeMath.ForShift(log.PlannedMinutes, stopMinutes, log.OutputQuantity, log.DefectQuantity, log.RatedOutputPerHour);
+                    var oeeCss = totals.OeePct >= OeeMath.WorldClassOeePct ? "text-success" : totals.OeePct < 60 ? "text-danger" : "";
+                    <tr>
+                        <td class="nowrap">@UiText.Date(log.LogDate)</td>
+                        <td>Ca @log.Shift</td>
+                        <td><span class="strong-code">@log.Machine?.Code</span></td>
+                        <td class="text-end">@log.PlannedMinutes</td>
+                        <td class="text-muted-sm" style="max-width:280px;">
+                            @if (log.Stops.Count == 0)
+                            {
+                                <span>—</span>
+                            }
+                            else
+                            {
+                                <strong>@stopMinutes phút</strong>
+                                <span>: @string.Join("; ", log.Stops.OrderByDescending(x => x.Minutes).Select(x => $"{MachineStopReasons.Label(x.Reason)} {x.Minutes}′"))</span>
+                            }
+                        </td>
+                        <td class="text-end">@UiText.Qty(log.OutputQuantity)</td>
+                        <td class="text-end">@UiText.Qty(log.DefectQuantity)</td>
+                        <td class="text-end">@Pct(totals.AvailabilityPct)</td>
+                        <td class="text-end">@Pct(totals.PerformancePct)</td>
+                        <td class="text-end">@Pct(totals.QualityPct)</td>
+                        <td class="text-end fw-semibold @oeeCss">@Pct(totals.OeePct)</td>
+                        @if (Model.CanDelete)
+                        {
+                            <td class="text-end">
+                                <form method="post" asp-action="Delete" asp-route-id="@log.Id" class="d-inline"
+                                      onsubmit="return confirm('Xóa nhật ký ca @log.Shift ngày @UiText.Date(log.LogDate)?');">
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button class="btn btn-sm btn-light" type="submit" title="Xóa"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pager" model="Model.Logs" />
+</div>

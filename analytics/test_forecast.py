@@ -11,7 +11,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from forecast import POST_TET_FACTOR, tet_factor
+import numpy as np
+import pandas as pd
+
+from forecast import (POST_TET_FACTOR, interval_coverage, mase, rolling_origin_windows, tet_factor,
+                      wape)
 
 ROOT = Path(__file__).resolve().parent
 SCRIPT = ROOT / "forecast.py"
@@ -34,6 +38,33 @@ def synthetic_rows(months: int = 36) -> list[list[object]]:
                      * tet_factor(period) * (1 + 0.004 * index))
             rows.append([code, name, period.isoformat(), round(value, 4)])
     return rows
+
+
+class AccuracyMetricTests(unittest.TestCase):
+    def test_wape_weights_errors_by_volume(self):
+        actual = np.array([100.0, 200.0, 300.0])
+        forecast = np.array([110.0, 190.0, 330.0])
+        self.assertAlmostEqual(50 / 600 * 100, wape(actual, forecast))
+        self.assertEqual(0.0, wape(np.zeros(3), forecast))
+
+    def test_mase_scales_by_in_sample_seasonal_naive(self):
+        train = pd.Series(np.arange(1, 15, dtype=float))  # y_t - y_(t-12) = 12 cho mọi t
+        actual = np.array([100.0, 200.0, 300.0])
+        forecast = np.array([110.0, 190.0, 330.0])
+        self.assertAlmostEqual((50 / 3) / 12, mase(actual, forecast, train))
+        self.assertIsNone(mase(actual, forecast, train.iloc[:12]))
+        self.assertIsNone(mase(actual, forecast, pd.Series(np.full(14, 5.0))))
+
+    def test_interval_coverage_counts_points_inside_band(self):
+        actual = np.array([100.0, 200.0, 300.0])
+        lower = np.array([90.0, 210.0, 250.0])
+        upper = np.array([120.0, 250.0, 300.0])
+        self.assertAlmostEqual(200 / 3, interval_coverage(actual, lower, upper))
+
+    def test_rolling_origin_windows_expand_training_and_keep_min_horizon(self):
+        self.assertEqual([(18, 6), (19, 5), (20, 4), (21, 3)], rolling_origin_windows(24, 6))
+        self.assertEqual([(18, 3)], rolling_origin_windows(21, 6))
+        self.assertEqual([], rolling_origin_windows(20, 6))
 
 
 class ForecastScriptTests(unittest.TestCase):
@@ -120,6 +151,14 @@ class ForecastScriptTests(unittest.TestCase):
                     self.assertLessEqual(lower, forecast)
                     self.assertGreaterEqual(upper, forecast)
                 self.assertLess(float(product_rows[0]["Mape"]), 15.0)
+                # D048: SARIMA phải thắng baseline seasonal-naive cùng holdout (dữ liệu có xu hướng tăng).
+                first = product_rows[0]
+                self.assertLess(float(first["Wape"]), float(first["NaiveWape"]))
+                self.assertGreater(float(first["Mase"]), 0)
+                self.assertTrue(0 <= float(first["Coverage80"]) <= 100)
+                self.assertEqual("4", first["RollingOrigins"])
+                self.assertLessEqual(float(first["RollingWapeMin"]), float(first["RollingWapeMean"]))
+                self.assertLessEqual(float(first["RollingWapeMean"]), float(first["RollingWapeMax"]))
 
     def test_missing_month_is_filled(self):
         """Tháng thiếu trong lịch sử phải được điền thay vì làm SARIMA nhận NaN."""

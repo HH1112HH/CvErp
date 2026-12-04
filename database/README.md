@@ -46,6 +46,7 @@ powershell -File database\run-views.ps1 -Server '.\SQLEXPRESS' -Database 'CvErp'
 | `vw_SalesDemandMonthly` | Nhu cầu bán theo tháng/sản phẩm (từ hóa đơn) cho Power BI; dự báo 3.1 đọc `vw_OutputMonthly` | Invoices, InvoiceLines, Items |
 | `vw_ForecastMonthly` | Dự báo sản lượng 6 tháng của lần chạy mới nhất, khoảng tin cậy và độ chính xác | ForecastRuns, ForecastResults, ProductionOutputs |
 | `vw_QualityLotSpc` | SPC 3.3: tỷ lệ lỗi từng lô (mỗi lệnh hoàn thành = 1 lô, n = tốt + lỗi), đường tâm, giới hạn Laney p′ riêng từng sản phẩm (≥ 20 lô trong 24 tháng + tháng hiện tại), σz và trạng thái Vượt UCL/Dưới LCL | ProductionOutputs, ProductionOrders, Items, ItemLots |
+| `vw_MachineOeeMonthly` | OEE 3.4 theo máy × tháng × ca: phút kế hoạch/chạy/dừng (tách 6 nguyên nhân), sản lượng, phế phẩm, sản lượng lý tưởng theo định mức chụp lúc ghi, Availability/Performance/Quality/OEE (%) | Machines, MachineShiftLogs, MachineStops |
 | `vw_InventoryAbcXyz` | ABC-XYZ (Pareto ABC xếp riêng NVL và thành phẩm), nhu cầu 24 tháng (chỉ xuất bán + cấp phát sản xuất), safety stock, ROP, EOQ (thành phẩm: cỡ lô sản xuất) và lượng đề xuất theo vật tư | InventoryTransactions, Items |
 
 ## Kiểm tra nhanh
@@ -66,6 +67,7 @@ SELECT COUNT(*) FROM dbo.vw_SalesDemandMonthly;
 SELECT COUNT(*) FROM dbo.vw_ForecastMonthly;
 SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz;
 SELECT COUNT(*) FROM dbo.vw_QualityLotSpc;
+SELECT COUNT(*) FROM dbo.vw_MachineOeeMonthly;
 ```
 
 ## Kết nối Power BI

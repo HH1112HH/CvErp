@@ -1,0 +1,96 @@
+@model MachineListViewModel
+@{
+    ViewData["Title"] = "Máy & thiết bị";
+    ViewData["Subtitle"] = "Danh mục máy, công suất định mức và OEE 30 ngày gần nhất.";
+    var canEdit = User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Manager);
+    var activeCount = Model.Machines.Count(x => x.Machine.IsActive);
+    string Pct(decimal value) => value.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + "%";
+}
+
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Máy & thiết bị</h2>
+        <p class="page-subtitle">@Model.Machines.Count máy · @activeCount đang hoạt động</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-outline-primary" asp-controller="MachineLogs" asp-action="Index"><i class="bi bi-journal-text me-1"></i>Nhật ký ca máy</a>
+        <a class="btn btn-outline-primary" asp-controller="Reports" asp-action="Oee"><i class="bi bi-speedometer2 me-1"></i>Báo cáo OEE</a>
+        @if (canEdit)
+        {
+            <a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg me-1"></i>Thêm máy</a>
+        }
+    </div>
+</div>
+
+<form method="get" class="filter-bar">
+    <div class="filter-grid">
+        <div class="span-6">
+            <label class="form-label" for="search">Tìm kiếm</label>
+            <input id="search" name="search" value="@Model.Search" class="form-control" placeholder="Mã, tên máy hoặc khu vực..." />
+        </div>
+        <div class="span-3">
+            <label class="form-label" for="active">Trạng thái</label>
+            <select id="active" name="active" class="form-select">
+                <option value="">Tất cả</option>
+                <option value="true" selected="@(Model.Active == true)">Đang hoạt động</option>
+                <option value="false" selected="@(Model.Active == false)">Ngừng sử dụng</option>
+            </select>
+        </div>
+        <div class="span-3 d-flex align-items-end gap-2">
+            <button class="btn btn-primary" type="submit"><i class="bi bi-search me-1"></i>Lọc</button>
+            <a class="btn btn-light" asp-action="Index">Xóa lọc</a>
+        </div>
+    </div>
+</form>
+
+<div class="table-wrap">
+    <div class="table-responsive">
+        <table class="table-erp">
+            <thead>
+                <tr>
+                    <th>Mã máy</th>
+                    <th>Tên máy</th>
+                    <th>Khu vực</th>
+                    <th class="text-end">Định mức (kg/giờ)</th>
+                    <th class="text-end">Số ca đã ghi</th>
+                    <th>Ca gần nhất</th>
+                    <th class="text-end">OEE 30 ngày</th>
+                    <th>Trạng thái</th>
+                    @if (canEdit) { <th></th> }
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Machines.Count == 0)
+                {
+                    <tr><td colspan="9"><div class="empty-state"><i class="bi bi-gear-wide-connected"></i><strong>Chưa có máy</strong><p>Thêm máy để bắt đầu ghi nhật ký ca và tính OEE.</p></div></td></tr>
+                }
+                @foreach (var row in Model.Machines)
+                {
+                    <tr>
+                        <td class="strong-code">@row.Machine.Code</td>
+                        <td class="fw-semibold">@row.Machine.Name</td>
+                        <td class="text-muted-sm">@row.Machine.Area</td>
+                        <td class="text-end">@UiText.Qty(row.Machine.RatedOutputPerHour)</td>
+                        <td class="text-end">@row.LogCount</td>
+                        <td>@UiText.Date(row.LastLogDate)</td>
+                        <td class="text-end fw-semibold">@(row.Last30Days.PlannedMinutes > 0 ? Pct(row.Last30Days.OeePct) : "—")</td>
+                        <td>
+                            @if (row.Machine.IsActive)
+                            {
+                                <span class="badge text-bg-success">Hoạt động</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-secondary">Ngừng</span>
+                            }
+                        </td>
+                        @if (canEdit)
+                        {
+                            <td class="text-end"><a class="btn btn-sm btn-light" asp-action="Edit" asp-route-id="@row.Machine.Id"><i class="bi bi-pencil"></i></a></td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

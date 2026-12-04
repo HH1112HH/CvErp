@@ -88,6 +88,16 @@ jobs:
           if (-not $mape -or [decimal]$mape -le 0 -or [decimal]$mape -ge 20) { throw "Forecast MAPE is invalid: $mape." }
           Write-Host "Forecast: $runRows rows, $months months, $products products, MAPE $mape%."
 
+          # D048: đánh giá mở rộng — 5 dòng ForecastAccuracies cho lần chạy mới nhất, WAPE/độ phủ trong
+          # khoảng hợp lệ, rolling-origin >= 3 cửa sổ, và SARIMA không tệ hơn baseline seasonal-naive.
+          $accuracyRows = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.ForecastAccuracies WHERE ForecastRunId = (SELECT MAX(Id) FROM dbo.ForecastRuns) AND Wape >= 0 AND Wape < 100 AND IntervalCoverage BETWEEN 0 AND 100 AND RollingOrigins >= 3;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $runInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.ForecastRuns WHERE Id = (SELECT MAX(Id) FROM dbo.ForecastRuns) AND (Wape IS NULL OR NaiveWape IS NULL OR Wape > NaiveWape OR RollingOrigins < 3 OR RollingWapeMin > RollingWapeMean OR RollingWapeMean > RollingWapeMax OR IntervalCoverage NOT BETWEEN 0 AND 100);") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $accuracyRows -or [int]$accuracyRows -ne 5) { throw "Forecast accuracy has $accuracyRows valid product rows; expected 5." }
+          if (-not $runInvalid -or [int]$runInvalid -ne 0) { throw "Forecast run accuracy summary is invalid or worse than seasonal-naive." }
+          Write-Host "Forecast accuracy: 5 products, WAPE <= naive, rolling-origin and 80% coverage recorded."
+
       - name: Smoke-check reporting views
         shell: powershell
         run: |
@@ -105,7 +115,8 @@ jobs:
             'vw_SalesDemandMonthly',
             'vw_ForecastMonthly',
             'vw_InventoryAbcXyz',
-            'vw_QualityLotSpc'
+            'vw_QualityLotSpc',
+            'vw_MachineOeeMonthly'
           )
           foreach ($view in $views) {
             $count = sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.$view;"
@@ -163,6 +174,19 @@ jobs:
           if (-not $spcInvalid -or [int]$spcInvalid -ne 0) { throw "SPC view has $spcInvalid rows with inconsistent control limits." }
           if (-not $spcSignals -or [int]$spcSignals -lt 1) { throw "SPC view flags no seed lot above UCL; the demo special-cause lots are missing." }
           Write-Host "SPC: $spcProducts seed products with Laney limits, 0 invalid rows, $spcSignals lots above UCL."
+
+          # 3.4 OEE (D049): 3 tổ máy seed có nhật ký ca; mọi dòng view nhất quán (Run <= kế hoạch,
+          # tốt <= sản lượng, A/Q trong 0–100, P không vượt ngưỡng nhập liệu 110%) và OEE gộp hợp lý.
+          $oeeMachines = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(DISTINCT MachineCode) FROM dbo.vw_MachineOeeMonthly WHERE MachineCode IN ('SC-01', 'SC-02', 'SC-03');") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $oeeInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_MachineOeeMonthly WHERE RunMinutes > PlannedMinutes OR RunMinutes + StopMinutes <> PlannedMinutes OR GoodQuantity > OutputQuantity OR AvailabilityPct NOT BETWEEN 0 AND 100 OR QualityPct NOT BETWEEN 0 AND 100 OR PerformancePct NOT BETWEEN 0 AND 110 OR OeePct NOT BETWEEN 0 AND 100;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $oeeTotal = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT CAST(100.0 * SUM(RunMinutes) / SUM(PlannedMinutes) * SUM(OutputQuantity) / SUM(IdealOutputQuantity) * SUM(GoodQuantity) / SUM(OutputQuantity) AS int) FROM dbo.vw_MachineOeeMonthly WHERE MachineCode IN ('SC-01', 'SC-02', 'SC-03');") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $oeeMachines -or [int]$oeeMachines -ne 3) { throw "OEE view has $oeeMachines seed machines; expected 3." }
+          if (-not $oeeInvalid -or [int]$oeeInvalid -ne 0) { throw "OEE view has $oeeInvalid inconsistent rows." }
+          if (-not $oeeTotal -or [int]$oeeTotal -lt 60 -or [int]$oeeTotal -gt 95) { throw "Seed OEE $oeeTotal% is outside the plausible 60-95% range." }
+          Write-Host "OEE: 3 seed machines, 0 inconsistent rows, overall OEE $oeeTotal%."
 
           # vw_InventoryOnHand phải cảnh báo theo TỔNG tồn toàn hệ thống
           # (giống dashboard, báo cáo LowStock và job thông báo), không theo từng kho.

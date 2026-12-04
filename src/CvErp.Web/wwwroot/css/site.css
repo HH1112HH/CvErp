@@ -500,6 +500,7 @@ a { text-decoration: none; }
 }
 
 .table-erp > tbody > tr:last-child > td { border-bottom: 0; }
+.table-erp > tfoot > tr > td { padding: 10px 12px; background: #f6f9fb; border-top: 1px solid #dfe7ec; vertical-align: middle; }
 .table-erp > tbody > tr:hover > td { background: #f9fcfd; }
 .table-erp .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .table-erp .code { font-family: Consolas, "SFMono-Regular", monospace; font-size: .8rem; color: #17506f; font-weight: 600; }

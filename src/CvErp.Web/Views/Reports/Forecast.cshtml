@@ -3,6 +3,9 @@
     ViewData["Title"] = "Dự báo sản lượng";
     ViewData["Subtitle"] = "SARIMA hiệu chỉnh Tết trên 24 tháng lịch sử — đầu vào cho kế hoạch sản xuất tháng.";
     var data = Model.Data;
+    var Vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+    string Pct(decimal? value) => value.HasValue ? value.Value.ToString("0.0", Vi) + "%" : "—";
+    string Num(decimal? value, string format = "0.00") => value.HasValue ? value.Value.ToString(format, Vi) : "—";
 }
 <div class="page-header">
     <div>
@@ -16,7 +19,8 @@
             {
                 <span>
                     @data.Model · huấn luyện @UiText.Date(data.TrainFrom) – @UiText.Date(data.TrainTo)
-                    · backtest @data.HoldoutMonths tháng
+                    · backtest @data.HoldoutMonths tháng@(data.RollingOrigins is > 0 ? $" + rolling-origin {data.RollingOrigins} cửa sổ" : "")
+                    · @data.ProductCount sản phẩm × @data.HorizonMonths tháng · chạy lúc @data.TrainedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
                 </span>
             }
         </p>
@@ -54,40 +58,80 @@ else
             24 tháng liền trước tháng đó. Chạy lại <code>analytics/forecast.py</code> để cập nhật dữ liệu mới nhất.
         </div>
     }
-    <div class="kpi-grid">
-        <div class="kpi-card">
-            <div class="kpi-icon bg-soft-teal"><i class="bi bi-bullseye"></i></div>
-            <div>
-                <div class="kpi-label">MAPE backtest</div>
-                <div class="kpi-value">@UiText.Percent(data.Mape)</div>
-                <div class="kpi-note">Sai số trung bình @data.HoldoutMonths tháng holdout</div>
+    if (data.HasAccuracy)
+    {
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-icon bg-soft-teal"><i class="bi bi-bullseye"></i></div>
+                <div>
+                    <div class="kpi-label">WAPE backtest</div>
+                    <div class="kpi-value">@Pct(data.Wape)</div>
+                    <div class="kpi-note">Gộp theo sản lượng · MAPE TB @UiText.Percent(data.Mape) · MASE @Num(data.Mase)</div>
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-icon bg-soft-blue"><i class="bi bi-arrow-down-right-circle"></i></div>
+                <div>
+                    <div class="kpi-label">So với seasonal-naive</div>
+                    <div class="kpi-value">@(data.WapeImprovementPct is { } gain ? (gain >= 0 ? "−" : "+") + Math.Abs(gain).ToString("0", Vi) + "%" : "—")<small> sai số</small></div>
+                    <div class="kpi-note">SARIMA @Pct(data.Wape) vs naive @Pct(data.NaiveWape) trên cùng @data.HoldoutMonths tháng holdout</div>
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-icon bg-soft-amber"><i class="bi bi-arrow-repeat"></i></div>
+                <div>
+                    <div class="kpi-label">Rolling-origin WAPE</div>
+                    <div class="kpi-value">@Pct(data.RollingWapeMean)</div>
+                    <div class="kpi-note">@data.RollingOrigins cửa sổ, dao động @Pct(data.RollingWapeMin) – @Pct(data.RollingWapeMax) · naive @Pct(data.NaiveRollingWapeMean)</div>
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-icon bg-soft-violet"><i class="bi bi-distribute-vertical"></i></div>
+                <div>
+                    <div class="kpi-label">Độ phủ khoảng 80%</div>
+                    <div class="kpi-value">@Pct(data.IntervalCoverage)</div>
+                    <div class="kpi-note">Tháng holdout có thực tế nằm trong dải 80% (kỳ vọng ≈ 80%)</div>
+                </div>
             </div>
         </div>
-        <div class="kpi-card">
-            <div class="kpi-icon bg-soft-blue"><i class="bi bi-rulers"></i></div>
-            <div>
-                <div class="kpi-label">MAE</div>
-                <div class="kpi-value">@UiText.Qty0(data.Mae)<small> kg</small></div>
-                <div class="kpi-note">Sai số tuyệt đối trung bình mỗi sản phẩm</div>
+    }
+    else
+    {
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-icon bg-soft-teal"><i class="bi bi-bullseye"></i></div>
+                <div>
+                    <div class="kpi-label">MAPE backtest</div>
+                    <div class="kpi-value">@UiText.Percent(data.Mape)</div>
+                    <div class="kpi-note">Sai số trung bình @data.HoldoutMonths tháng holdout</div>
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-icon bg-soft-blue"><i class="bi bi-rulers"></i></div>
+                <div>
+                    <div class="kpi-label">MAE</div>
+                    <div class="kpi-value">@UiText.Qty0(data.Mae)<small> kg</small></div>
+                    <div class="kpi-note">Sai số tuyệt đối trung bình mỗi sản phẩm</div>
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-icon bg-soft-amber"><i class="bi bi-calendar-range"></i></div>
+                <div>
+                    <div class="kpi-label">Tầm dự báo</div>
+                    <div class="kpi-value">@data.HorizonMonths<small> tháng</small></div>
+                    <div class="kpi-note">@data.ProductCount sản phẩm · @(data.HorizonMonths * data.ProductCount) điểm dự báo</div>
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-icon bg-soft-violet"><i class="bi bi-cpu"></i></div>
+                <div>
+                    <div class="kpi-label">Mô hình</div>
+                    <div class="kpi-value fs-5">@data.Model</div>
+                    <div class="kpi-note">Chạy lúc @data.TrainedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
+                </div>
             </div>
         </div>
-        <div class="kpi-card">
-            <div class="kpi-icon bg-soft-amber"><i class="bi bi-calendar-range"></i></div>
-            <div>
-                <div class="kpi-label">Tầm dự báo</div>
-                <div class="kpi-value">@data.HorizonMonths<small> tháng</small></div>
-                <div class="kpi-note">@data.ProductCount sản phẩm · @(data.HorizonMonths * data.ProductCount) điểm dự báo</div>
-            </div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-icon bg-soft-violet"><i class="bi bi-cpu"></i></div>
-            <div>
-                <div class="kpi-label">Mô hình</div>
-                <div class="kpi-value fs-5">@data.Model</div>
-                <div class="kpi-note">Chạy lúc @data.TrainedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
-            </div>
-        </div>
-    </div>
+    }
 
     <div class="card mb-3">
         <div class="card-header d-flex justify-content-between align-items-center">
@@ -100,7 +144,7 @@ else
     </div>
 
     <div class="row g-3 mb-3">
-        <div class="col-xl-8">
+        <div class="col-12">
             <div class="card h-100">
                 <div class="card-header">Dự báo sản lượng theo sản phẩm</div>
                 <div class="table-responsive">
@@ -153,46 +197,74 @@ else
                 </div>
             </div>
         </div>
-        <div class="col-xl-4">
-            <div class="card h-100">
-                <div class="card-header">Độ chính xác holdout</div>
-                <div class="table-responsive">
-                    <table class="table-erp">
-                        <thead>
-                            <tr>
-                                <th>Sản phẩm</th>
-                                <th class="text-end">MAE (kg)</th>
-                                <th class="text-end">MAPE</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var product in data.Products)
-                            {
-                                <tr>
-                                    <td>
-                                        <div class="fw-semibold">@product.Name</div>
-                                        <div class="text-muted-sm strong-code">@product.Code</div>
-                                    </td>
-                                    <td class="num">@UiText.Qty0(product.Mae)</td>
-                                    <td class="num">
-                                        <span class="badge @(product.Mape <= 5 ? "text-bg-success" : product.Mape <= 10 ? "text-bg-warning" : "text-bg-secondary")">
-                                            @UiText.Percent(product.Mape)
-                                        </span>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-                <div class="card-body border-top">
-                    <p class="text-muted-sm mb-0">
-                        <i class="bi bi-info-circle me-1"></i>
-                        Model fit lại toàn bộ 24 tháng sau khi backtest; hệ số Tết được tách trước khi fit
-                        và áp lại cho kế hoạch, nên tháng Tết vẫn thấp đúng năm. Khoảng tin cậy 80% có thể rộng ở sản phẩm
-                        biến động mạnh. View <code>vw_ForecastMonthly</code> cung cấp cùng dữ liệu cho Power BI.
-                    </p>
-                </div>
-            </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Độ chính xác backtest theo sản phẩm</span>
+            <span class="text-muted-sm">Holdout @data.HoldoutMonths tháng · baseline seasonal-naive cùng tháng năm trước (đã hiệu chỉnh Tết)</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table-erp">
+                <thead>
+                    <tr>
+                        <th scope="col">Sản phẩm</th>
+                        <th scope="col" class="text-end">MAE (kg)</th>
+                        <th scope="col" class="text-end">MAPE</th>
+                        <th scope="col" class="text-end">WAPE</th>
+                        <th scope="col" class="text-end">MASE</th>
+                        <th scope="col" class="text-end">WAPE naive</th>
+                        <th scope="col" class="text-end">Phủ 80%</th>
+                        <th scope="col" class="text-end">Rolling WAPE (min – max)</th>
+                        <th scope="col" class="text-end">Ljung-Box p</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var product in data.Products)
+                    {
+                        var accuracy = product.Accuracy;
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@product.Name</div>
+                                <div class="text-muted-sm strong-code">@product.Code@(accuracy is not null && accuracy.Model != data.Model ? $" · {accuracy.Model}" : "")</div>
+                            </td>
+                            <td class="num">@UiText.Qty0(product.Mae)</td>
+                            <td class="num">
+                                <span class="badge @(product.Mape <= 5 ? "text-bg-success" : product.Mape <= 10 ? "text-bg-warning" : "text-bg-secondary")">
+                                    @UiText.Percent(product.Mape)
+                                </span>
+                            </td>
+                            <td class="num fw-semibold">@Pct(accuracy?.Wape)</td>
+                            <td class="num @(accuracy?.Mase is >= 1 ? "stock-zero" : "")">@Num(accuracy?.Mase)</td>
+                            <td class="num">@Pct(accuracy?.NaiveWape)</td>
+                            <td class="num">@Pct(accuracy?.IntervalCoverage)</td>
+                            <td class="num">
+                                @if (accuracy?.RollingWapeMean is not null)
+                                {
+                                    <span>@Pct(accuracy.RollingWapeMean)</span>
+                                    <span class="text-muted-sm">(@Pct(accuracy.RollingWapeMin) – @Pct(accuracy.RollingWapeMax))</span>
+                                }
+                                else
+                                {
+                                    <span>—</span>
+                                }
+                            </td>
+                            <td class="num @(accuracy?.LjungBoxPValue is < 0.05m ? "stock-zero" : "")">@Num(accuracy?.LjungBoxPValue, "0.00")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="card-body border-top">
+            <p class="text-muted-sm mb-0">
+                <i class="bi bi-info-circle me-1"></i>
+                <strong>WAPE</strong> = Σ|thực tế − dự báo| / Σ thực tế, có trọng số theo sản lượng (khác MAPE trung bình cộng).
+                <strong>MASE</strong> &lt; 1 nghĩa là sai số nhỏ hơn seasonal-naive trong mẫu huấn luyện.
+                <strong>Rolling-origin</strong> fit lại SARIMA ở nhiều điểm cắt (cửa sổ mở rộng) để thấy sai số dao động bao nhiêu,
+                thay vì chỉ một holdout. <strong>Phủ 80%</strong> càng gần 80% thì khoảng tin cậy càng đúng cỡ;
+                Ljung-Box p &lt; 0,05 (tô đỏ) gợi ý phần dư còn tự tương quan. Model fit lại toàn bộ 24 tháng sau khi backtest;
+                hệ số Tết được tách trước khi fit và áp lại cho kế hoạch. View <code>vw_ForecastMonthly</code> cung cấp dữ liệu cho Power BI.
+            </p>
         </div>
     </div>
 

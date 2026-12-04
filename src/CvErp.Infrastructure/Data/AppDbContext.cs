@@ -44,8 +44,13 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<ForecastRun> ForecastRuns => Set<ForecastRun>();
     public DbSet<ForecastResult> ForecastResults => Set<ForecastResult>();
+    public DbSet<ForecastAccuracy> ForecastAccuracies => Set<ForecastAccuracy>();
     public DbSet<InventoryPolicyRow> InventoryPolicyRows => Set<InventoryPolicyRow>();
     public DbSet<QualityLotSpcRow> QualityLotSpcRows => Set<QualityLotSpcRow>();
+    public DbSet<Machine> Machines => Set<Machine>();
+    public DbSet<MachineShiftLog> MachineShiftLogs => Set<MachineShiftLog>();
+    public DbSet<MachineStop> MachineStops => Set<MachineStop>();
+    public DbSet<MachineOeeMonthlyRow> MachineOeeMonthlyRows => Set<MachineOeeMonthlyRow>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -468,6 +473,16 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        builder.Entity<ForecastAccuracy>(e =>
+        {
+            e.Property(x => x.Model).HasMaxLength(80);
+            e.HasIndex(x => new { x.ForecastRunId, x.ItemId }).IsUnique();
+            e.HasOne(x => x.ForecastRun).WithMany(x => x.Accuracies)
+                .HasForeignKey(x => x.ForecastRunId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Item).WithMany()
+                .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         builder.Entity<InventoryPolicyRow>(e =>
         {
             e.HasNoKey();
@@ -492,6 +507,49 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(x => x.ProductName).HasMaxLength(200);
             e.Property(x => x.Unit).HasMaxLength(30);
             e.Property(x => x.SpcStatus).HasMaxLength(30);
+        });
+
+        builder.Entity<Machine>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.Property(x => x.Code).HasMaxLength(30);
+            e.Property(x => x.Name).HasMaxLength(150);
+            e.Property(x => x.Area).HasMaxLength(100);
+            e.Property(x => x.Note).HasMaxLength(500);
+        });
+
+        builder.Entity<MachineShiftLog>(e =>
+        {
+            e.HasIndex(x => new { x.MachineId, x.LogDate, x.Shift }).IsUnique();
+            e.HasIndex(x => x.LogDate);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.CreatedById).HasMaxLength(450);
+            e.HasOne(x => x.Machine).WithMany(x => x.ShiftLogs)
+                .HasForeignKey(x => x.MachineId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_MachineShiftLogs_Shift", "[Shift] BETWEEN 1 AND 3");
+                t.HasCheckConstraint("CK_MachineShiftLogs_Minutes", "[PlannedMinutes] BETWEEN 1 AND 480");
+                t.HasCheckConstraint("CK_MachineShiftLogs_Quantities",
+                    "[OutputQuantity] >= 0 AND [DefectQuantity] >= 0 AND [DefectQuantity] <= [OutputQuantity] AND [RatedOutputPerHour] > 0");
+            });
+        });
+
+        builder.Entity<MachineStop>(e =>
+        {
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.HasOne(x => x.MachineShiftLog).WithMany(x => x.Stops)
+                .HasForeignKey(x => x.MachineShiftLogId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint("CK_MachineStops_Minutes", "[Minutes] > 0"));
+        });
+
+        builder.Entity<MachineOeeMonthlyRow>(e =>
+        {
+            e.HasNoKey();
+            e.ToView("vw_MachineOeeMonthly");
+            e.Property(x => x.MachineCode).HasMaxLength(30);
+            e.Property(x => x.MachineName).HasMaxLength(150);
+            e.Property(x => x.Area).HasMaxLength(100);
         });
 
         // Tất cả số lượng/tiền tệ dùng DECIMAL(18,4), không dùng float.

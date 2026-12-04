@@ -1,6 +1,7 @@
 using System.Net;
 using CvErp.Domain.Entities;
 using CvErp.Domain.Enums;
+using CvErp.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -160,6 +161,126 @@ public sealed class ForecastTests : IntegrationTestBase
             Assert.Contains("Mã sản phẩm", content);
             Assert.Contains("Tháng", content);
             Assert.Contains("10000", content);
+        }
+        finally
+        {
+            using var scope = CreateScope();
+            var db = Db(scope);
+            var run = await db.ForecastRuns.FindAsync(runId);
+            if (run is not null)
+            {
+                db.ForecastRuns.Remove(run);
+                await db.SaveChangesAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ForecastReport_WithAccuracy_ShowsNaiveComparisonRollingAndCoverage()
+    {
+        // D048: lần chạy có bảng ForecastAccuracies → KPI WAPE, so với naive, rolling-origin, độ phủ 80%.
+        int runId;
+        var item = await CreateItemAsync(ItemType.FinishedGood);
+        var currentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        using (var scope = CreateScope())
+        {
+            var db = Db(scope);
+            var run = new ForecastRun
+            {
+                Model = "TEST-SARIMA-ACC",
+                TrainedAt = DateTime.UtcNow,
+                TrainFrom = currentMonth.AddMonths(-24),
+                TrainTo = currentMonth.AddDays(-1),
+                HorizonMonths = 2,
+                HoldoutMonths = 6,
+                Mae = 900m,
+                Mape = 2.6m,
+                Rmse = 1100m,
+                ProductCount = 1,
+                Wape = 2.5m,
+                NaiveWape = 5m,
+                Mase = 0.4m,
+                IntervalCoverage = 83.3333m,
+                RollingOrigins = 4,
+                RollingWapeMean = 3.1m,
+                RollingWapeMin = 2.2m,
+                RollingWapeMax = 4.4m,
+                NaiveRollingWapeMean = 5.6m
+            };
+            db.ForecastRuns.Add(run);
+            await db.SaveChangesAsync();
+            runId = run.Id;
+
+            db.ForecastResults.AddRange(Enumerable.Range(0, 2).Select(index => new ForecastResult
+            {
+                ForecastRunId = run.Id,
+                ItemId = item.Id,
+                ForecastMonth = currentMonth.AddMonths(index),
+                ForecastQuantity = 20_000m,
+                LowerBound = 18_000m,
+                UpperBound = 22_000m,
+                Mae = 900m,
+                Mape = 2.6m
+            }));
+            db.ForecastAccuracies.Add(new ForecastAccuracy
+            {
+                ForecastRunId = run.Id,
+                ItemId = item.Id,
+                Model = "TEST-SARIMA-ACC",
+                HoldoutMonths = 6,
+                Mae = 900m,
+                Mape = 2.6m,
+                Rmse = 1100m,
+                Wape = 2.5m,
+                Mase = 0.4m,
+                NaiveMape = 5.2m,
+                NaiveWape = 5m,
+                NaiveMase = 0.8m,
+                IntervalCoverage = 83.3333m,
+                RollingOrigins = 4,
+                RollingWapeMean = 3.1m,
+                RollingWapeMin = 2.2m,
+                RollingWapeMax = 4.4m,
+                NaiveRollingWapeMean = 5.6m,
+                LjungBoxPValue = 0.03m
+            });
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            using (var scope = CreateScope())
+            {
+                var data = await scope.ServiceProvider.GetRequiredService<ForecastService>().GetLatestAsync();
+                Assert.NotNull(data);
+                Assert.Equal(runId, data!.RunId);
+                Assert.True(data.HasAccuracy);
+                Assert.Equal(50m, data.WapeImprovementPct);
+                var accuracy = Assert.Single(data.Products).Accuracy;
+                Assert.NotNull(accuracy);
+                Assert.Equal(2.5m, accuracy!.Wape);
+                Assert.Equal(5m, accuracy.NaiveWape);
+                Assert.Equal(4, accuracy.RollingOrigins);
+                Assert.Equal(0.03m, accuracy.LjungBoxPValue);
+            }
+
+            using var client = await CreateLoggedInClientAsync("manager", "Manager@123");
+            var page = await client.GetAsync("/Reports/Forecast");
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            var html = WebUtility.HtmlDecode(await page.Content.ReadAsStringAsync());
+            Assert.Contains("WAPE backtest", html);
+            Assert.Contains("So với seasonal-naive", html);
+            Assert.Contains("−50%", html);
+            Assert.Contains("Rolling-origin WAPE", html);
+            Assert.Contains("Độ phủ khoảng 80%", html);
+            Assert.Contains("rolling-origin 4 cửa sổ", html);
+            Assert.DoesNotContain("MAPE backtest", html);
+
+            var csv = await client.GetAsync("/Reports/ExportForecast");
+            var content = await csv.Content.ReadAsStringAsync();
+            Assert.Contains("WAPE naive (%)", content);
+            Assert.Contains("Ljung-Box p", content);
+            Assert.Contains(";2,5;0,4;5;83,3333;4;3,1;2,2;4,4;0,03", content);
         }
         finally
         {

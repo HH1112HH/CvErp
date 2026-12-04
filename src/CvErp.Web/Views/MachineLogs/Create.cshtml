@@ -1,0 +1,136 @@
+@model MachineLogCreateViewModel
+@{
+    ViewData["Title"] = "Ghi nhật ký ca máy";
+    ViewData["Subtitle"] = "Nhập sản lượng, phế phẩm và các lần dừng máy của một ca.";
+    var reasons = MachineStopReasons.All
+        .Select(x => new SelectListItem(MachineStopReasons.Label(x), ((int)x).ToString()))
+        .ToList();
+}
+<div class="page-header">
+    <div><h2 class="page-title">Ghi nhật ký ca máy</h2></div>
+    <div class="toolbar"><a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Quay lại</a></div>
+</div>
+<form method="post" asp-action="Create" autocomplete="off" id="machineLogForm">
+    <div asp-validation-summary="All" class="alert alert-danger py-2 small" role="alert"></div>
+    <div class="form-section">
+        <div class="form-section-title"><i class="bi bi-clock-history"></i>Ca sản xuất</div>
+        <div class="row g-3">
+            <div class="col-md-5">
+                <label asp-for="MachineId" class="form-label required"></label>
+                <select asp-for="MachineId" asp-items="Model.Machines" class="form-select">
+                    <option value="0">— Chọn máy —</option>
+                </select>
+                <span asp-validation-for="MachineId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="LogDate" class="form-label required"></label>
+                <input asp-for="LogDate" type="date" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="Shift" class="form-label required"></label>
+                <select asp-for="Shift" class="form-select">
+                    <option value="1">Ca 1 (6h–14h)</option>
+                    <option value="2">Ca 2 (14h–22h)</option>
+                    <option value="3">Ca 3 (22h–6h)</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="PlannedMinutes" class="form-label required"></label>
+                <input asp-for="PlannedMinutes" type="number" min="1" max="480" class="form-control text-end" />
+                <span asp-validation-for="PlannedMinutes" class="text-danger small"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="OutputQuantity" class="form-label required"></label>
+                <input asp-for="OutputQuantity" type="number" step="0.01" min="0" class="form-control text-end" />
+                <span asp-validation-for="OutputQuantity" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="DefectQuantity" class="form-label"></label>
+                <input asp-for="DefectQuantity" type="number" step="0.01" min="0" class="form-control text-end" />
+                <span asp-validation-for="DefectQuantity" class="text-danger small"></span>
+            </div>
+            <div class="col-md-5">
+                <label asp-for="Note" class="form-label"></label>
+                <input asp-for="Note" class="form-control" />
+            </div>
+        </div>
+    </div>
+
+    <div class="form-section">
+        <div class="form-section-title"><i class="bi bi-pause-circle"></i>Dừng máy trong ca</div>
+        <p class="text-muted-sm mb-2">Bỏ trống số phút ở dòng không dùng. Tổng phút dừng không được vượt thời gian kế hoạch.</p>
+        <div class="table-responsive">
+            <table class="table-erp">
+                <thead>
+                    <tr><th style="width:30%">Nguyên nhân</th><th style="width:15%" class="text-end">Phút</th><th>Ghi chú</th></tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < Model.Stops.Count; i++)
+                    {
+                        <tr>
+                            <td>
+                                <select asp-for="Stops[i].Reason" class="form-select form-select-sm">
+                                    @foreach (var reason in reasons)
+                                    {
+                                        <option value="@reason.Value" selected="@(reason.Value == ((int)Model.Stops[i].Reason).ToString())">@reason.Text</option>
+                                    }
+                                </select>
+                            </td>
+                            <td><input asp-for="Stops[i].Minutes" type="number" min="0" max="480" class="form-control form-control-sm text-end" data-stop-minutes /></td>
+                            <td><input asp-for="Stops[i].Note" class="form-control form-control-sm" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="form-section">
+        <div class="form-section-title"><i class="bi bi-speedometer2"></i>Tính thử OEE</div>
+        <div class="detail-grid" style="grid-template-columns:repeat(5, minmax(0, 1fr));" id="oeePreview">
+            <div class="detail-item"><label>Thời gian chạy</label><div class="big" data-preview="run">—</div></div>
+            <div class="detail-item"><label>Availability</label><div class="big" data-preview="a">—</div></div>
+            <div class="detail-item"><label>Performance</label><div class="big" data-preview="p">—</div></div>
+            <div class="detail-item"><label>Quality</label><div class="big" data-preview="q">—</div></div>
+            <div class="detail-item"><label>OEE</label><div class="big" data-preview="oee">—</div></div>
+        </div>
+        <div class="form-text">Performance &gt; @((OeeMath.MaxPlausiblePerformance * 100).ToString("0"))% công suất lý tưởng sẽ bị chặn khi lưu (thường do nhập sai).</div>
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Lưu nhật ký ca</button>
+        <a class="btn btn-light" asp-action="Index">Hủy</a>
+    </div>
+</form>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const rates = @Html.Raw(JsonSerializer.Serialize(Model.MachineRates.ToDictionary(x => x.Key.ToString(), x => x.Value)));
+            const form = document.getElementById('machineLogForm');
+            const value = (id) => Number(document.getElementById(id)?.value || 0);
+            const show = (key, text) => { form.querySelector(`[data-preview="${key}"]`).textContent = text; };
+            const pct = (x) => `${(x * 100).toFixed(1).replace('.', ',')}%`;
+            const update = () => {
+                const planned = value('PlannedMinutes');
+                const stops = [...form.querySelectorAll('[data-stop-minutes]')].reduce((sum, input) => sum + Number(input.value || 0), 0);
+                const run = Math.max(0, planned - stops);
+                const rate = rates[document.getElementById('MachineId').value] || 0;
+                const output = value('OutputQuantity');
+                const defect = value('DefectQuantity');
+                const ideal = run / 60 * rate;
+                const a = planned > 0 ? run / planned : 0;
+                const p = ideal > 0 ? output / ideal : 0;
+                const q = output > 0 ? (output - defect) / output : 0;
+                show('run', `${run} phút`);
+                show('a', pct(a));
+                show('p', rate > 0 ? pct(p) : '—');
+                show('q', output > 0 ? pct(q) : '—');
+                show('oee', rate > 0 && output > 0 ? pct(a * p * q) : '—');
+            };
+            form.addEventListener('input', update);
+            form.addEventListener('change', update);
+            update();
+        })();
+    </script>
+}

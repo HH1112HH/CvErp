@@ -2,9 +2,11 @@
 """3.1 - Du bao san luong thang bang SARIMA va ghi ket qua vao SQL Server.
 
 Mac dinh doc 24 thang lich su tu view vw_OutputMonthly, backtest holdout 6
-thang de tinh MAE/MAPE/RMSE, fit lai toan bo chuoi va du bao 6 thang tiep
-theo cho tung san pham. Ket qua duoc ghi vao ForecastRuns/ForecastResults de
-Power BI doc qua view vw_ForecastMonthly.
+thang de tinh MAE/MAPE/RMSE/WAPE/MASE, so voi baseline seasonal-naive cung
+holdout, do ty le thuc te nam trong khoang 80%, rolling-origin backtest nhieu
+cua so va Ljung-Box phan du (D048); fit lai toan bo chuoi va du bao 6 thang
+tiep theo cho tung san pham. Ket qua ghi vao ForecastRuns/ForecastResults/
+ForecastAccuracies; Power BI doc qua view vw_ForecastMonthly.
 
 Vi du:
     python analytics/forecast.py --server ".\\SQLEXPRESS" --database CvErp
@@ -25,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from statsmodels.stats.diagnostic import acorr_ljungbox
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
 warnings.filterwarnings("ignore")
@@ -33,6 +36,10 @@ MODEL_NAME = "SARIMA(0,1,1)(0,1,1,12)+Tết"
 NAIVE_NAME = "SeasonalNaive+Tết"
 DEFAULT_HISTORY_MONTHS = 24
 MIN_SARIMA_MONTHS = 18
+MIN_ROLLING_HORIZON = 3
+SEASON = 12
+SARIMA_BURN_IN = 1 + SEASON  # d + D·s quan sát đầu không có phần dư ý nghĩa
+INTERVAL_ALPHA = 0.2  # khoảng tin cậy 80%
 TET_LOST_WORKING_DAYS = 5
 POST_TET_FACTOR = 0.97
 
@@ -69,20 +76,78 @@ class ProductSeries:
 
 
 @dataclass
+class Backcast:
+    """Dự báo cho một cửa sổ kiểm định, đã áp lại hệ số Tết (thang gốc)."""
+    model: str
+    mean: np.ndarray
+    lower: np.ndarray
+    upper: np.ndarray
+
+
+@dataclass
+class RollingWindow:
+    """Một origin của rolling-origin backtest: tổng sai số tuyệt đối và tổng thực tế."""
+    train_months: int
+    steps: int
+    abs_error: float
+    naive_abs_error: float
+    actual_total: float
+
+
+@dataclass
+class Accuracy:
+    """Độ chính xác backtest của một sản phẩm (D048)."""
+    model: str
+    holdout: int
+    mae: float
+    mape: float
+    rmse: float
+    wape: float
+    mase: float | None
+    naive_mape: float
+    naive_wape: float
+    naive_mase: float | None
+    coverage: float
+    abs_error: float
+    naive_abs_error: float
+    actual_total: float
+    inside_count: int
+    rolling: list[RollingWindow]
+
+    @property
+    def rolling_wapes(self) -> list[float]:
+        return [window_wape(window.abs_error, window.actual_total) for window in self.rolling]
+
+
+@dataclass
 class ProductForecast:
     item_id: int | None
     code: str
     name: str
     unit: str
-    mae: float
-    mape: float
-    rmse: float
-    holdout: int
+    accuracy: Accuracy
     months: list[dt.date]
     quantities: list[float]
     lowers: list[float]
     uppers: list[float]
     model: str
+    ljung_box_p: float | None
+
+    @property
+    def mae(self) -> float:
+        return self.accuracy.mae
+
+    @property
+    def mape(self) -> float:
+        return self.accuracy.mape
+
+    @property
+    def rmse(self) -> float:
+        return self.accuracy.rmse
+
+    @property
+    def holdout(self) -> int:
+        return self.accuracy.holdout
 
 
 def parse_args() -> argparse.Namespace:
@@ -225,80 +290,248 @@ def forecast_product(product: ProductSeries, horizon: int, holdout: int, as_of: 
     series = product.series
     adjusted, factors = tet_adjusted(series)
     used_holdout = max(1, min(holdout, len(series) - 13))
-    train, test = adjusted[:-used_holdout], adjusted[-used_holdout:]
-    test_factors = factors.iloc[-used_holdout:].to_numpy(dtype=float)
-
-    backtest_model = MODEL_NAME
-    try:
-        if len(train) < MIN_SARIMA_MONTHS:
-            raise ValueError("not enough training months for SARIMA")
-        fitted = fit_sarima(train)
-        backcast_adjusted = np.clip(np.asarray(fitted.forecast(used_holdout), dtype=float), 0, None)
-        backcast = np.clip(backcast_adjusted * test_factors, 0, None)
-        backtest_model = MODEL_NAME
-    except Exception:
-        backcast = np.clip(seasonal_naive(train, used_holdout) * test_factors, 0, None)
-        backtest_model = NAIVE_NAME
-
-    actual = series.iloc[-used_holdout:].to_numpy(dtype=float)
-    errors = actual - backcast
-    mae = float(np.mean(np.abs(errors)))
-    rmse = float(np.sqrt(np.mean(errors ** 2)))
-    nonzero = actual != 0
-    mape = float(np.mean(np.abs(errors[nonzero] / actual[nonzero])) * 100) if nonzero.any() else 0.0
+    accuracy = evaluate_holdout(series, adjusted, factors, used_holdout)
+    accuracy.rolling = rolling_backtest(series, adjusted, factors, used_holdout)
 
     months = [add_months(as_of, index) for index in range(horizon)]
     future_factors = np.asarray([tet_factor(month) for month in months], dtype=float)
-
+    ljung_box_p = None
     forecast_model = MODEL_NAME
     try:
-        if backtest_model == NAIVE_NAME:
+        if accuracy.model == NAIVE_NAME:
             raise ValueError("fallback model")
         fitted_full = fit_sarima(adjusted)
         stats = fitted_full.get_forecast(horizon)
         adjusted_mean = np.clip(np.asarray(stats.predicted_mean, dtype=float), 0, None)
-        interval = np.asarray(stats.conf_int(alpha=0.2), dtype=float)
+        interval = np.asarray(stats.conf_int(alpha=INTERVAL_ALPHA), dtype=float)
         mean = np.clip(adjusted_mean * future_factors, 0, None)
         lower = np.clip(interval[:, 0] * future_factors, 0, None)
         upper = np.clip(interval[:, 1] * future_factors, 0, None)
+        ljung_box_p = ljung_box_pvalue(np.asarray(fitted_full.resid, dtype=float)[SARIMA_BURN_IN:])
     except Exception:
         mean = np.clip(seasonal_naive(adjusted, horizon) * future_factors, 0, None)
         lower = np.clip(mean * 0.8, 0, None)
         upper = mean * 1.2
         forecast_model = NAIVE_NAME
 
-    model_name = forecast_model if forecast_model == backtest_model else f"{backtest_model}->{forecast_model}"
+    model_name = forecast_model if forecast_model == accuracy.model else f"{accuracy.model}->{forecast_model}"
     return ProductForecast(
-        product.item_id, product.code, product.name, product.unit,
-        round(mae, 4), round(mape, 4), round(rmse, 4), used_holdout,
+        product.item_id, product.code, product.name, product.unit, accuracy,
         months,
         [round(float(value), 4) for value in mean],
         [round(float(value), 4) for value in lower],
         [round(float(value), 4) for value in upper],
         model_name,
+        None if ljung_box_p is None else round(ljung_box_p, 4),
     )
+
+
+def backcast(train_adjusted: pd.Series, factors: np.ndarray, steps: int) -> Backcast:
+    """SARIMA trên chuỗi đã tách Tết, kèm khoảng 80%; thiếu dữ liệu hoặc lỗi thì dùng naive ±20%."""
+    try:
+        if len(train_adjusted) < MIN_SARIMA_MONTHS:
+            raise ValueError("not enough training months for SARIMA")
+        stats = fit_sarima(train_adjusted).get_forecast(steps)
+        mean = np.clip(np.asarray(stats.predicted_mean, dtype=float), 0, None) * factors
+        interval = np.asarray(stats.conf_int(alpha=INTERVAL_ALPHA), dtype=float)
+        return Backcast(MODEL_NAME, np.clip(mean, 0, None),
+                        np.clip(interval[:, 0] * factors, 0, None),
+                        np.clip(interval[:, 1] * factors, 0, None))
+    except Exception:
+        mean = np.clip(seasonal_naive(train_adjusted, steps) * factors, 0, None)
+        return Backcast(NAIVE_NAME, mean, mean * 0.8, mean * 1.2)
+
+
+def naive_backcast(train_adjusted: pd.Series, factors: np.ndarray, steps: int) -> np.ndarray:
+    """Baseline seasonal-naive thuần (y cùng tháng năm trước, không drift), cùng hiệu chỉnh Tết."""
+    return np.clip(seasonal_naive(train_adjusted, steps, drift=0.0) * factors, 0, None)
+
+
+def evaluate_holdout(series: pd.Series, adjusted: pd.Series, factors: pd.Series, steps: int) -> Accuracy:
+    train_raw = series.iloc[:-steps]
+    test_factors = factors.iloc[-steps:].to_numpy(dtype=float)
+    actual = series.iloc[-steps:].to_numpy(dtype=float)
+    model = backcast(adjusted.iloc[:-steps], test_factors, steps)
+    naive = naive_backcast(adjusted.iloc[:-steps], test_factors, steps)
+
+    errors = actual - model.mean
+    inside = (actual >= model.lower) & (actual <= model.upper)
+    model_mase = mase(actual, model.mean, train_raw)
+    naive_mase = mase(actual, naive, train_raw)
+    return Accuracy(
+        model=model.model,
+        holdout=steps,
+        mae=round(float(np.mean(np.abs(errors))), 4),
+        mape=round(mape(actual, model.mean), 4),
+        rmse=round(float(np.sqrt(np.mean(errors ** 2))), 4),
+        wape=round(wape(actual, model.mean), 4),
+        mase=None if model_mase is None else round(model_mase, 4),
+        naive_mape=round(mape(actual, naive), 4),
+        naive_wape=round(wape(actual, naive), 4),
+        naive_mase=None if naive_mase is None else round(naive_mase, 4),
+        coverage=round(interval_coverage(actual, model.lower, model.upper), 4),
+        abs_error=float(np.sum(np.abs(errors))),
+        naive_abs_error=float(np.sum(np.abs(actual - naive))),
+        actual_total=float(np.sum(np.abs(actual))),
+        inside_count=int(np.sum(inside)),
+        rolling=[],
+    )
+
+
+def rolling_backtest(series: pd.Series, adjusted: pd.Series, factors: pd.Series,
+                     horizon: int) -> list[RollingWindow]:
+    """Rolling-origin (cửa sổ mở rộng): mỗi origin fit lại trên dữ liệu đến origin rồi dự báo tiếp."""
+    windows = []
+    for train_months, steps in rolling_origin_windows(len(series), horizon):
+        window_factors = factors.iloc[train_months:train_months + steps].to_numpy(dtype=float)
+        actual = series.iloc[train_months:train_months + steps].to_numpy(dtype=float)
+        model = backcast(adjusted.iloc[:train_months], window_factors, steps)
+        naive = naive_backcast(adjusted.iloc[:train_months], window_factors, steps)
+        windows.append(RollingWindow(
+            train_months, steps,
+            float(np.sum(np.abs(actual - model.mean))),
+            float(np.sum(np.abs(actual - naive))),
+            float(np.sum(np.abs(actual))),
+        ))
+    return windows
+
+
+def rolling_origin_windows(length: int, horizon: int, min_train: int = MIN_SARIMA_MONTHS,
+                           min_horizon: int = MIN_ROLLING_HORIZON) -> list[tuple[int, int]]:
+    """(số tháng huấn luyện, số tháng kiểm định) cho từng origin; origin cuối còn ≥ min_horizon tháng."""
+    return [(train, min(horizon, length - train)) for train in range(min_train, length - min_horizon + 1)]
+
+
+def mape(actual: np.ndarray, forecast: np.ndarray) -> float:
+    nonzero = actual != 0
+    if not nonzero.any():
+        return 0.0
+    return float(np.mean(np.abs((actual[nonzero] - forecast[nonzero]) / actual[nonzero])) * 100)
+
+
+def wape(actual: np.ndarray, forecast: np.ndarray) -> float:
+    """Sai số tuyệt đối có trọng số theo sản lượng: Σ|A − F| / Σ|A| (%)."""
+    return window_wape(float(np.sum(np.abs(actual - forecast))), float(np.sum(np.abs(actual))))
+
+
+def window_wape(abs_error: float, actual_total: float) -> float:
+    return abs_error / actual_total * 100 if actual_total > 0 else 0.0
+
+
+def mase(actual: np.ndarray, forecast: np.ndarray, train: pd.Series, season: int = SEASON) -> float | None:
+    """MAE chia cho MAE in-sample của seasonal-naive (lag 12); < 1 nghĩa là tốt hơn naive."""
+    values = train.to_numpy(dtype=float)
+    if len(values) <= season:
+        return None
+    scale = float(np.mean(np.abs(values[season:] - values[:-season])))
+    if scale <= 0:
+        return None
+    return float(np.mean(np.abs(actual - forecast)) / scale)
+
+
+def interval_coverage(actual: np.ndarray, lower: np.ndarray, upper: np.ndarray) -> float:
+    """Tỷ lệ (%) giá trị thực tế nằm trong khoảng dự báo."""
+    if len(actual) == 0:
+        return 0.0
+    return float(np.mean((actual >= lower) & (actual <= upper)) * 100)
+
+
+def ljung_box_pvalue(residuals: np.ndarray) -> float | None:
+    """p-value Ljung-Box của phần dư; p < 0,05 gợi ý phần dư còn tự tương quan."""
+    residuals = residuals[np.isfinite(residuals)]
+    if len(residuals) < 6:
+        return None
+    lags = max(1, min(6, len(residuals) // 2))
+    try:
+        value = float(acorr_ljungbox(residuals, lags=[lags], return_df=True)["lb_pvalue"].iloc[0])
+    except Exception:  # chẩn đoán lỗi không được làm hỏng dự báo SARIMA đã fit
+        return None
+    return value if math.isfinite(value) else None
 
 
 def fit_sarima(series: pd.Series):
     model = SARIMAX(
         series,
         order=(0, 1, 1),
-        seasonal_order=(0, 1, 1, 12),
+        seasonal_order=(0, 1, 1, SEASON),
         enforce_stationarity=False,
         enforce_invertibility=False,
     )
     return model.fit(disp=False, maxiter=200)
 
 
-def seasonal_naive(series: pd.Series, horizon: int) -> np.ndarray:
-    season = 12
-    last_year = series.iloc[-season:].to_numpy(dtype=float)
+def seasonal_naive(series: pd.Series, horizon: int, drift: float = 0.005) -> np.ndarray:
+    last_year = series.iloc[-SEASON:].to_numpy(dtype=float)
     values = []
     for index in range(horizon):
         base = last_year[index % len(last_year)]
-        growth = 1.0 + 0.005 * (index + 1)
+        growth = 1.0 + drift * (index + 1)
         values.append(max(0.0, base * growth))
     return np.asarray(values, dtype=float)
+
+
+@dataclass
+class RunSummary:
+    """Chỉ số cấp lần chạy. MAE/MAPE/RMSE giữ trung bình cộng như trước; WAPE, độ phủ và
+    rolling-origin gộp có trọng số theo sản lượng thực tế trên mọi sản phẩm (D048)."""
+    mae: float
+    mape: float
+    rmse: float
+    wape: float
+    naive_wape: float
+    mase: float | None
+    coverage: float
+    rolling_origins: int
+    rolling_mean: float | None
+    rolling_min: float | None
+    rolling_max: float | None
+    naive_rolling_mean: float | None
+
+
+def summarize(forecasts: list[ProductForecast]) -> RunSummary:
+    accuracies = [forecast.accuracy for forecast in forecasts]
+    actual_total = sum(item.actual_total for item in accuracies)
+    points = sum(item.holdout for item in accuracies)
+    mases = [item.mase for item in accuracies if item.mase is not None]
+
+    pooled: dict[tuple[int, int], list[float]] = {}
+    for item in accuracies:
+        for window in item.rolling:
+            totals = pooled.setdefault((window.train_months, window.steps), [0.0, 0.0, 0.0])
+            totals[0] += window.abs_error
+            totals[1] += window.naive_abs_error
+            totals[2] += window.actual_total
+    rolling = [window_wape(abs_error, actual) for abs_error, _, actual in pooled.values()]
+    naive_rolling = [window_wape(naive_error, actual) for _, naive_error, actual in pooled.values()]
+
+    return RunSummary(
+        mae=round(float(np.mean([item.mae for item in accuracies])), 4),
+        mape=round(float(np.mean([item.mape for item in accuracies])), 4),
+        rmse=round(float(np.mean([item.rmse for item in accuracies])), 4),
+        wape=round(window_wape(sum(item.abs_error for item in accuracies), actual_total), 4),
+        naive_wape=round(window_wape(sum(item.naive_abs_error for item in accuracies), actual_total), 4),
+        mase=round(float(np.mean(mases)), 4) if mases else None,
+        coverage=round(sum(item.inside_count for item in accuracies) / points * 100, 4) if points else 0.0,
+        rolling_origins=len(pooled),
+        rolling_mean=round(float(np.mean(rolling)), 4) if rolling else None,
+        rolling_min=round(float(np.min(rolling)), 4) if rolling else None,
+        rolling_max=round(float(np.max(rolling)), 4) if rolling else None,
+        naive_rolling_mean=round(float(np.mean(naive_rolling)), 4) if naive_rolling else None,
+    )
+
+
+def rolling_stats(accuracy: Accuracy) -> tuple[float | None, float | None, float | None, float | None]:
+    """(trung bình, nhỏ nhất, lớn nhất) WAPE theo origin của SARIMA, và trung bình WAPE naive."""
+    wapes = accuracy.rolling_wapes
+    if not wapes:
+        return None, None, None, None
+    naive = [window_wape(window.naive_abs_error, window.actual_total) for window in accuracy.rolling]
+    return (round(float(np.mean(wapes)), 4), round(float(np.min(wapes)), 4),
+            round(float(np.max(wapes)), 4), round(float(np.mean(naive)), 4))
+
+
+def fmt(value: float | None) -> str:
+    return "" if value is None else f"{value:.4f}"
 
 
 def write_csv(path: Path, forecasts: list[ProductForecast]) -> None:
@@ -308,8 +541,12 @@ def write_csv(path: Path, forecasts: list[ProductForecast]) -> None:
         writer.writerow([
             "Model", "ProductCode", "ProductName", "ForecastMonth",
             "ForecastQuantity", "LowerBound", "UpperBound", "Mae", "Mape",
+            "Wape", "Mase", "NaiveMape", "NaiveWape", "Coverage80", "RollingOrigins",
+            "RollingWapeMean", "RollingWapeMin", "RollingWapeMax", "LjungBoxP",
         ])
         for forecast in forecasts:
+            accuracy = forecast.accuracy
+            rolling_mean, rolling_min, rolling_max, _ = rolling_stats(accuracy)
             for index, month in enumerate(forecast.months):
                 writer.writerow([
                     forecast.model, forecast.code, forecast.name, month.isoformat(),
@@ -317,6 +554,9 @@ def write_csv(path: Path, forecasts: list[ProductForecast]) -> None:
                     f"{forecast.lowers[index]:.4f}",
                     f"{forecast.uppers[index]:.4f}",
                     f"{forecast.mae:.4f}", f"{forecast.mape:.4f}",
+                    f"{accuracy.wape:.4f}", fmt(accuracy.mase), f"{accuracy.naive_mape:.4f}",
+                    f"{accuracy.naive_wape:.4f}", f"{accuracy.coverage:.4f}", len(accuracy.rolling),
+                    fmt(rolling_mean), fmt(rolling_min), fmt(rolling_max), fmt(forecast.ljung_box_p),
                 ])
 
 
@@ -332,16 +572,15 @@ def write_database(connection, forecasts: list[ProductForecast], args: argparse.
         if any(not math.isfinite(value) for value in values):
             raise SystemExit(f"Gia tri du bao khong hop le (NaN/Inf) cho {forecast.code}.")
     holdout_used = max(forecast.holdout for forecast in forecasts)
-    mae = round(float(np.mean([forecast.mae for forecast in forecasts])), 4)
-    mape = round(float(np.mean([forecast.mape for forecast in forecasts])), 4)
-    rmse = round(float(np.mean([forecast.rmse for forecast in forecasts])), 4)
+    summary = summarize(forecasts)
     models = {forecast.model for forecast in forecasts}
     model = models.pop() if len(models) == 1 else "Mixed(SARIMA/Naive)"
     note = (
-        f"Backtest {holdout_used} tháng; dự báo {args.horizon} tháng; lịch sử {args.history} tháng. "
+        f"Backtest {holdout_used} tháng + rolling-origin {summary.rolling_origins} cửa sổ; "
+        f"dự báo {args.horizon} tháng; lịch sử {args.history} tháng. "
         f"Hiệu chỉnh Tết: giảm {TET_LOST_WORKING_DAYS} ngày công đúng tháng Tết, "
         f"tháng sau Tết {POST_TET_FACTOR:.2f}. "
-        f"MAE/MAPE/RMSE = trung bình cộng trên {len(forecasts)} sản phẩm (không trọng số)."
+        f"MAE/MAPE/RMSE = trung bình cộng {len(forecasts)} sản phẩm; WAPE/độ phủ gộp theo sản lượng."
     )
 
     cursor = connection.cursor()
@@ -349,12 +588,16 @@ def write_database(connection, forecasts: list[ProductForecast], args: argparse.
         """
         INSERT INTO dbo.ForecastRuns
             (Model, TrainedAt, TrainFrom, TrainTo, HorizonMonths, HoldoutMonths,
-             Mae, Mape, Rmse, ProductCount, Note)
+             Mae, Mape, Rmse, ProductCount, Note,
+             Wape, NaiveWape, Mase, IntervalCoverage, RollingOrigins,
+             RollingWapeMean, RollingWapeMin, RollingWapeMax, NaiveRollingWapeMean)
         OUTPUT INSERTED.Id
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         model, dt.datetime.now(dt.timezone.utc).replace(tzinfo=None), train_from, train_to,
-        args.horizon, holdout_used, mae, mape, rmse, len(forecasts), note,
+        args.horizon, holdout_used, summary.mae, summary.mape, summary.rmse, len(forecasts), note,
+        summary.wape, summary.naive_wape, summary.mase, summary.coverage, summary.rolling_origins,
+        summary.rolling_mean, summary.rolling_min, summary.rolling_max, summary.naive_rolling_mean,
     )
     run_id = int(cursor.fetchone()[0])
 
@@ -372,6 +615,26 @@ def write_database(connection, forecasts: list[ProductForecast], args: argparse.
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         rows,
+    )
+    accuracy_rows = []
+    for forecast in forecasts:
+        accuracy = forecast.accuracy
+        rolling_mean, rolling_min, rolling_max, naive_rolling_mean = rolling_stats(accuracy)
+        accuracy_rows.append((
+            run_id, forecast.item_id, accuracy.model, accuracy.holdout, accuracy.mae, accuracy.mape,
+            accuracy.rmse, accuracy.wape, accuracy.mase, accuracy.naive_mape, accuracy.naive_wape,
+            accuracy.naive_mase, accuracy.coverage, len(accuracy.rolling), rolling_mean, rolling_min,
+            rolling_max, naive_rolling_mean, forecast.ljung_box_p,
+        ))
+    cursor.executemany(
+        """
+        INSERT INTO dbo.ForecastAccuracies
+            (ForecastRunId, ItemId, Model, HoldoutMonths, Mae, Mape, Rmse, Wape, Mase,
+             NaiveMape, NaiveWape, NaiveMase, IntervalCoverage, RollingOrigins,
+             RollingWapeMean, RollingWapeMin, RollingWapeMax, NaiveRollingWapeMean, LjungBoxPValue)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        accuracy_rows,
     )
     # Giữ 20 lần chạy gần nhất để bảng không phình vô hạn.
     cursor.execute(
@@ -417,11 +680,18 @@ def main() -> int:
         forecasts.append(result)
         print(
             f"  {result.code:<10} {result.model:<24} MAPE {result.mape:6.2f}%  "
-            f"MAE {result.mae:>10,.0f}  du bao {result.quantities[0]:,.0f} kg ({result.months[0]:%m/%Y})"
+            f"WAPE {result.accuracy.wape:5.2f}% (naive {result.accuracy.naive_wape:5.2f}%)  "
+            f"phu 80% {result.accuracy.coverage:5.1f}%  du bao {result.quantities[0]:,.0f} kg ({result.months[0]:%m/%Y})"
         )
 
     write_csv(output, forecasts)
     print(f"Da ghi CSV: {output} ({len(forecasts) * args.horizon} dong)")
+    summary = summarize(forecasts)
+    print(
+        f"Tong hop: WAPE {summary.wape:.2f}% vs naive {summary.naive_wape:.2f}%; "
+        f"phu khoang 80% {summary.coverage:.1f}%; rolling-origin {summary.rolling_origins} cua so "
+        f"WAPE {fmt(summary.rolling_mean)} ({fmt(summary.rolling_min)}-{fmt(summary.rolling_max)})"
+    )
 
     if connection is not None and not args.no_db:
         # Mọi chuỗi đều kết thúc ở tháng liền trước as_of; chuỗi bắt đầu sớm nhất quyết định TrainFrom.
@@ -434,7 +704,7 @@ def main() -> int:
             connection.rollback()
             raise SystemExit(
                 "Khong ghi duoc database. Hay chay ung dung mot lan de migrate "
-                f"ForecastRuns/ForecastResults, sau do thu lai. Chi tiet: {error}"
+                f"ForecastRuns/ForecastResults/ForecastAccuracies, sau do thu lai. Chi tiet: {error}"
             ) from error
         print(f"Da ghi database: ForecastRun #{run_id}, {len(forecasts)} san pham x {args.horizon} thang.")
         connection.close()

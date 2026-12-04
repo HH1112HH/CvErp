@@ -985,5 +985,110 @@ FROM Limits x
 JOIN dbo.Items i ON i.Id = x.ItemId;
 GO
 
-PRINT N'Đã tạo 14 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly, vw_ForecastMonthly, vw_InventoryAbcXyz, vw_QualityLotSpc';
+/* ============================================================
+   15. OEE thiết bị theo máy × tháng × ca (3.4, D049)
+   - Nguồn: nhật ký ca MachineShiftLogs + MachineStops (phút dừng theo nguyên nhân)
+   - Run = kế hoạch − dừng; lý tưởng = Run/60 × công suất định mức (bản chụp lúc ghi)
+   - Availability = Run/kế hoạch; Performance = sản lượng/lý tưởng;
+     Quality = (sản lượng − phế phẩm)/sản lượng; OEE = A × P × Q
+   - Cột tổng để gộp tiếp (cộng tổng rồi mới chia), cột % để xem nhanh trong Power BI
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_MachineOeeMonthly
+AS
+WITH StopTotals AS (
+    SELECT
+        s.MachineShiftLogId,
+        SUM(s.Minutes) AS StopMinutes,
+        SUM(CASE WHEN s.Reason = 1 THEN s.Minutes ELSE 0 END) AS BreakdownMinutes,
+        SUM(CASE WHEN s.Reason = 2 THEN s.Minutes ELSE 0 END) AS ChangeoverMinutes,
+        SUM(CASE WHEN s.Reason = 3 THEN s.Minutes ELSE 0 END) AS MaterialShortageMinutes,
+        SUM(CASE WHEN s.Reason = 4 THEN s.Minutes ELSE 0 END) AS PowerOutageMinutes,
+        SUM(CASE WHEN s.Reason = 5 THEN s.Minutes ELSE 0 END) AS CleaningMinutes,
+        SUM(CASE WHEN s.Reason NOT IN (1, 2, 3, 4, 5) THEN s.Minutes ELSE 0 END) AS OtherMinutes
+    FROM dbo.MachineStops s
+    GROUP BY s.MachineShiftLogId
+),
+Shifts AS (
+    SELECT
+        l.MachineId,
+        DATEFROMPARTS(YEAR(l.LogDate), MONTH(l.LogDate), 1) AS MonthStart,
+        l.Shift,
+        l.PlannedMinutes,
+        ISNULL(st.StopMinutes, 0) AS StopMinutes,
+        ISNULL(st.BreakdownMinutes, 0) AS BreakdownMinutes,
+        ISNULL(st.ChangeoverMinutes, 0) AS ChangeoverMinutes,
+        ISNULL(st.MaterialShortageMinutes, 0) AS MaterialShortageMinutes,
+        ISNULL(st.PowerOutageMinutes, 0) AS PowerOutageMinutes,
+        ISNULL(st.CleaningMinutes, 0) AS CleaningMinutes,
+        ISNULL(st.OtherMinutes, 0) AS OtherMinutes,
+        l.OutputQuantity,
+        l.DefectQuantity,
+        CAST(CASE WHEN l.PlannedMinutes > ISNULL(st.StopMinutes, 0)
+                  THEN l.PlannedMinutes - ISNULL(st.StopMinutes, 0) ELSE 0 END AS decimal(18, 4))
+            / 60 * l.RatedOutputPerHour AS IdealOutputQuantity
+    FROM dbo.MachineShiftLogs l
+    LEFT JOIN StopTotals st ON st.MachineShiftLogId = l.Id
+),
+Monthly AS (
+    SELECT
+        MachineId, MonthStart, Shift,
+        COUNT(*) AS ShiftCount,
+        SUM(PlannedMinutes) AS PlannedMinutes,
+        SUM(StopMinutes) AS StopMinutes,
+        SUM(BreakdownMinutes) AS BreakdownMinutes,
+        SUM(ChangeoverMinutes) AS ChangeoverMinutes,
+        SUM(MaterialShortageMinutes) AS MaterialShortageMinutes,
+        SUM(PowerOutageMinutes) AS PowerOutageMinutes,
+        SUM(CleaningMinutes) AS CleaningMinutes,
+        SUM(OtherMinutes) AS OtherMinutes,
+        SUM(OutputQuantity) AS OutputQuantity,
+        SUM(DefectQuantity) AS DefectQuantity,
+        SUM(IdealOutputQuantity) AS IdealOutputQuantity
+    FROM Shifts
+    GROUP BY MachineId, MonthStart, Shift
+),
+Rates AS (
+    SELECT
+        mo.*,
+        CASE WHEN mo.PlannedMinutes > mo.StopMinutes THEN mo.PlannedMinutes - mo.StopMinutes ELSE 0 END AS RunMinutes,
+        CAST(CASE WHEN mo.PlannedMinutes > 0
+                  THEN CAST(CASE WHEN mo.PlannedMinutes > mo.StopMinutes THEN mo.PlannedMinutes - mo.StopMinutes ELSE 0 END AS decimal(18, 6))
+                       / mo.PlannedMinutes
+                  ELSE 0 END AS decimal(18, 6)) AS A,
+        CAST(CASE WHEN mo.IdealOutputQuantity > 0 THEN mo.OutputQuantity / mo.IdealOutputQuantity ELSE 0 END AS decimal(18, 6)) AS P,
+        CAST(CASE WHEN mo.OutputQuantity > 0 THEN (mo.OutputQuantity - mo.DefectQuantity) / mo.OutputQuantity ELSE 0 END AS decimal(18, 6)) AS Q
+    FROM Monthly mo
+)
+SELECT
+    m.Id AS MachineId,
+    m.Code AS MachineCode,
+    m.Name AS MachineName,
+    m.Area,
+    r.MonthStart,
+    YEAR(r.MonthStart) AS [Year],
+    MONTH(r.MonthStart) AS [Month],
+    r.Shift,
+    r.ShiftCount,
+    r.PlannedMinutes,
+    r.StopMinutes,
+    r.RunMinutes,
+    r.BreakdownMinutes,
+    r.ChangeoverMinutes,
+    r.MaterialShortageMinutes,
+    r.PowerOutageMinutes,
+    r.CleaningMinutes,
+    r.OtherMinutes,
+    CAST(r.OutputQuantity AS decimal(18, 4)) AS OutputQuantity,
+    CAST(r.DefectQuantity AS decimal(18, 4)) AS DefectQuantity,
+    CAST(r.OutputQuantity - r.DefectQuantity AS decimal(18, 4)) AS GoodQuantity,
+    CAST(r.IdealOutputQuantity AS decimal(18, 4)) AS IdealOutputQuantity,
+    CAST(r.A * 100 AS decimal(18, 4)) AS AvailabilityPct,
+    CAST(r.P * 100 AS decimal(18, 4)) AS PerformancePct,
+    CAST(r.Q * 100 AS decimal(18, 4)) AS QualityPct,
+    CAST(r.A * r.P * r.Q * 100 AS decimal(18, 4)) AS OeePct
+FROM Rates r
+JOIN dbo.Machines m ON m.Id = r.MachineId;
+GO
+
+PRINT N'Đã tạo 15 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly, vw_ForecastMonthly, vw_InventoryAbcXyz, vw_QualityLotSpc, vw_MachineOeeMonthly';
 GO

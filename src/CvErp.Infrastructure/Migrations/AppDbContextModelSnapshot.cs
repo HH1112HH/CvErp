@@ -581,6 +581,97 @@ namespace CvErp.Infrastructure.Migrations
                     b.ToTable("DocumentTemplates");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.ForecastAccuracy", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ForecastRunId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("HoldoutMonths")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("IntervalCoverage")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("LjungBoxPValue")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Mae")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Mape")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("Mase")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<decimal>("NaiveMape")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("NaiveMase")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("NaiveRollingWapeMean")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("NaiveWape")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Rmse")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("RollingOrigins")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("RollingWapeMax")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("RollingWapeMean")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("RollingWapeMin")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Wape")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("ForecastRunId", "ItemId")
+                        .IsUnique();
+
+                    b.ToTable("ForecastAccuracies");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.ForecastResult", b =>
                 {
                     b.Property<int>("Id")
@@ -644,6 +735,10 @@ namespace CvErp.Infrastructure.Migrations
                     b.Property<int>("HorizonMonths")
                         .HasColumnType("int");
 
+                    b.Property<decimal?>("IntervalCoverage")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<decimal>("Mae")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
@@ -652,10 +747,22 @@ namespace CvErp.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<decimal?>("Mase")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<string>("Model")
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
+
+                    b.Property<decimal?>("NaiveRollingWapeMean")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("NaiveWape")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<string>("Note")
                         .HasMaxLength(500)
@@ -668,6 +775,21 @@ namespace CvErp.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<int?>("RollingOrigins")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("RollingWapeMax")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("RollingWapeMean")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("RollingWapeMin")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<DateOnly>("TrainFrom")
                         .HasColumnType("date");
 
@@ -676,6 +798,10 @@ namespace CvErp.Infrastructure.Migrations
 
                     b.Property<DateTime>("TrainedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("Wape")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.HasKey("Id");
 
@@ -1116,6 +1242,143 @@ namespace CvErp.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("ItemLots");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.Machine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("RatedOutputPerHour")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Machines");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.MachineShiftLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedById")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal>("DefectQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateOnly>("LogDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("MachineId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("OutputQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("PlannedMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("RatedOutputPerHour")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("Shift")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LogDate");
+
+                    b.HasIndex("MachineId", "LogDate", "Shift")
+                        .IsUnique();
+
+                    b.ToTable("MachineShiftLogs", t =>
+                        {
+                            t.HasCheckConstraint("CK_MachineShiftLogs_Minutes", "[PlannedMinutes] BETWEEN 1 AND 480");
+
+                            t.HasCheckConstraint("CK_MachineShiftLogs_Quantities", "[OutputQuantity] >= 0 AND [DefectQuantity] >= 0 AND [DefectQuantity] <= [OutputQuantity] AND [RatedOutputPerHour] > 0");
+
+                            t.HasCheckConstraint("CK_MachineShiftLogs_Shift", "[Shift] BETWEEN 1 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.MachineStop", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("MachineShiftLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MachineShiftLogId");
+
+                    b.ToTable("MachineStops", t =>
+                        {
+                            t.HasCheckConstraint("CK_MachineStops_Minutes", "[Minutes] > 0");
+                        });
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.MaterialIssue", b =>
@@ -2165,6 +2428,99 @@ namespace CvErp.Infrastructure.Migrations
                     b.ToView("vw_InventoryAbcXyz", (string)null);
                 });
 
+            modelBuilder.Entity("CvErp.Infrastructure.Reporting.MachineOeeMonthlyRow", b =>
+                {
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("AvailabilityPct")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("BreakdownMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ChangeoverMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CleaningMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("DefectQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("GoodQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("IdealOutputQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("MachineCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("MachineId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MachineName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("MaterialShortageMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("MonthStart")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("OeePct")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("OtherMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("OutputQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("PerformancePct")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("PlannedMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PowerOutageMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("QualityPct")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("RunMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Shift")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ShiftCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StopMinutes")
+                        .HasColumnType("int");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("vw_MachineOeeMonthly", (string)null);
+                });
+
             modelBuilder.Entity("CvErp.Infrastructure.Reporting.QualityLotSpcRow", b =>
                 {
                     b.Property<decimal>("CenterLinePct")
@@ -2415,6 +2771,25 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("ComponentItem");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.ForecastAccuracy", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.ForecastRun", "ForecastRun")
+                        .WithMany("Accuracies")
+                        .HasForeignKey("ForecastRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CvErp.Domain.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ForecastRun");
+
+                    b.Navigation("Item");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.ForecastResult", b =>
                 {
                     b.HasOne("CvErp.Domain.Entities.ForecastRun", "ForecastRun")
@@ -2519,6 +2894,28 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("Item");
 
                     b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.MachineShiftLog", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.Machine", "Machine")
+                        .WithMany("ShiftLogs")
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Machine");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.MachineStop", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.MachineShiftLog", "MachineShiftLog")
+                        .WithMany("Stops")
+                        .HasForeignKey("MachineShiftLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MachineShiftLog");
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.MaterialIssue", b =>
@@ -2832,6 +3229,8 @@ namespace CvErp.Infrastructure.Migrations
 
             modelBuilder.Entity("CvErp.Domain.Entities.ForecastRun", b =>
                 {
+                    b.Navigation("Accuracies");
+
                     b.Navigation("Results");
                 });
 
@@ -2847,6 +3246,16 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("InventoryTransactions");
 
                     b.Navigation("Lots");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.Machine", b =>
+                {
+                    b.Navigation("ShiftLogs");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.MachineShiftLog", b =>
+                {
+                    b.Navigation("Stops");
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.MaterialIssue", b =>

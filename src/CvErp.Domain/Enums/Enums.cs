@@ -115,3 +115,14 @@ public enum AttachmentDocumentType
     SalesOrder = 4,
     Invoice = 5
 }
+
+/// <summary>Nguyên nhân dừng máy trong ca (3.4 OEE).</summary>
+public enum MachineStopReason
+{
+    Breakdown = 1,
+    Changeover = 2,
+    MaterialShortage = 3,
+    PowerOutage = 4,
+    Cleaning = 5,
+    Other = 6
+}

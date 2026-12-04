@@ -1,3 +1,4 @@
+using CvErp.Domain.Entities;
 using CvErp.Infrastructure.Data;
 using CvErp.Infrastructure.Reporting;
 using Microsoft.EntityFrameworkCore;
@@ -62,12 +63,19 @@ public class ForecastService
                 x.ForecastQuantity, x.LowerBound, x.UpperBound, x.Mae, x.Mape))
             .ToList();
 
+        var accuracies = await _db.ForecastAccuracies.AsNoTracking()
+            .Where(x => x.ForecastRunId == run.Id)
+            .ToDictionaryAsync(x => x.ItemId);
+
         var products = rows
             .Where(x => x.Item is not null)
             .GroupBy(x => new { x.ItemId, x.Item!.Code, x.Item.Name, x.Item.Unit })
             .Select(g => new ForecastProductRow(g.Key.ItemId, g.Key.Code, g.Key.Name, g.Key.Unit,
-                g.First().Mae, g.First().Mape))
-            .OrderByDescending(x => x.Mape)
+                g.First().Mae, g.First().Mape)
+            {
+                Accuracy = accuracies.TryGetValue(g.Key.ItemId, out var accuracy) ? MapAccuracy(accuracy) : null
+            })
+            .OrderByDescending(x => x.Accuracy?.Wape ?? x.Mape)
             .ToList();
 
         var monthly = rows
@@ -93,10 +101,23 @@ public class ForecastService
             Rmse = run.Rmse,
             ProductCount = run.ProductCount,
             Note = run.Note,
+            Wape = run.Wape,
+            NaiveWape = run.NaiveWape,
+            Mase = run.Mase,
+            IntervalCoverage = run.IntervalCoverage,
+            RollingOrigins = run.RollingOrigins,
+            RollingWapeMean = run.RollingWapeMean,
+            RollingWapeMin = run.RollingWapeMin,
+            RollingWapeMax = run.RollingWapeMax,
+            NaiveRollingWapeMean = run.NaiveRollingWapeMean,
             History = history,
             Points = points,
             Products = products,
             Monthly = monthly
         };
     }
+
+    private static ForecastProductAccuracy MapAccuracy(ForecastAccuracy x) => new(
+        x.Model, x.Wape, x.Mase, x.NaiveWape, x.NaiveMape, x.NaiveMase, x.IntervalCoverage, x.RollingOrigins,
+        x.RollingWapeMean, x.RollingWapeMin, x.RollingWapeMax, x.NaiveRollingWapeMean, x.LjungBoxPValue);
 }

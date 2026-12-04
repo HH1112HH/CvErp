@@ -90,3 +90,8 @@ public class QualityReportViewModel
 {
     public QualitySpcOverview Data { get; set; } = new();
 }
+
+public class OeeReportViewModel
+{
+    public OeeOverview Data { get; set; } = new();
+}

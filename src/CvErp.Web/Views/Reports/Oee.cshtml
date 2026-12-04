@@ -1,0 +1,298 @@
+@model OeeReportViewModel
+@{
+    ViewData["Title"] = "OEE thiết bị";
+    ViewData["Subtitle"] = "Hiệu suất thiết bị tổng thể = Availability × Performance × Quality, theo máy, tháng và ca.";
+    var data = Model.Data;
+    var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+    string Pct(decimal value) => value.ToString("0.0", vi) + "%";
+    string Hours(decimal minutes) => (minutes / 60m).ToString("#,##0.0", vi);
+    string OeeCss(decimal pct) => pct >= OeeMath.WorldClassOeePct ? "text-success" : pct < 60 ? "text-danger" : "";
+    var trend = new
+    {
+        labels = data.MonthPoints.Select(x => x.MonthStart.ToString("MM/yyyy")).ToList(),
+        oee = data.MonthPoints.Select(x => Math.Round(x.Totals.OeePct, 2)).ToList(),
+        availability = data.MonthPoints.Select(x => Math.Round(x.Totals.AvailabilityPct, 2)).ToList(),
+        performance = data.MonthPoints.Select(x => Math.Round(x.Totals.PerformancePct, 2)).ToList(),
+        quality = data.MonthPoints.Select(x => Math.Round(x.Totals.QualityPct, 2)).ToList(),
+        target = OeeMath.WorldClassOeePct
+    };
+    var pareto = new
+    {
+        labels = data.StopReasons.Select(x => x.Label).ToList(),
+        hours = data.StopReasons.Select(x => Math.Round(x.Minutes / 60m, 1)).ToList(),
+        cumulative = data.StopReasons.Select(x => Math.Round(x.CumulativePct, 1)).ToList()
+    };
+    var bestShift = data.Shifts.OrderByDescending(x => x.Totals.Oee).FirstOrDefault();
+    var worstShift = data.Shifts.OrderBy(x => x.Totals.Oee).FirstOrDefault();
+    var topReason = data.StopReasons.FirstOrDefault();
+    var selectedMachine = data.MachineOptions.FirstOrDefault(x => x.Id == data.MachineId);
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">OEE thiết bị</h2>
+        <p class="page-subtitle">
+            Kỳ @UiText.Date(data.From) – @UiText.Date(data.To) · @(selectedMachine is null ? $"{data.MachineSummaries.Count} máy" : $"{selectedMachine.Code} · {selectedMachine.Name}") ·
+            @data.ShiftCount.ToString("#,##0", vi) ca máy đã ghi nhật ký
+        </p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Báo cáo</a>
+        <a class="btn btn-outline-primary" asp-controller="MachineLogs" asp-action="Index"><i class="bi bi-journal-text me-1"></i>Nhật ký ca</a>
+        <a class="btn btn-outline-primary" asp-action="ExportOee" asp-route-months="@data.Months" asp-route-machineId="@data.MachineId">
+            <i class="bi bi-file-earmark-excel me-1"></i>Xuất CSV
+        </a>
+        <button class="btn btn-outline-primary" type="button" onclick="window.print()"><i class="bi bi-printer me-1"></i>In</button>
+    </div>
+</div>
+
+<form method="get" class="filter-bar">
+    <div class="filter-grid">
+        <div class="span-3">
+            <label class="form-label" for="months">Khoảng thời gian</label>
+            <select id="months" name="months" class="form-select">
+                @foreach (var months in OeeOverview.AllowedMonths)
+                {
+                    <option value="@months" selected="@(months == data.Months)">@months tháng gần nhất</option>
+                }
+            </select>
+        </div>
+        <div class="span-5">
+            <label class="form-label" for="machineId">Máy</label>
+            <select id="machineId" name="machineId" class="form-select">
+                <option value="">Tất cả máy</option>
+                @foreach (var machine in data.MachineOptions)
+                {
+                    <option value="@machine.Id" selected="@(machine.Id == data.MachineId)">@machine.Code — @machine.Name</option>
+                }
+            </select>
+        </div>
+        <div class="span-4 d-flex align-items-end gap-2">
+            <button class="btn btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Xem</button>
+            <a class="btn btn-light" asp-action="Oee">Mặc định</a>
+        </div>
+    </div>
+</form>
+
+@if (!data.ViewAvailable)
+{
+    <div class="alert alert-warning">
+        <strong>Chưa có view OEE.</strong>
+        Chạy <code>powershell -ExecutionPolicy Bypass -File database\run-views.ps1</code> để tạo
+        <code>vw_MachineOeeMonthly</code>, sau đó tải lại trang.
+    </div>
+}
+else if (!data.HasData)
+{
+    <div class="alert alert-info">Chưa có nhật ký ca máy trong kỳ. Ghi nhật ký tại <a asp-controller="MachineLogs" asp-action="Create">Nhật ký ca máy</a>.</div>
+}
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-blue"><i class="bi bi-speedometer2"></i></div>
+        <div>
+            <div class="kpi-label">OEE</div>
+            <div class="kpi-value @OeeCss(data.Total.OeePct)">@Pct(data.Total.OeePct)</div>
+            <div class="kpi-note">Mốc đẳng cấp thế giới @Pct(OeeMath.WorldClassOeePct) · @UiText.Qty0(data.Total.GoodQuantity) kg đạt</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-amber"><i class="bi bi-pause-circle"></i></div>
+        <div>
+            <div class="kpi-label">Availability</div>
+            <div class="kpi-value">@Pct(data.Total.AvailabilityPct)</div>
+            <div class="kpi-note">Mất @Hours(data.Total.StopMinutes) giờ dừng máy@(topReason is null ? "" : $", nhiều nhất: {topReason.Label}")</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-teal"><i class="bi bi-lightning-charge"></i></div>
+        <div>
+            <div class="kpi-label">Performance</div>
+            <div class="kpi-value">@Pct(data.Total.PerformancePct)</div>
+            <div class="kpi-note">Chạy chậm mất ~@UiText.Qty0(data.PerformanceLossQuantity) kg so với định mức</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon bg-soft-red"><i class="bi bi-patch-check"></i></div>
+        <div>
+            <div class="kpi-label">Quality</div>
+            <div class="kpi-value">@Pct(data.Total.QualityPct)</div>
+            <div class="kpi-note">@UiText.Qty0(data.QualityLossQuantity) kg phế phẩm trong kỳ</div>
+        </div>
+    </div>
+</div>
+
+<div class="chart-card mb-3">
+    <div class="chart-title">Xu hướng OEE theo tháng</div>
+    <div class="chart-sub">OEE và ba thành phần A × P × Q, gộp bằng tổng thời gian/sản lượng; đường nét đứt là mốc @Pct(OeeMath.WorldClassOeePct)</div>
+    <div class="chart-box"><canvas id="oeeTrendChart" aria-label="Xu hướng OEE theo tháng"></canvas></div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-7">
+        <div class="card h-100">
+            <div class="card-header">OEE theo máy <span class="text-muted-sm">(xếp từ thấp đến cao)</span></div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead>
+                        <tr>
+                            <th>Máy</th>
+                            <th class="text-end">Số ca</th>
+                            <th class="text-end">A</th>
+                            <th class="text-end">P</th>
+                            <th class="text-end">Q</th>
+                            <th class="text-end">OEE</th>
+                            <th class="text-end">Tháng gần nhất</th>
+                            <th>Dừng nhiều nhất</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (data.MachineSummaries.Count == 0)
+                        {
+                            <tr><td colspan="8" class="text-muted-sm">Chưa có dữ liệu.</td></tr>
+                        }
+                        @foreach (var machine in data.MachineSummaries)
+                        {
+                            <tr>
+                                <td>
+                                    <a class="strong-code" asp-action="Oee" asp-route-months="@data.Months" asp-route-machineId="@machine.MachineId">@machine.MachineCode</a>
+                                    <div class="text-muted-sm">@machine.MachineName</div>
+                                </td>
+                                <td class="text-end">@machine.ShiftCount.ToString("#,##0", vi)</td>
+                                <td class="text-end">@Pct(machine.Totals.AvailabilityPct)</td>
+                                <td class="text-end">@Pct(machine.Totals.PerformancePct)</td>
+                                <td class="text-end">@Pct(machine.Totals.QualityPct)</td>
+                                <td class="text-end fw-semibold @OeeCss(machine.Totals.OeePct)">@Pct(machine.Totals.OeePct)</td>
+                                <td class="text-end">@(machine.LatestMonth is null ? "—" : Pct(machine.LatestMonth.OeePct))</td>
+                                <td class="text-muted-sm">@(machine.TopStopReason is null ? "—" : $"{MachineStopReasons.Label(machine.TopStopReason.Value)} · {Hours(machine.TopStopMinutes)} giờ")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card h-100">
+            <div class="card-header">Pareto thời gian dừng máy</div>
+            <div class="card-body">
+                <div class="chart-box" style="height:220px;"><canvas id="oeeParetoChart" aria-label="Pareto giờ dừng máy theo nguyên nhân"></canvas></div>
+            </div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead><tr><th>Nguyên nhân</th><th class="text-end">Giờ</th><th class="text-end">Tỷ trọng</th><th class="text-end">Lũy kế</th></tr></thead>
+                    <tbody>
+                        @if (data.StopReasons.Count == 0)
+                        {
+                            <tr><td colspan="4" class="text-muted-sm">Không có dừng máy.</td></tr>
+                        }
+                        @foreach (var reason in data.StopReasons)
+                        {
+                            <tr>
+                                <td>@reason.Label</td>
+                                <td class="text-end">@Hours(reason.Minutes)</td>
+                                <td class="text-end">@Pct(reason.SharePct)</td>
+                                <td class="text-end">@Pct(reason.CumulativePct)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-6">
+        <div class="card h-100">
+            <div class="card-header">So sánh theo ca</div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead><tr><th>Ca</th><th class="text-end">Số ca</th><th class="text-end">A</th><th class="text-end">P</th><th class="text-end">Q</th><th class="text-end">OEE</th></tr></thead>
+                    <tbody>
+                        @foreach (var shift in data.Shifts)
+                        {
+                            <tr>
+                                <td>Ca @shift.Shift</td>
+                                <td class="text-end">@shift.ShiftCount.ToString("#,##0", vi)</td>
+                                <td class="text-end">@Pct(shift.Totals.AvailabilityPct)</td>
+                                <td class="text-end">@Pct(shift.Totals.PerformancePct)</td>
+                                <td class="text-end">@Pct(shift.Totals.QualityPct)</td>
+                                <td class="text-end fw-semibold @OeeCss(shift.Totals.OeePct)">@Pct(shift.Totals.OeePct)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (bestShift is not null && worstShift is not null && bestShift.Shift != worstShift.Shift)
+            {
+                <div class="card-body text-muted-sm">
+                    Ca @bestShift.Shift cao nhất (@Pct(bestShift.Totals.OeePct)), ca @worstShift.Shift thấp nhất (@Pct(worstShift.Totals.OeePct)) —
+                    chênh @((bestShift.Totals.OeePct - worstShift.Totals.OeePct).ToString("0.0", vi)) điểm %.
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-xl-6">
+        <div class="card h-100">
+            <div class="card-header">Cách tính</div>
+            <div class="card-body text-muted-sm">
+                <p class="mb-2"><strong>Availability</strong> = thời gian chạy / thời gian kế hoạch (ca 480 phút trừ 30 phút nghỉ = @OeeMath.DefaultPlannedMinutes phút); dừng máy được ghi theo nguyên nhân.</p>
+                <p class="mb-2"><strong>Performance</strong> = sản lượng / (thời gian chạy × công suất định mức). Định mức được chụp vào từng nhật ký nên sửa định mức không làm đổi lịch sử.</p>
+                <p class="mb-2"><strong>Quality</strong> = (sản lượng − phế phẩm) / sản lượng.</p>
+                <p class="mb-0">Gộp theo tháng/máy/ca bằng <em>tổng</em> thời gian và sản lượng rồi mới chia — không lấy trung bình các tỷ lệ. Nguồn: view <code>vw_MachineOeeMonthly</code> (dùng chung cho Power BI).</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            if (!window.Chart) return;
+            const trend = @Html.Raw(JsonSerializer.Serialize(trend));
+            const pareto = @Html.Raw(JsonSerializer.Serialize(pareto));
+            const percent = (value) => `${Number(value).toFixed(1)}%`;
+
+            if (trend.labels.length > 0) {
+                const options = erpCharts.lineOptions('');
+                // Các chỉ số OEE thường nằm trong 70–100%: không ép trục từ 0 để thấy rõ dao động.
+                options.scales.y.beginAtZero = false;
+                options.scales.y.suggestedMin = 70;
+                options.scales.y.suggestedMax = 100;
+                options.scales.y.ticks.callback = (value) => `${value}%`;
+                options.plugins.tooltip.callbacks.label = (context) => `${context.dataset.label}: ${percent(context.parsed.y)}`;
+                new Chart(document.getElementById('oeeTrendChart'), {
+                    type: 'line',
+                    data: {
+                        labels: trend.labels,
+                        datasets: [
+                            { label: 'OEE', data: trend.oee, borderColor: '#146c8a', backgroundColor: '#146c8a', borderWidth: 3, tension: 0.2 },
+                            { label: 'Availability', data: trend.availability, borderColor: '#d99a3e', backgroundColor: '#d99a3e', tension: 0.2 },
+                            { label: 'Performance', data: trend.performance, borderColor: '#178a74', backgroundColor: '#178a74', tension: 0.2 },
+                            { label: 'Quality', data: trend.quality, borderColor: '#6e4bb3', backgroundColor: '#6e4bb3', tension: 0.2 },
+                            { label: 'Mốc 85%', data: trend.labels.map(() => trend.target), borderColor: '#c0392b', borderDash: [6, 4], pointRadius: 0 }
+                        ]
+                    },
+                    options: options
+                });
+            }
+
+            if (pareto.labels.length > 0) {
+                const options = erpCharts.barOptions('');
+                options.scales.y.ticks.callback = (value) => `${value} giờ`;
+                options.scales.y1 = { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { callback: (value) => `${value}%` } };
+                new Chart(document.getElementById('oeeParetoChart'), {
+                    data: {
+                        labels: pareto.labels,
+                        datasets: [
+                            { type: 'bar', label: 'Giờ dừng', data: pareto.hours, backgroundColor: '#d99a3e' },
+                            { type: 'line', label: 'Lũy kế %', data: pareto.cumulative, borderColor: '#146c8a', backgroundColor: '#146c8a', yAxisID: 'y1', tension: 0 }
+                        ]
+                    },
+                    options: options
+                });
+            }
+        })();
+    </script>
+}
