@@ -21,9 +21,11 @@ public class StockDocumentsController : BaseController
     private readonly AuditService _audit;
     private readonly LotService _lots;
     private readonly AttachmentService _attachments;
+    private readonly SalesService _sales;
 
     public StockDocumentsController(AppDbContext db, NumberSequenceService numbers, WorkflowService workflow,
-        InventoryService inventory, AuditService audit, LotService lots, AttachmentService attachments)
+        InventoryService inventory, AuditService audit, LotService lots, AttachmentService attachments,
+        SalesService sales)
     {
         _db = db;
         _numbers = numbers;
@@ -32,6 +34,7 @@ public class StockDocumentsController : BaseController
         _audit = audit;
         _lots = lots;
         _attachments = attachments;
+        _sales = sales;
     }
 
     public async Task<IActionResult> Index(StockDocumentType? type, DocumentStatus? status, string? search,
@@ -276,6 +279,16 @@ public class StockDocumentsController : BaseController
         model.Type = document.Type;
         model.Lines ??= new List<StockDocumentLineEditModel>();
         await ValidateDocumentAsync(model);
+
+        try
+        {
+            await _sales.EnsureLinkedIssueEditAllowedAsync(id, model.WarehouseId,
+                model.Lines.Where(x => x.Quantity > 0 && x.ItemId > 0).Select(x => (x.ItemId, x.Quantity)));
+        }
+        catch (BusinessRuleException exception)
+        {
+            ModelState.AddModelError(string.Empty, exception.Message);
+        }
 
         if (!ModelState.IsValid)
         {

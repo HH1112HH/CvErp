@@ -15,14 +15,16 @@ public class InventoryService
     private readonly AuditService _audit;
     private readonly InventoryCostingService _costing;
     private readonly InventoryQueryService _inventoryQuery;
+    private readonly ApprovalLimitPolicy _limits;
 
     public InventoryService(AppDbContext db, AuditService audit, InventoryCostingService costing,
-        InventoryQueryService inventoryQuery)
+        InventoryQueryService inventoryQuery, ApprovalLimitPolicy limits)
     {
         _db = db;
         _audit = audit;
         _costing = costing;
         _inventoryQuery = inventoryQuery;
+        _limits = limits;
     }
 
     public async Task PostStockDocumentAsync(int documentId, UserContext user)
@@ -63,9 +65,12 @@ public class InventoryService
         var lines = document.Lines;
         ValidateLotLines(lines);
 
-        var averageCosts = document.Type == StockDocumentType.Receipt
+        // Xuất kho / điều chuyển dùng giá vốn bình quân di động của kho nguồn
+        // (hết tồn thì đơn giá chuẩn), không tin đơn giá người dùng đã nhập.
+        var issueCosts = document.Type == StockDocumentType.Receipt
             ? new Dictionary<int, decimal>()
-            : await _costing.GetAverageUnitCostsAsync(document.WarehouseId, lines.Select(x => x.ItemId));
+            : await _costing.GetIssueUnitCostsAsync(document.WarehouseId,
+                lines.Select(x => (x.ItemId, x.Item?.StandardCost ?? 0m)));
 
         foreach (var line in lines)
         {
@@ -74,20 +79,11 @@ public class InventoryService
                 throw new BusinessRuleException($"Số lượng của vật tư {line.Item?.Name} phải lớn hơn 0.");
             }
 
-            if (document.Type == StockDocumentType.Receipt)
+            if (document.Type != StockDocumentType.Receipt)
             {
-                if (line.UnitCost <= 0)
-                {
-                    line.UnitCost = line.Item?.StandardCost ?? 0;
-                }
+                line.UnitCost = issueCosts[line.ItemId];
             }
-            else if (averageCosts.TryGetValue(line.ItemId, out var averageCost))
-            {
-                // Xuất kho / điều chuyển dùng giá vốn bình quân di động của kho nguồn,
-                // không tin đơn giá người dùng đã nhập trên phiếu nháp.
-                line.UnitCost = averageCost;
-            }
-            else
+            else if (line.UnitCost <= 0)
             {
                 line.UnitCost = line.Item?.StandardCost ?? 0;
             }
@@ -95,7 +91,14 @@ public class InventoryService
             line.Amount = decimal.Round(line.Quantity * line.UnitCost, 4);
         }
 
+        var approvedAmount = document.TotalAmount;
         document.TotalAmount = lines.Sum(x => x.Amount);
+        if (document.Type != StockDocumentType.Receipt)
+        {
+            // Chỉ phiếu xuất/điều chuyển bị định giá lại; phiếu nhập giữ đơn giá mua đã duyệt.
+            await EnsureRevaluedWithinApproverLimitAsync(document.ApprovedById, approvedAmount,
+                document.TotalAmount, $"chứng từ {document.DocumentNo}");
+        }
 
         if (document.Type is StockDocumentType.Issue or StockDocumentType.Transfer)
         {
@@ -172,8 +175,9 @@ public class InventoryService
 
         ValidateLotLines(issue.Lines);
 
-        var averageCosts = await _costing.GetAverageUnitCostsAsync(
-            issue.WarehouseId, issue.Lines.Select(x => x.ItemId));
+        // Giá vốn bình quân của kho; hết tồn thì đơn giá chuẩn (thống nhất với phiếu kho).
+        var issueCosts = await _costing.GetIssueUnitCostsAsync(issue.WarehouseId,
+            issue.Lines.Select(x => (x.ItemId, x.Item?.StandardCost ?? 0m)));
         foreach (var line in issue.Lines)
         {
             if (line.Quantity <= 0)
@@ -181,19 +185,12 @@ public class InventoryService
                 throw new BusinessRuleException("Số lượng cấp phát phải lớn hơn 0.");
             }
 
-            if (averageCosts.TryGetValue(line.ItemId, out var averageCost))
-            {
-                line.UnitCost = averageCost;
-            }
-            else
-            {
-                // Không còn tồn để suy giá bình quân: dùng đơn giá chuẩn,
-                // không tin đơn giá người dùng nhập (thống nhất với phiếu kho).
-                line.UnitCost = line.Item?.StandardCost ?? 0;
-            }
-
+            line.UnitCost = issueCosts[line.ItemId];
             line.Amount = decimal.Round(line.Quantity * line.UnitCost, 4);
         }
+
+        await EnsureRevaluedWithinApproverLimitAsync(issue.ApprovedById, issue.TotalAmount,
+            issue.Lines.Sum(x => x.Amount), $"phiếu cấp phát {issue.IssueNo}");
 
         await EnsureStockAvailableAsync(issue.WarehouseId, issue.Lines
             .GroupBy(x => x.ItemId)
@@ -258,6 +255,21 @@ public class InventoryService
             .OrderBy(x => x.TransactionDate)
             .ThenBy(x => x.Id)
             .ToListAsync();
+    }
+
+    /// <summary>
+    /// Giá vốn bình quân có thể tăng giữa lúc duyệt và lúc ghi sổ (có phiếu nhập giá cao hơn).
+    /// Khi giá trị ghi sổ lớn hơn giá trị đã duyệt, kiểm tra lại hạn mức của người đã duyệt.
+    /// </summary>
+    private async Task EnsureRevaluedWithinApproverLimitAsync(string? approvedById, decimal approvedAmount,
+        decimal postedAmount, string reference)
+    {
+        if (string.IsNullOrEmpty(approvedById) || postedAmount <= approvedAmount)
+        {
+            return;
+        }
+
+        await _limits.EnsureApproverStillCoversAsync(approvedById, postedAmount, reference);
     }
 
     internal async Task EnsureStockAvailableAsync(int warehouseId, IEnumerable<StockDemand> demands)

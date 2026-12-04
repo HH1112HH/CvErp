@@ -640,7 +640,7 @@ GO
 
 /* ============================================================
    13. ABC-XYZ, reorder point và EOQ (3.2)
-   - ABC theo giá trị sử dụng 12 tháng gần nhất (tổng 24 tháng / 2)
+   - ABC theo giá trị sử dụng bình quân năm trên 24 tháng (tổng 24 tháng / 2)
    - XYZ theo hệ số biến động CV của nhu cầu 24 tháng
    - ROP = nhu cầu bình quân/ngày x lead time + safety stock
    - EOQ = sqrt(2 x nhu cầu năm x chi phí đặt hàng / chi phí lưu kho đơn vị)

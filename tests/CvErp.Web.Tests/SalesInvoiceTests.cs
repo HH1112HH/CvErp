@@ -278,6 +278,58 @@ public sealed class SalesInvoiceTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task IssueInvoice_BlocksWhenPostedQuantityDiffersFromOrder()
+    {
+        var item = await CreateItemAsync(ItemType.FinishedGood, standardCost: 50m);
+        var warehouse = await CreateWarehouseAsync();
+        var customer = await CreateCustomerAsync();
+        var (order, issue) = await CreateConfirmedOrderAsync(item, customer, warehouse, quantity: 5m);
+
+        using (var scope = CreateScope())
+        {
+            var db = Db(scope);
+            var line = await db.StockDocumentLines.FirstAsync(x => x.StockDocumentId == issue.Id);
+            line.Quantity = 3m;
+            await db.SaveChangesAsync();
+        }
+
+        await MarkIssuePostedAsync(issue.Id);
+
+        using var invoiceScope = CreateScope();
+        var service = invoiceScope.ServiceProvider.GetRequiredService<SalesService>();
+        var exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.IssueInvoiceAsync(order.Id,
+                new InvoiceInput(DateOnly.FromDateTime(DateTime.Today), InvoiceType.Vat, "Chuyển khoản", null, null),
+                TestUser));
+        Assert.Contains("lệch", exception.Message);
+    }
+
+    [Fact]
+    public async Task SalesIssueEdit_RejectsQuantityOrWarehouseChange_AllowsSameTotals()
+    {
+        var item = await CreateItemAsync(ItemType.FinishedGood, standardCost: 50m);
+        var warehouse = await CreateWarehouseAsync();
+        var otherWarehouse = await CreateWarehouseAsync();
+        var customer = await CreateCustomerAsync();
+        var (_, issue) = await CreateConfirmedOrderAsync(item, customer, warehouse, quantity: 5m);
+
+        using var scope = CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<SalesService>();
+
+        var quantityChange = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.EnsureLinkedIssueEditAllowedAsync(issue.Id, warehouse.Id, new[] { (item.Id, 4m) }));
+        Assert.Contains("đơn bán", quantityChange.Message);
+
+        var warehouseChange = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.EnsureLinkedIssueEditAllowedAsync(issue.Id, otherWarehouse.Id, new[] { (item.Id, 5m) }));
+        Assert.Contains("kho", warehouseChange.Message);
+
+        // Tách cùng tổng số lượng thành nhiều dòng (đổi lô) vẫn hợp lệ.
+        await service.EnsureLinkedIssueEditAllowedAsync(issue.Id, warehouse.Id,
+            new[] { (item.Id, 2m), (item.Id, 3m) });
+    }
+
+    [Fact]
     public async Task RecreateStockIssue_WhenPreviousCancelled_CreatesNewDraft()
     {
         var item = await CreateItemAsync(ItemType.FinishedGood);

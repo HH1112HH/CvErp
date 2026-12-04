@@ -62,4 +62,21 @@ public class InventoryCostingService
                 x => x.ItemId,
                 x => decimal.Round(x.Value / x.Quantity, 4, MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>
+    /// Đơn giá xuất kho do server quyết định: giá vốn bình quân của kho nguồn, hết tồn
+    /// thì dùng đơn giá chuẩn. Không bao giờ dùng đơn giá người lập nhập, để hạn mức
+    /// duyệt và giá trị ghi sổ cùng một cơ sở.
+    /// </summary>
+    public async Task<Dictionary<int, decimal>> GetIssueUnitCostsAsync(int warehouseId,
+        IEnumerable<(int ItemId, decimal StandardCost)> items, CancellationToken cancellationToken = default)
+    {
+        var itemList = items.ToList();
+        var averages = await GetAverageUnitCostsAsync(warehouseId, itemList.Select(x => x.ItemId), cancellationToken);
+        return itemList
+            .GroupBy(x => x.ItemId)
+            .ToDictionary(
+                g => g.Key,
+                g => averages.TryGetValue(g.Key, out var average) ? average : g.First().StandardCost);
+    }
 }

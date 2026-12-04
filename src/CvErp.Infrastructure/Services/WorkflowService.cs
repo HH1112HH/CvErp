@@ -15,20 +15,26 @@ public sealed record ApprovalResult(bool HasSignatureScan)
 
 /// <summary>
 /// Điều khiển luồng duyệt chứng từ: Nháp → Chờ duyệt → Đã duyệt → Ghi sổ.
-/// Quy tắc (D029):
-/// - Người phê duyệt phải khác người trình duyệt (maker ≠ checker).
-/// - Phê duyệt theo hạn mức giá trị của vai trò (bảng <c>ApprovalLimits</c>).
+/// Quy tắc (D029, D043):
+/// - Người phê duyệt phải khác người trình duyệt và người tạo (maker ≠ checker).
+/// - Phê duyệt theo hạn mức giá trị của vai trò (bảng <c>ApprovalLimits</c>); chứng từ xuất,
+///   điều chuyển, cấp phát được định giá lại theo giá vốn bình quân trước khi so hạn mức.
 /// - Submit/Approve chạy trong transaction; xử lý trùng được chặn bằng RowVersion.
 /// </summary>
 public class WorkflowService
 {
     private readonly AppDbContext _db;
     private readonly AuditService _audit;
+    private readonly InventoryCostingService _costing;
+    private readonly ApprovalLimitPolicy _limits;
 
-    public WorkflowService(AppDbContext db, AuditService audit)
+    public WorkflowService(AppDbContext db, AuditService audit, InventoryCostingService costing,
+        ApprovalLimitPolicy limits)
     {
         _db = db;
         _audit = audit;
+        _costing = costing;
+        _limits = limits;
     }
 
     public async Task SubmitStockDocumentAsync(int id, UserContext user)
@@ -55,7 +61,9 @@ public class WorkflowService
     {
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
-        var document = await _db.StockDocuments.FirstOrDefaultAsync(x => x.Id == id)
+        var document = await _db.StockDocuments
+            .Include(x => x.Lines).ThenInclude(x => x.Item)
+            .FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new BusinessRuleException("Không tìm thấy chứng từ kho.");
 
         if (document.Status != DocumentStatus.Submitted)
@@ -63,8 +71,23 @@ public class WorkflowService
             throw new BusinessRuleException("Chỉ chứng từ đang chờ duyệt mới được phê duyệt.");
         }
 
-        EnsureDifferentApprover(document.SubmittedById, user, $"chứng từ {document.DocumentNo}");
-        await EnsureWithinApprovalLimitAsync(user, document.TotalAmount, $"chứng từ {document.DocumentNo}");
+        EnsureDifferentApprover(document.CreatedById, document.SubmittedById, user, $"chứng từ {document.DocumentNo}");
+
+        if (document.Type != StockDocumentType.Receipt)
+        {
+            // Phiếu nhập giữ đơn giá mua; phiếu xuất/điều chuyển duyệt trên giá trị server định giá.
+            var unitCosts = await _costing.GetIssueUnitCostsAsync(document.WarehouseId,
+                document.Lines.Select(x => (x.ItemId, x.Item?.StandardCost ?? 0m)));
+            foreach (var line in document.Lines)
+            {
+                line.UnitCost = unitCosts[line.ItemId];
+                line.Amount = decimal.Round(line.Quantity * line.UnitCost, 4);
+            }
+
+            document.TotalAmount = document.Lines.Sum(x => x.Amount);
+        }
+
+        await _limits.EnsureWithinLimitAsync(user.Roles, document.TotalAmount, $"chứng từ {document.DocumentNo}");
 
         var hasSignatureScan = await HasSignatureScanAsync(AttachmentDocumentType.StockDocument, id);
 
@@ -126,7 +149,9 @@ public class WorkflowService
     {
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
-        var issue = await _db.MaterialIssues.FirstOrDefaultAsync(x => x.Id == id)
+        var issue = await _db.MaterialIssues
+            .Include(x => x.Lines).ThenInclude(x => x.Item)
+            .FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new BusinessRuleException("Không tìm thấy phiếu cấp phát.");
 
         if (issue.Status != DocumentStatus.Submitted)
@@ -134,8 +159,18 @@ public class WorkflowService
             throw new BusinessRuleException("Chỉ phiếu đang chờ duyệt mới được phê duyệt.");
         }
 
-        EnsureDifferentApprover(issue.SubmittedById, user, $"phiếu cấp phát {issue.IssueNo}");
-        await EnsureWithinApprovalLimitAsync(user, issue.TotalAmount, $"phiếu cấp phát {issue.IssueNo}");
+        EnsureDifferentApprover(issue.CreatedById, issue.SubmittedById, user, $"phiếu cấp phát {issue.IssueNo}");
+
+        var unitCosts = await _costing.GetIssueUnitCostsAsync(issue.WarehouseId,
+            issue.Lines.Select(x => (x.ItemId, x.Item?.StandardCost ?? 0m)));
+        foreach (var line in issue.Lines)
+        {
+            line.UnitCost = unitCosts[line.ItemId];
+            line.Amount = decimal.Round(line.Quantity * line.UnitCost, 4);
+        }
+
+        issue.TotalAmount = issue.Lines.Sum(x => x.Amount);
+        await _limits.EnsureWithinLimitAsync(user.Roles, issue.TotalAmount, $"phiếu cấp phát {issue.IssueNo}");
 
         var hasSignatureScan = await HasSignatureScanAsync(AttachmentDocumentType.MaterialIssue, id);
 
@@ -205,8 +240,8 @@ public class WorkflowService
             throw new BusinessRuleException("Chỉ lệnh đang chờ duyệt mới được phê duyệt.");
         }
 
-        EnsureDifferentApprover(order.SubmittedById, user, $"lệnh sản xuất {order.OrderNo}");
-        await EnsureWithinApprovalLimitAsync(user, order.StandardMaterialCost, $"lệnh sản xuất {order.OrderNo}");
+        EnsureDifferentApprover(order.CreatedById, order.SubmittedById, user, $"lệnh sản xuất {order.OrderNo}");
+        await _limits.EnsureWithinLimitAsync(user.Roles, order.StandardMaterialCost, $"lệnh sản xuất {order.OrderNo}");
 
         var hasSignatureScan = await HasSignatureScanAsync(AttachmentDocumentType.ProductionOrder, id);
 
@@ -259,16 +294,28 @@ public class WorkflowService
         }
     }
 
-    /// <summary>Quy tắc maker ≠ checker: người phê duyệt không được là người trình duyệt.</summary>
-    private static void EnsureDifferentApprover(string? submittedById, UserContext approver, string reference)
+    /// <summary>
+    /// Quy tắc maker ≠ checker: người phê duyệt không được là người trình duyệt,
+    /// cũng không được là người tạo chứng từ (kể cả khi người khác bấm trình).
+    /// </summary>
+    private static void EnsureDifferentApprover(string? createdById, string? submittedById,
+        UserContext approver, string reference)
     {
-        if (!string.IsNullOrEmpty(submittedById)
-            && string.Equals(submittedById, approver.UserId, StringComparison.OrdinalIgnoreCase))
+        if (SameUser(submittedById, approver.UserId))
         {
             throw new BusinessRuleException(
                 $"Không thể phê duyệt {reference}: người phê duyệt phải khác người trình duyệt (tách bạch người tạo và người duyệt).");
         }
+
+        if (SameUser(createdById, approver.UserId))
+        {
+            throw new BusinessRuleException(
+                $"Không thể phê duyệt {reference}: người phê duyệt phải khác người tạo chứng từ.");
+        }
     }
+
+    private static bool SameUser(string? userId, string approverId) =>
+        !string.IsNullOrEmpty(userId) && string.Equals(userId, approverId, StringComparison.OrdinalIgnoreCase);
 
     private Task<bool> HasSignatureScanAsync(AttachmentDocumentType documentType, int documentId) =>
         _db.DocumentAttachments.AsNoTracking()
@@ -276,57 +323,6 @@ public class WorkflowService
 
     private static string ApprovalSuffix(bool hasSignatureScan) =>
         hasSignatureScan ? " · đã có bản scan ký" : " · chưa có bản scan ký";
-
-    /// <summary>
-    /// Kiểm tra hạn mức duyệt: lấy hạn mức lớn nhất trong các vai trò của người dùng.
-    /// <c>MaxAmount &lt;= 0</c> nghĩa là không giới hạn; vai trò chưa cấu hình sẽ bị chặn.
-    /// </summary>
-    private async Task EnsureWithinApprovalLimitAsync(UserContext user, decimal amount, string reference)
-    {
-        var limits = await _db.ApprovalLimits.AsNoTracking()
-            .Where(x => x.IsActive)
-            .ToListAsync();
-
-        if (limits.Count == 0)
-        {
-            return; // Chưa cấu hình chính sách hạn mức → không chặn.
-        }
-
-        var roles = user.Roles ?? Array.Empty<string>();
-        var matched = false;
-        var unlimited = false;
-        var effective = 0m;
-        foreach (var role in roles)
-        {
-            var limit = limits.FirstOrDefault(x =>
-                string.Equals(x.RoleName, role, StringComparison.OrdinalIgnoreCase));
-            if (limit is null)
-            {
-                continue;
-            }
-
-            matched = true;
-            if (limit.MaxAmount <= 0)
-            {
-                unlimited = true;
-                break;
-            }
-
-            effective = Math.Max(effective, limit.MaxAmount);
-        }
-
-        if (!matched)
-        {
-            throw new BusinessRuleException(
-                $"Không thể phê duyệt {reference}: vai trò hiện tại chưa được cấu hình hạn mức duyệt.");
-        }
-
-        if (!unlimited && amount > effective)
-        {
-            throw new BusinessRuleException(
-                $"Không thể phê duyệt {reference}: giá trị {amount:N0} đ vượt hạn mức duyệt của vai trò hiện tại ({effective:N0} đ). Cần chuyển người có thẩm quyền cao hơn.");
-        }
-    }
 
     private async Task SaveAsync()
     {

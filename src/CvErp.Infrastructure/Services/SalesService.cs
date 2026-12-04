@@ -180,6 +180,46 @@ public class SalesService
         return order;
     }
 
+    /// <summary>
+    /// Phiếu xuất bán sinh từ đơn bán chỉ được đổi lô/tách dòng: kho xuất và tổng số lượng
+    /// từng mặt hàng phải giữ đúng như đơn bán, vì hóa đơn lập theo dòng đơn bán.
+    /// Phiếu không gắn đơn bán thì không bị ràng buộc.
+    /// </summary>
+    public async Task EnsureLinkedIssueEditAllowedAsync(int stockDocumentId, int warehouseId,
+        IEnumerable<(int ItemId, decimal Quantity)> lines)
+    {
+        var order = await _db.SalesOrders.AsNoTracking()
+            .Include(x => x.Lines)
+            .FirstOrDefaultAsync(x => x.StockDocumentId == stockDocumentId
+                                      && x.Status != SalesOrderStatus.Cancelled);
+        if (order is null)
+        {
+            return;
+        }
+
+        if (warehouseId != order.WarehouseId)
+        {
+            throw new BusinessRuleException(
+                $"Phiếu xuất thuộc đơn bán {order.OrderNo}: không được đổi kho xuất. Hãy hủy phiếu rồi tạo lại phiếu xuất từ đơn bán.");
+        }
+
+        EnsureQuantitiesMatchOrder(order, lines,
+            $"Phiếu xuất thuộc đơn bán {order.OrderNo}: chỉ được đổi lô hoặc tách dòng, tổng số lượng từng mặt hàng phải đúng như đơn bán.");
+    }
+
+    private static void EnsureQuantitiesMatchOrder(SalesOrder order,
+        IEnumerable<(int ItemId, decimal Quantity)> lines, string message)
+    {
+        var expected = order.Lines.GroupBy(x => x.ItemId).ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+        var actual = lines.GroupBy(x => x.ItemId).ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+        var matches = expected.Count == actual.Count
+                      && expected.All(x => actual.TryGetValue(x.Key, out var quantity) && quantity == x.Value);
+        if (!matches)
+        {
+            throw new BusinessRuleException(message);
+        }
+    }
+
     /// <summary>Tạo lại phiếu xuất bán khi phiếu cũ đã bị hủy và đơn vẫn còn hiệu lực.</summary>
     public async Task<SalesOrder> RecreateStockIssueAsync(int id, UserContext user)
     {
@@ -248,7 +288,7 @@ public class SalesService
 
         if (order.StockDocument?.Status == DocumentStatus.Posted)
         {
-            throw new BusinessRuleException("Hàng đã xuất kho, không thể hủy đơn bán. Hãy lập chứng từ hoàn trả.");
+            throw new BusinessRuleException("Hàng đã xuất kho, không thể hủy đơn bán. Phiên bản hiện tại chưa có luồng trả hàng bán; hàng trả về cần lập phiếu nhập kho riêng.");
         }
 
         if (order.StockDocument is not null && order.StockDocument.Status != DocumentStatus.Cancelled)
@@ -280,7 +320,7 @@ public class SalesService
 
         var order = await _db.SalesOrders
             .Include(x => x.Customer)
-            .Include(x => x.StockDocument)
+            .Include(x => x.StockDocument).ThenInclude(x => x!.Lines)
             .Include(x => x.Lines).ThenInclude(x => x.Item)
             .FirstOrDefaultAsync(x => x.Id == salesOrderId)
             ?? throw new BusinessRuleException("Không tìm thấy đơn bán hàng.");
@@ -295,6 +335,12 @@ public class SalesService
             throw new BusinessRuleException(
                 "Phiếu xuất bán chưa được ghi sổ. Thủ kho phải ghi sổ phiếu xuất trước khi phát hành hóa đơn.");
         }
+
+        // Hóa đơn lập theo dòng đơn bán, nên số lượng thực xuất phải khớp đơn.
+        EnsureQuantitiesMatchOrder(order,
+            order.StockDocument.Lines.Select(x => (x.ItemId, x.Quantity)),
+            $"Số lượng đã xuất trên phiếu {order.StockDocument.DocumentNo} lệch với đơn bán {order.OrderNo}. " +
+            "Không thể phát hành hóa đơn theo đơn bán khi hàng chưa xuất đủ.");
 
         if (await _db.Invoices.AnyAsync(x => x.SalesOrderId == salesOrderId && x.Status == InvoiceStatus.Issued))
         {

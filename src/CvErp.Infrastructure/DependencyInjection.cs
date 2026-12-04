@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<ItemExcelImportService>();
         services.AddScoped<ReceiptExcelImportService>();
         services.AddScoped<InventoryCostingService>();
+        services.AddScoped<ApprovalLimitPolicy>();
         services.AddScoped<InventoryQueryService>();
         services.AddScoped<LotService>();
         services.AddScoped<CompanyProfileService>();
