@@ -1,0 +1,6 @@
+# Script/công cụ build chạy trên Ubuntu/macOS: giữ LF kể cả khi checkout trên Windows (core.autocrlf=true).
+*.sh text eol=lf
+gradlew text eol=lf
+*.pbxproj text eol=lf
+*.xcconfig text eol=lf
+Podfile text eol=lf

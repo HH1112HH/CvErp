@@ -642,6 +642,13 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Ngoài phạm vi v1:** tạo/sửa chứng từ qua API (logic lập phiếu kho còn nằm trong controller web, cần tách service trước), bán hàng/hóa đơn, nhập Excel, in ấn.
 - **Kiểm thử:** 13 test C# `ApiTests` (token + me, sai mật khẩu/tài khoản tắt không lộ trạng thái khi sai mật khẩu, đổi vai trò trên trang Người dùng thu hồi token, cookie web bị từ chối, refresh + thu hồi khi đổi security stamp, tắt tài khoản hết hiệu lực ngay, luồng phiếu kho qua API với 403/422 maker ≠ checker và cập nhật tồn, hộp duyệt theo vai trò, đơn mua qua API, phân trang/404, OpenAPI chỉ gồm route `/api/` + bearer).
 
+### App mobile Android + iOS (4.5 — sườn, Flutter)
+
+- **Thư mục:** [`mobile/`](mobile/) — Flutter 3.38 (Dart 3.10), một mã nguồn cho Android và iOS, gọi REST API v1 ở trên (bearer token, tự làm mới khi hết hạn, token lưu Keychain/Keystore, không lưu mật khẩu).
+- **Màn hình:** đăng nhập (nhập địa chỉ máy chủ LAN), Tổng quan (KPI tồn kho, tồn theo kho, mã dưới tồn tối thiểu), Hộp duyệt 5 loại chứng từ (chỉ Quản trị/Quản lý; ẩn nút duyệt với chứng từ của chính mình, hiện lỗi 409/422 từ máy chủ), Thông báo (đánh dấu đã đọc).
+- **Kiểm thử trên Ubuntu:** `bash mobile/tool/test-ubuntu.sh` (analyze + 43 test unit/widget; `--apk` để build APK). Ubuntu không build được iOS — bản iOS do workflow GitHub Actions **Mobile** build trên runner macOS (miễn phí cho repo công khai): artifact `cverp-ios-simulator-app` (chạy trên iOS Simulator) và `cverp-android-debug-apk`.
+- **Chưa có (để Giai đoạn 5):** lập chứng từ từ điện thoại, quét mã vạch bằng camera, thông báo đẩy, chế độ offline, bản iOS ký để cài iPhone thật (cần tài khoản Apple Developer trả phí — ngoài phạm vi D051).
+
 ### Phi chức năng
 
 - **Workflow:** Nháp → Chờ duyệt → Đã duyệt → Ghi sổ; hủy trước khi ghi sổ; **người duyệt phải khác người trình và nằm trong hạn mức duyệt của vai trò**.

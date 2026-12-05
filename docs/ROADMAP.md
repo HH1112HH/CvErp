@@ -66,12 +66,23 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
   - Không hủy HĐĐT: hóa đơn thay thế (mỗi gốc một lần) và điều chỉnh tăng/giảm (tổng không âm) cho hóa đơn đã cấp mã; bị từ chối → mở lại đơn bán để lập hóa đơn mới. `vw_SalesRevenue`/`vw_SalesDemandMonthly` trừ điều chỉnh giảm, bỏ hóa đơn bị từ chối/đã bị thay thế. Trang `/EInvoices`; 13 test.
 - [x] 4.3 Docker Compose (D058, 06/12, tùy chọn): `Dockerfile` nhiều tầng (runtime ASP.NET 10, user `app` không root) + `docker-compose.yml` gồm SQL Server 2022 **Express** (miễn phí, giới hạn 2 GB, healthcheck) và web; mật khẩu SA chỉ từ `.env` (gitignore, `.env.example` mẫu); web tự migrate + seed (`Database:MigrateOnStartup`) và tự áp script 17 view (`ReportingViewsInstaller`, không cần sqlcmd); khóa Data Protection + đính kèm trên volume (token/cookie sống qua khởi động lại). Đã chạy thử end-to-end: web sẵn sàng ~36 giây, 17 view, API/Swagger hoạt động. Cách chạy local cũ giữ nguyên. 3 test.
 - [x] 4.4 Triển khai cloud — **đã khảo sát, giữ local** (D059, 06/12; chi tiết tại [`PLAN-GiaiDoan4-ConLai.md`](PLAN-GiaiDoan4-ConLai.md) mục 4): Azure F1 + Azure SQL free offer và Oracle Always Free đều bắt buộc thẻ thanh toán (Azure còn rủi ro phí khi hết hạn mức; Oracle không chạy được SQL Server); ứng viên duy nhất không cần thẻ là MonsterASP.NET Free (.NET 10, 256 MB RAM, SQL Server 1 GB, subdomain, không bảo đảm) — chỉ triển khai khi chủ dự án tự tạo tài khoản và muốn demo công khai.
-- [x] ~~4.5 Ứng dụng mobile (MAUI)~~ — **cắt** (người dùng chốt 06/12, D057): web đã cài được dạng PWA, API v1 (4.1) đã có dashboard và hộp duyệt chứng từ cho client di động sau này; không cài workload MAUI/Android.
+- [x] 4.5 App mobile Android + iOS — **sườn** (D060, 06/12; mở lại theo yêu cầu người dùng, trước đó cắt ở D057): Flutter 3.38 thay MAUI (máy đã có Flutter + Android SDK, không cần cài workload MAUI), thư mục [`mobile/`](../mobile/). Đăng nhập bearer (refresh tự động, token trong Keychain/Keystore), Tổng quan kho, Hộp duyệt 5 loại chứng từ, Thông báo; 43 test unit/widget (đã qua review: không kẹt màn chờ khi lỗi Keychain/TLS, refresh lỗi tạm thời không đăng xuất, đăng xuất giữa lúc refresh không hồi sinh phiên, không theo redirect khi mang token). Kiểm thử trên Ubuntu bằng `mobile/tool/test-ubuntu.sh`; iOS build trên runner macOS của GitHub Actions (workflow `Mobile`, artifact simulator) vì Ubuntu/Windows không build được iOS. Phần còn lại (lập chứng từ, quét mã vạch camera, push, offline, bản ký phát hành) chuyển sang Giai đoạn 5.
 
 Không làm hoặc hoãn ở Giai đoạn 4 (D051):
 - Song ngữ vi/en.
 - Đa tiền tệ (đụng giá vốn/giá thành).
 - Multi-tenant / nhiều chi nhánh (giữ một chi nhánh).
+
+## Giai đoạn 5 — Kiểm thử tải, kiểm thử toàn diện và sẵn sàng vận hành
+
+Kế hoạch chi tiết: [`PLAN-GiaiDoan5-VanHanh.md`](PLAN-GiaiDoan5-VanHanh.md) (D060). Chỉ công cụ miễn phí, chạy local.
+
+- [ ] 5.1 Bộ sinh dữ liệu khối lượng (`CvErp_Load`: 2.000 mã hàng, ~1 triệu dòng sổ cái, 5 năm) + đo nền các trang/API chính.
+- [ ] 5.2 Kiểm thử tải bằng k6: smoke (CI), load 50 VU, stress tới điểm gãy, spike, soak 4–8 giờ, đồng thời nghiệp vụ (duyệt/ghi sổ/cấp số/xuất lô), báo cáo nặng, rate limit đăng nhập, tải từ app mobile; ngưỡng p95 + tỷ lệ lỗi trong script, báo cáo trong `docs/perf/`.
+- [ ] 5.3 Kiểm thử khác: Playwright E2E (6 vai trò, 3 trình duyệt), OWASP ZAP (web + OpenAPI), khôi phục sau sự cố, diễn tập sao lưu/khôi phục (RPO ≤ 15 phút, RTO ≤ 1 giờ), nâng cấp migration, tương thích, axe-core, `integration_test` mobile trên emulator/simulator, UAT với người dùng thật.
+- [ ] 5.4 Sẵn sàng vận hành: tắt seed demo + tạo admin đầu tiên lúc cài, HTTPS/HSTS, tắt Swagger, `/health`, log xoay vòng + cảnh báo, runbook, tài liệu người dùng.
+- [ ] 5.5 Mobile tiếp theo: lập chứng từ kho, quét mã vạch bằng camera, thông báo đẩy, offline đọc; bản ký phát hành chỉ khi có tài khoản Apple/Google (trả phí → cần người dùng quyết).
+- [ ] 5.6 Thí điểm một kho trong 2 tuần.
 
 ## Đã cân nhắc và không làm
 

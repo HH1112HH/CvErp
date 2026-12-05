@@ -1,6 +1,6 @@
 # Kế hoạch các hạng mục còn lại của Giai đoạn 4 (4.1, 4.3, 4.4, 4.5)
 
-> **Trạng thái:** rà soát 06/12/2026 (D057). 4.1 xong; 4.3 xong (D058); 4.4 đã khảo sát, giữ local (D059); 4.5 cắt.
+> **Trạng thái:** rà soát 06/12/2026 (D057). 4.1 xong; 4.3 xong (D058); 4.4 đã khảo sát, giữ local (D059); 4.5 mở lại — sườn Flutter (D060).
 > Phạm vi giữ theo D051: chạy local, một chi nhánh, không song ngữ, không dùng dịch vụ trả phí.
 
 ## 1. Kết quả rà soát nhanh
@@ -10,7 +10,7 @@
 | 4.1 REST API + OpenAPI | **Làm ngay** | Service đã gom đủ luật (maker-checker, hạn mức, kỳ ghi sổ, khóa kiểm kê); API chỉ là lớp vào mới. Nền cho 4.5. |
 | 4.3 Docker Compose | **Làm, tùy chọn** | Image SQL Server Developer/Express miễn phí. Rủi ro: container SQL cần ~2 GB RAM, máy dev đang thiếu bộ nhớ → không bắt buộc để chạy demo. |
 | 4.4 Cloud | **Chỉ khảo sát, không triển khai nếu có điều kiện trả phí** | Kiểm tra điều khoản gói miễn phí tại thời điểm làm; cần thẻ/tài khoản trả phí hay giới hạn hết hạn → giữ local. |
-| 4.5 Mobile MAUI | **Cắt — người dùng chốt 06/12** | Web đã cài được dạng PWA; MAUI cần thêm workload Android/iOS và một codebase UI thứ hai. |
+| 4.5 Mobile MAUI | ~~Cắt — người dùng chốt 06/12~~ → **mở lại 06/12 (D060): sườn Flutter Android + iOS trong `mobile/`** | Web đã cài được dạng PWA; MAUI cần thêm workload Android/iOS và một codebase UI thứ hai. |
 
 ## 2. 4.1 REST API — thiết kế
 
