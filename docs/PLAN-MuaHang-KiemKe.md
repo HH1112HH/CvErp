@@ -2,6 +2,8 @@
 
 *Lập ngày 05/12/2026, sau khi chốt phạm vi với chủ dự án. Quyết định phạm vi: D052. Khi hoàn thành, ghi D053 (mua hàng) và D054 (kiểm kê).*
 
+> **Tiến độ:** 3.6 (D053) và 3.7 (D054) đã hoàn thành ngày 05/12/2026.
+
 ## 0. Bối cảnh & mục tiêu
 
 - Ứng dụng đã xong GĐ1, GĐ2 (2.1–2.9), GĐ3 (3.0–3.5, gồm SPC và OEE), 15 view, 66 ảnh demo.

@@ -132,7 +132,7 @@ public class ItemsController : BaseController
 
     [Authorize(Roles = "Administrator,Manager")]
     [HttpGet]
-    public IActionResult Create() => View(new ItemEditViewModel());
+    public async Task<IActionResult> Create() => View(await WithSuppliersAsync(new ItemEditViewModel()));
 
     [Authorize(Roles = "Administrator,Manager")]
     [HttpPost]
@@ -144,9 +144,10 @@ public class ItemsController : BaseController
             ModelState.AddModelError(nameof(model.Code), "Mã vật tư đã tồn tại.");
         }
 
+        await ValidateDefaultSupplierAsync(model);
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View(await WithSuppliersAsync(model));
         }
 
         var item = new Item
@@ -163,6 +164,7 @@ public class ItemsController : BaseController
             HoldingCostRatePct = model.HoldingCostRatePct,
             IsActive = model.IsActive,
             IsLotTracked = model.IsLotTracked,
+            DefaultSupplierId = model.Type == ItemType.RawMaterial ? model.DefaultSupplierId : null,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -185,7 +187,7 @@ public class ItemsController : BaseController
             return NotFound();
         }
 
-        return View(new ItemEditViewModel
+        return View(await WithSuppliersAsync(new ItemEditViewModel
         {
             Id = item.Id,
             Code = item.Code,
@@ -199,8 +201,9 @@ public class ItemsController : BaseController
             OrderingCost = item.OrderingCost,
             HoldingCostRatePct = item.HoldingCostRatePct,
             IsActive = item.IsActive,
-            IsLotTracked = item.IsLotTracked
-        });
+            IsLotTracked = item.IsLotTracked,
+            DefaultSupplierId = item.DefaultSupplierId
+        }));
     }
 
     [Authorize(Roles = "Administrator,Manager")]
@@ -219,10 +222,11 @@ public class ItemsController : BaseController
             ModelState.AddModelError(nameof(model.Code), "Mã vật tư đã được dùng bởi vật tư khác.");
         }
 
+        await ValidateDefaultSupplierAsync(model);
         if (!ModelState.IsValid)
         {
             model.Id = id;
-            return View(model);
+            return View(await WithSuppliersAsync(model));
         }
 
         item.Code = model.Code.Trim().ToUpperInvariant();
@@ -237,6 +241,7 @@ public class ItemsController : BaseController
         item.HoldingCostRatePct = model.HoldingCostRatePct;
         item.IsActive = model.IsActive;
         item.IsLotTracked = model.IsLotTracked;
+        item.DefaultSupplierId = model.Type == ItemType.RawMaterial ? model.DefaultSupplierId : null;
 
         await _db.SaveChangesAsync();
         await _audit.LogAsync(CurrentUser, "UPDATE", nameof(Item), item.Id.ToString(),
@@ -244,5 +249,20 @@ public class ItemsController : BaseController
 
         Success($"Đã cập nhật vật tư {item.Code}.");
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<ItemEditViewModel> WithSuppliersAsync(ItemEditViewModel model)
+    {
+        model.SupplierOptions = await ErpLookups.SupplierOptionsAsync(_db, true, model.DefaultSupplierId);
+        return model;
+    }
+
+    private async Task ValidateDefaultSupplierAsync(ItemEditViewModel model)
+    {
+        if (model.DefaultSupplierId is not null
+            && !await _db.Suppliers.AnyAsync(x => x.Id == model.DefaultSupplierId && x.IsActive))
+        {
+            ModelState.AddModelError(nameof(model.DefaultSupplierId), "Nhà cung cấp mặc định không hợp lệ.");
+        }
     }
 }

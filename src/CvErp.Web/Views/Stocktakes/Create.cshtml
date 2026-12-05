@@ -1,0 +1,56 @@
+@model StocktakeCreateViewModel
+@{
+    ViewData["Title"] = "Lập phiếu kiểm kê";
+    ViewData["Subtitle"] = "Hệ thống nạp tồn sổ theo từng lô của kho tại cuối ngày kiểm kê.";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Lập phiếu kiểm kê</h2>
+        <p class="page-subtitle">Mỗi kho chỉ có một phiếu kiểm kê chưa ghi sổ tại một thời điểm.</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Danh sách</a>
+    </div>
+</div>
+
+<form method="post" asp-action="Create" autocomplete="off">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small validation-summary" role="alert"></div>
+    <div class="form-section">
+        <div class="form-section-title"><i class="bi bi-clipboard-check"></i>Thông tin kiểm kê</div>
+        <div class="row g-3">
+            <div class="col-md-5">
+                <label asp-for="WarehouseId" class="form-label required"></label>
+                <select asp-for="WarehouseId" class="form-select">
+                    <option value="0">— Chọn kho —</option>
+                    @foreach (var option in Model.WarehouseOptions)
+                    {
+                        <option value="@option.Value" selected="@(option.Value == Model.WarehouseId.ToString() ? "selected" : null)">@option.Text</option>
+                    }
+                </select>
+                <span asp-validation-for="WarehouseId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="StocktakeDate" class="form-label required"></label>
+                <input asp-for="StocktakeDate" type="date" class="form-control" />
+                <span asp-validation-for="StocktakeDate" class="text-danger small"></span>
+            </div>
+            <div class="col-md-12">
+                <label asp-for="Note" class="form-label"></label>
+                <input asp-for="Note" class="form-control" placeholder="Kiểm kê cuối tháng, kiểm kê đột xuất khu A..." />
+                <span asp-validation-for="Note" class="text-danger small"></span>
+            </div>
+        </div>
+        <div class="text-muted-sm mt-3">
+            <i class="bi bi-info-circle me-1"></i>Phiếu gồm mọi vật tư × lô có tồn sổ khác 0 tại cuối ngày kiểm kê. Khi phiếu đã trình hoặc đã duyệt,
+            kho bị khóa ghi sổ các chứng từ có ngày từ mốc kiểm kê trở về trước cho đến khi phiếu được ghi sổ hoặc hủy.
+        </div>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Lập phiếu và nạp tồn sổ</button>
+        <a class="btn btn-light" asp-action="Index">Hủy</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

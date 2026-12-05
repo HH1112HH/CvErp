@@ -40,5 +40,11 @@ public sealed class InventoryPolicyRow
     public string PolicyStatus { get; set; } = string.Empty;
     public decimal SuggestedOrderValue { get; set; }
 
+    /// <summary>Hàng đang đặt: phần chưa nhận của đơn mua đã duyệt/đang nhận (3.6).</summary>
+    public decimal OnOrderQuantity { get; set; }
+
+    /// <summary>Vị thế tồn = tồn + hàng đang đặt; ROP và lượng đề xuất so với số này.</summary>
+    public decimal InventoryPosition { get; set; }
+
     public bool NeedsReorder => SuggestedOrderQty > 0;
 }

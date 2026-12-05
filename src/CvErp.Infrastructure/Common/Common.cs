@@ -18,4 +18,6 @@ public static class DocumentPrefixes
     public const string ProductionOrder = "LSX";
     public const string MaterialIssue = "CCP";
     public const string SalesOrder = "SO";
+    public const string PurchaseOrder = "PO";
+    public const string Stocktake = "KK";
 }

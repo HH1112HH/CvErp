@@ -1,4 +1,5 @@
 using System.Globalization;
+using CvErp.Domain.Entities;
 using CvErp.Domain.Enums;
 
 namespace CvErp.Web.Helpers;
@@ -103,6 +104,30 @@ public static class UiText
         _ => "text-bg-secondary"
     };
 
+    public static string PurchaseOrderStatusLabel(PurchaseOrderStatus status) => status switch
+    {
+        PurchaseOrderStatus.Draft => "Nháp",
+        PurchaseOrderStatus.Submitted => "Chờ duyệt",
+        PurchaseOrderStatus.Approved => "Đã duyệt",
+        PurchaseOrderStatus.PartiallyReceived => "Đang nhận hàng",
+        PurchaseOrderStatus.Received => "Đã nhận đủ",
+        PurchaseOrderStatus.Closed => "Đã đóng",
+        PurchaseOrderStatus.Cancelled => "Đã hủy",
+        _ => status.ToString()
+    };
+
+    public static string PurchaseOrderStatusCss(PurchaseOrderStatus status) => status switch
+    {
+        PurchaseOrderStatus.Draft => "text-bg-secondary",
+        PurchaseOrderStatus.Submitted => "text-bg-warning",
+        PurchaseOrderStatus.Approved => "text-bg-info",
+        PurchaseOrderStatus.PartiallyReceived => "text-bg-primary",
+        PurchaseOrderStatus.Received => "text-bg-success",
+        PurchaseOrderStatus.Closed => "text-bg-dark",
+        PurchaseOrderStatus.Cancelled => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+
     public static string InvoiceStatusLabel(InvoiceStatus status) => status switch
     {
         InvoiceStatus.Issued => "Đã phát hành",
@@ -116,6 +141,39 @@ public static class UiText
         InvoiceStatus.Cancelled => "text-bg-danger",
         _ => "text-bg-secondary"
     };
+
+    public static string EInvoiceStatusLabel(EInvoiceStatus status) => status switch
+    {
+        EInvoiceStatus.NotApplicable => "In giấy mô phỏng",
+        EInvoiceStatus.Queued => "Chờ gửi",
+        EInvoiceStatus.Sending => "Đang gửi",
+        EInvoiceStatus.Accepted => "Đã cấp mã CQT",
+        EInvoiceStatus.Rejected => "Bị từ chối",
+        EInvoiceStatus.Failed => "Gửi lỗi",
+        _ => status.ToString()
+    };
+
+    public static string EInvoiceStatusCss(EInvoiceStatus status) => status switch
+    {
+        EInvoiceStatus.Queued => "text-bg-secondary",
+        EInvoiceStatus.Sending => "text-bg-info",
+        EInvoiceStatus.Accepted => "text-bg-success",
+        EInvoiceStatus.Rejected => "text-bg-danger",
+        EInvoiceStatus.Failed => "text-bg-warning",
+        _ => "text-bg-light"
+    };
+
+    public static string InvoiceKindLabel(InvoiceKind kind, InvoiceAdjustmentDirection? direction = null) => kind switch
+    {
+        InvoiceKind.Original => "Hóa đơn gốc",
+        InvoiceKind.Replacement => "Hóa đơn thay thế",
+        InvoiceKind.Adjustment => direction == InvoiceAdjustmentDirection.Decrease ? "Điều chỉnh giảm" : "Điều chỉnh tăng",
+        _ => kind.ToString()
+    };
+
+    /// <summary>Số hóa đơn hiển thị: HĐĐT theo TT 78 tối đa 8 chữ số, in giấy mô phỏng 7 chữ số.</summary>
+    public static string InvoiceNumberText(Invoice invoice) =>
+        invoice.InvoiceNumber.ToString(invoice.EInvoiceStatus == EInvoiceStatus.NotApplicable ? "D7" : "D8");
 
     public static string InvoiceTypeLabel(InvoiceType type) => type switch
     {
@@ -209,6 +267,7 @@ public static class UiText
         "UPLOAD" => "Tải tệp",
         "DELETE" => "Xóa",
         "CLONE" => "Sao chép",
+        "CLOSE" => "Đóng đơn",
         _ => action
     };
 
@@ -217,6 +276,8 @@ public static class UiText
         "Account" => "Tài khoản",
         "ApplicationUser" => "Người dùng",
         "StockDocument" => "Chứng từ kho",
+        "PurchaseOrder" => "Đơn mua hàng",
+        "Stocktake" => "Phiếu kiểm kê",
         "MaterialIssue" => "Phiếu cấp phát",
         "ProductionOrder" => "Lệnh sản xuất",
         "ProductionOutput" => "Sản lượng",

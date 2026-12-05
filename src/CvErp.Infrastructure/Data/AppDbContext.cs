@@ -17,6 +17,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<StockDocument> StockDocuments => Set<StockDocument>();
     public DbSet<StockDocumentLine> StockDocumentLines => Set<StockDocumentLine>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<Stocktake> Stocktakes => Set<Stocktake>();
+    public DbSet<StocktakeLine> StocktakeLines => Set<StocktakeLine>();
     public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
     public DbSet<Bom> Boms => Set<Bom>();
     public DbSet<BomLine> BomLines => Set<BomLine>();
@@ -66,6 +70,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(x => x.LeadTimeDays).HasDefaultValue(30).HasSentinel(-1);
             e.Property(x => x.OrderingCost).HasDefaultValue(500_000m).HasSentinel(-1m);
             e.Property(x => x.HoldingCostRatePct).HasDefaultValue(20m).HasSentinel(-1m);
+            e.HasOne(x => x.DefaultSupplier).WithMany()
+                .HasForeignKey(x => x.DefaultSupplierId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<ItemLot>(e =>
@@ -115,6 +121,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(x => x.DestinationWarehouseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Supplier).WithMany()
                 .HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.PurchaseOrder).WithMany()
+                .HasForeignKey(x => x.PurchaseOrderId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Lines).WithOne(x => x.StockDocument!)
                 .HasForeignKey(x => x.StockDocumentId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -127,6 +135,71 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.HasOne(x => x.Lot).WithMany()
                 .HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.LotId);
+            e.HasOne(x => x.PurchaseOrderLine).WithMany()
+                .HasForeignKey(x => x.PurchaseOrderLineId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<PurchaseOrder>(e =>
+        {
+            e.HasIndex(x => x.OrderNo).IsUnique();
+            e.HasIndex(x => new { x.Status, x.OrderDate });
+            e.HasIndex(x => x.SupplierId);
+            e.Property(x => x.OrderNo).HasMaxLength(30);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.CancelReason).HasMaxLength(500);
+            e.Property(x => x.CreatedById).HasMaxLength(450);
+            e.Property(x => x.RowVersion).IsRowVersion();
+
+            e.HasOne(x => x.Supplier).WithMany()
+                .HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Warehouse).WithMany()
+                .HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lines).WithOne(x => x.PurchaseOrder!)
+                .HasForeignKey(x => x.PurchaseOrderId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint("CK_PurchaseOrders_ExpectedDate",
+                "[ExpectedDate] IS NULL OR [ExpectedDate] >= [OrderDate]"));
+        });
+
+        builder.Entity<Stocktake>(e =>
+        {
+            e.HasIndex(x => x.StocktakeNo).IsUnique();
+            e.HasIndex(x => new { x.WarehouseId, x.Status, x.StocktakeDate });
+            // Mỗi kho tối đa một phiếu chưa ghi sổ/chưa hủy (Draft/Submitted/Approved).
+            e.HasIndex(x => x.WarehouseId).IsUnique().HasFilter("[Status] IN (0, 1, 2)")
+                .HasDatabaseName("IX_Stocktakes_WarehouseId_Open");
+            e.Property(x => x.StocktakeNo).HasMaxLength(30);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.CancelReason).HasMaxLength(500);
+            e.Property(x => x.CreatedById).HasMaxLength(450);
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasOne(x => x.Warehouse).WithMany()
+                .HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lines).WithOne(x => x.Stocktake!)
+                .HasForeignKey(x => x.StocktakeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<StocktakeLine>(e =>
+        {
+            // HasFilter(null): mặc định EF lọc "LotId IS NOT NULL" khiến vật tư không lô trùng được dòng (D055).
+            e.HasIndex(x => new { x.StocktakeId, x.ItemId, x.LotId }).IsUnique().HasFilter(null);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.HasOne(x => x.Item).WithMany()
+                .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Lot).WithMany()
+                .HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t => t.HasCheckConstraint("CK_StocktakeLines_Counted",
+                "[CountedQuantity] IS NULL OR [CountedQuantity] >= 0"));
+        });
+
+        builder.Entity<PurchaseOrderLine>(e =>
+        {
+            e.HasIndex(x => new { x.PurchaseOrderId, x.ItemId }).IsUnique();
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.HasOne(x => x.Item).WithMany()
+                .HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            // Dung sai nhận = 0 (D055): DB cũng chặn nhận vượt số đặt.
+            e.ToTable(t => t.HasCheckConstraint("CK_PurchaseOrderLines_Quantities",
+                "[Quantity] > 0 AND [UnitCost] >= 0 AND [ReceivedQuantity] >= 0 AND [ReceivedQuantity] <= [Quantity]"));
         });
 
         builder.Entity<InventoryTransaction>(e =>
@@ -406,10 +479,23 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.HasIndex(x => new { x.Series, x.InvoiceNumber }).IsUnique();
             e.HasIndex(x => new { x.InvoiceDate, x.Status });
             e.HasIndex(x => x.CustomerId);
-            // Mỗi đơn bán chỉ có tối đa một hóa đơn đang hiệu lực; hóa đơn đã hủy
-            // được giữ lại và có thể phát hành hóa đơn thay thế.
+            // Mỗi đơn bán chỉ có tối đa một hóa đơn GỐC đang hiệu lực; hóa đơn đã hủy (in giấy) hoặc bị CQT
+            // từ chối (HĐĐT) được giữ lại và có thể lập hóa đơn mới. Hóa đơn điều chỉnh/thay thế (Kind ≠ 0)
+            // vẫn gắn đơn bán để truy vết nên không nằm trong ràng buộc này.
             e.HasIndex(x => x.SalesOrderId).IsUnique()
-                .HasFilter("[SalesOrderId] IS NOT NULL AND [Status] = 1");
+                .HasFilter("[SalesOrderId] IS NOT NULL AND [Status] = 1 AND [Kind] = 0 AND [EInvoiceStatus] <> 4");
+            e.HasIndex(x => x.TransactionId).IsUnique().HasFilter("[TransactionId] IS NOT NULL");
+            e.HasIndex(x => new { x.EInvoiceStatus, x.NextAttemptAt });
+            // Mỗi hóa đơn gốc chỉ bị thay thế một lần (hóa đơn thay thế bị từ chối không tính).
+            e.HasIndex(x => x.RelatedInvoiceId).IsUnique()
+                .HasFilter("[RelatedInvoiceId] IS NOT NULL AND [Kind] = 2 AND [EInvoiceStatus] <> 4")
+                .HasDatabaseName("IX_Invoices_RelatedInvoiceId_Replacement");
+            e.HasIndex(x => x.RelatedInvoiceId);
+            e.Property(x => x.ProviderName).HasMaxLength(50);
+            e.Property(x => x.TaxAuthorityCode).HasMaxLength(50);
+            e.Property(x => x.LastError).HasMaxLength(1000);
+            e.ToTable(t => t.HasCheckConstraint("CK_Invoices_AdjustmentDirection",
+                "([Kind] = 1 AND [AdjustmentDirection] IS NOT NULL) OR ([Kind] <> 1 AND [AdjustmentDirection] IS NULL)"));
             e.Property(x => x.InvoiceNo).HasMaxLength(40);
             e.Property(x => x.Series).HasMaxLength(20);
             e.Property(x => x.Symbol).HasMaxLength(20);
@@ -440,6 +526,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(x => x.SalesOrderId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.ReplacesInvoice).WithMany()
                 .HasForeignKey(x => x.ReplacesInvoiceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.RelatedInvoice).WithMany()
+                .HasForeignKey(x => x.RelatedInvoiceId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Customer).WithMany(x => x.Invoices)
                 .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Lines).WithOne(x => x.Invoice!)

@@ -124,7 +124,15 @@ public class SalesOrderDetailsViewModel
     public SalesOrder Order { get; set; } = null!;
     public StockDocument? StockDocument { get; set; }
     public List<Invoice> Invoices { get; set; } = new();
-    public Invoice? ActiveInvoice => Invoices.FirstOrDefault(x => x.Status == InvoiceStatus.Issued);
+    /// <summary>
+    /// Hóa đơn hiệu lực của đơn: đã phát hành, không phải hóa đơn điều chỉnh, không bị CQT từ chối. Danh sách
+    /// sắp Id giảm dần nên hóa đơn thay thế (nếu có) đứng trước hóa đơn gốc nó thay thế (4.2).
+    /// </summary>
+    public Invoice? ActiveInvoice => Invoices.FirstOrDefault(IsActiveInvoice);
+
+    public static bool IsActiveInvoice(Invoice invoice) =>
+        invoice.Status == InvoiceStatus.Issued && invoice.Kind != InvoiceKind.Adjustment
+                                               && invoice.EInvoiceStatus != EInvoiceStatus.Rejected;
     public Dictionary<string, string> UserNames { get; set; } = new();
     public List<DocumentAttachment> Attachments { get; set; } = new();
 }
@@ -192,6 +200,82 @@ public class InvoiceDetailsViewModel
     public Invoice Invoice { get; set; } = null!;
     public SalesOrder? SalesOrder { get; set; }
     public Invoice? ReplacedInvoice { get; set; }
+
+    /// <summary>HĐĐT: hóa đơn điều chỉnh/thay thế lập cho hóa đơn này (kể cả bị từ chối).</summary>
+    public List<Invoice> Corrections { get; set; } = new();
+
+    /// <summary>Hóa đơn thay thế đang hiệu lực (không bị từ chối) của hóa đơn này.</summary>
+    public Invoice? ReplacedBy => Corrections.FirstOrDefault(x => x.Kind == InvoiceKind.Replacement
+                                                                  && x.EInvoiceStatus != EInvoiceStatus.Rejected);
+
+    public bool IsElectronic => Invoice.EInvoiceStatus != EInvoiceStatus.NotApplicable;
+
+    /// <summary>Giá trị trước thuế sau các điều chỉnh chưa bị từ chối.</summary>
+    public decimal AdjustedSubtotal => Invoice.Subtotal
+        + Corrections.Where(x => x.Kind == InvoiceKind.Adjustment && x.EInvoiceStatus != EInvoiceStatus.Rejected)
+            .Sum(x => x.AdjustmentDirection == InvoiceAdjustmentDirection.Decrease ? -x.Subtotal : x.Subtotal);
+
+    public bool CanCorrect => Invoice.EInvoiceStatus == EInvoiceStatus.Accepted && Invoice.Status == InvoiceStatus.Issued
+                              && Invoice.Kind != InvoiceKind.Adjustment && ReplacedBy is null;
+
+    /// <summary>Đã có điều chỉnh hiệu lực thì không thay thế nữa (tránh cộng trùng phần điều chỉnh) — tiếp tục điều chỉnh.</summary>
+    public bool CanReplace => CanCorrect && !Corrections.Any(x => x.Kind == InvoiceKind.Adjustment
+                                                               && x.EInvoiceStatus != EInvoiceStatus.Rejected);
     public Dictionary<string, string> UserNames { get; set; } = new();
     public List<DocumentAttachment> Attachments { get; set; } = new();
+}
+
+/// <summary>Form lập hóa đơn thay thế / điều chỉnh (4.2) cho một hóa đơn gốc đã được cấp mã.</summary>
+public class InvoiceCorrectionViewModel
+{
+    public int OriginalId { get; set; }
+    public string OriginalNo { get; set; } = string.Empty;
+    public string? OriginalTaxAuthorityCode { get; set; }
+    public DateOnly OriginalDate { get; set; }
+    public string BuyerName { get; set; } = string.Empty;
+    public decimal TaxRate { get; set; }
+    public decimal OriginalSubtotal { get; set; }
+    public decimal AdjustedSubtotal { get; set; }
+
+    /// <summary>True = hóa đơn thay thế; false = hóa đơn điều chỉnh.</summary>
+    public bool IsReplacement { get; set; }
+
+    [Display(Name = "Chiều điều chỉnh")]
+    public InvoiceAdjustmentDirection Direction { get; set; } = InvoiceAdjustmentDirection.Decrease;
+
+    [Required(ErrorMessage = "Vui lòng chọn ngày hóa đơn.")]
+    [Display(Name = "Ngày hóa đơn")]
+    public DateOnly InvoiceDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+
+    [Required(ErrorMessage = "Nhập lý do (sai sót gì trên hóa đơn gốc).")]
+    [StringLength(300)]
+    [Display(Name = "Lý do")]
+    public string? Reason { get; set; }
+
+    public List<InvoiceCorrectionLineModel> Lines { get; set; } = new();
+}
+
+public class InvoiceCorrectionLineModel
+{
+    public int OriginalLineId { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string ItemName { get; set; } = string.Empty;
+    public string Unit { get; set; } = string.Empty;
+    public decimal OriginalQuantity { get; set; }
+    public decimal OriginalUnitPrice { get; set; }
+
+    [Range(0, 1_000_000_000, ErrorMessage = "Số lượng không hợp lệ.")]
+    public decimal Quantity { get; set; }
+
+    [Range(0, 100_000_000_000, ErrorMessage = "Đơn giá không hợp lệ.")]
+    public decimal UnitPrice { get; set; }
+}
+
+public class EInvoiceTrackingViewModel
+{
+    public EInvoiceStatus? Status { get; set; }
+    public string ProviderName { get; set; } = string.Empty;
+    public bool IsEnabled { get; set; }
+    public Dictionary<EInvoiceStatus, int> Counts { get; set; } = new();
+    public PagedResult<Invoice> Invoices { get; set; } = PagedResult<Invoice>.Empty();
 }

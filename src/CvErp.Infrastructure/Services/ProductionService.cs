@@ -14,10 +14,13 @@ public class ProductionService
     private readonly AppDbContext _db;
     private readonly AuditService _audit;
 
-    public ProductionService(AppDbContext db, AuditService audit)
+    private readonly StocktakeFreezePolicy _stocktakeFreeze;
+
+    public ProductionService(AppDbContext db, AuditService audit, StocktakeFreezePolicy stocktakeFreeze)
     {
         _db = db;
         _audit = audit;
+        _stocktakeFreeze = stocktakeFreeze;
     }
 
     /// <summary>Tổng hợp chi phí NVL + vận hành của một lệnh sản xuất.</summary>
@@ -211,6 +214,11 @@ public class ProductionService
         var unitCost = goodQuantity > 0 ? decimal.Round(totalCost / goodQuantity, 4) : 0m;
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(DateTime.Today);
+        if (goodQuantity > 0)
+        {
+            await _stocktakeFreeze.EnsureNotFrozenAsync(new[] { order.OutputWarehouseId }, today,
+                $"nhập thành phẩm lệnh {order.OrderNo}");
+        }
 
         // Mỗi lần hoàn thành lệnh sinh một lô thành phẩm mang số lệnh để
         // truy xuất nguồn gốc (phục vụ SPC theo lô ở giai đoạn sau) — chỉ khi

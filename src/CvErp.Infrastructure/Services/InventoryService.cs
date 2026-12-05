@@ -16,20 +16,34 @@ public class InventoryService
     private readonly InventoryCostingService _costing;
     private readonly InventoryQueryService _inventoryQuery;
     private readonly ApprovalLimitPolicy _limits;
+    private readonly PurchaseReceiptPolicy _purchaseReceipts;
+    private readonly StocktakeFreezePolicy _stocktakeFreeze;
 
     public InventoryService(AppDbContext db, AuditService audit, InventoryCostingService costing,
-        InventoryQueryService inventoryQuery, ApprovalLimitPolicy limits)
+        InventoryQueryService inventoryQuery, ApprovalLimitPolicy limits, PurchaseReceiptPolicy purchaseReceipts,
+        StocktakeFreezePolicy stocktakeFreeze)
     {
+        _stocktakeFreeze = stocktakeFreeze;
         _db = db;
         _audit = audit;
         _costing = costing;
         _inventoryQuery = inventoryQuery;
         _limits = limits;
+        _purchaseReceipts = purchaseReceipts;
     }
 
     public async Task PostStockDocumentAsync(int documentId, UserContext user)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+        // Khóa đơn mua TRƯỚC khi quét dòng phiếu (Serializable giữ khóa khoảng): cùng thứ tự khóa với
+        // lập phiếu nhập từ đơn, tránh deadlock khi hai thao tác chạy song song trên cùng một đơn.
+        var purchaseOrderId = await _db.StockDocuments.Where(x => x.Id == documentId)
+            .Select(x => x.PurchaseOrderId).FirstOrDefaultAsync();
+        if (purchaseOrderId is not null)
+        {
+            await _purchaseReceipts.LockOrderAsync(purchaseOrderId.Value);
+        }
 
         var document = await _db.StockDocuments
             .Include(x => x.Lines)
@@ -45,6 +59,9 @@ public class InventoryService
         }
 
         PostingPeriodPolicy.EnsurePostable(document.DocumentDate, $"chứng từ {document.DocumentNo}");
+        await _stocktakeFreeze.EnsureNotFrozenAsync(
+            new[] { document.WarehouseId, document.DestinationWarehouseId ?? document.WarehouseId },
+            document.DocumentDate, $"chứng từ {document.DocumentNo}");
 
         if (document.Lines.Count == 0)
         {
@@ -66,6 +83,13 @@ public class InventoryService
 
         var lines = document.Lines;
         ValidateLotLines(lines);
+
+        // Phiếu nhập từ đơn mua: kiểm tra lại phần còn lại dưới khóa đơn rồi cộng số đã nhận (D055).
+        var purchaseOrder = await _purchaseReceipts.EnsureReceiptMatchesOrderAsync(document);
+        if (purchaseOrder is not null)
+        {
+            PurchaseReceiptPolicy.ApplyPostedReceipt(purchaseOrder, document);
+        }
 
         // Xuất kho / điều chuyển dùng giá vốn bình quân di động của kho nguồn
         // (hết tồn thì đơn giá chuẩn), không tin đơn giá người dùng đã nhập.
@@ -164,6 +188,8 @@ public class InventoryService
         }
 
         PostingPeriodPolicy.EnsurePostable(issue.IssueDate, $"phiếu cấp phát {issue.IssueNo}");
+        await _stocktakeFreeze.EnsureNotFrozenAsync(new[] { issue.WarehouseId }, issue.IssueDate,
+            $"phiếu cấp phát {issue.IssueNo}");
 
         var order = issue.ProductionOrder
             ?? throw new BusinessRuleException("Phiếu cấp phát chưa gắn lệnh sản xuất.");

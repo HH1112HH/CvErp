@@ -5,7 +5,7 @@
        sqlcmd -S .\SQLEXPRESS -E -i database\chat\01_readonly_login.sql -v ChatReaderPassword="<mật khẩu mạnh>"
    - Sau đó đặt Chatbot__ReadOnlyConnectionString (biến môi trường/user-secrets), ví dụ:
        Server=.\SQLEXPRESS;Database=CvErp;User Id=cverp_chat_reader;Password=...;TrustServerCertificate=True
-   - User chỉ có quyền SELECT trên 15 view báo cáo; không đọc được bảng gốc (Items, AspNetUsers...)
+   - User chỉ có quyền SELECT trên 17 view báo cáo; không đọc được bảng gốc (Items, AspNetUsers...)
      vì không được cấp quyền trực tiếp (view đọc bảng nhờ ownership chaining cùng chủ sở hữu dbo).
    ============================================================ */
 USE CvErp;
@@ -34,11 +34,13 @@ GRANT SELECT ON dbo.vw_SalesDemandMonthly TO [cverp_chat_reader];
 GRANT SELECT ON dbo.vw_MaterialCostVariance TO [cverp_chat_reader];
 GRANT SELECT ON dbo.vw_ProductionCost TO [cverp_chat_reader];
 GRANT SELECT ON dbo.vw_DocumentArchive TO [cverp_chat_reader];
+GRANT SELECT ON dbo.vw_PurchaseOrderStatus TO [cverp_chat_reader];
+GRANT SELECT ON dbo.vw_StocktakeSummary TO [cverp_chat_reader];
 GO
 
 -- Chặn tường minh mọi thao tác ghi/DDL dù sau này có ai lỡ thêm user vào role khác.
 DENY INSERT, UPDATE, DELETE, EXECUTE, ALTER ON SCHEMA::dbo TO [cverp_chat_reader];
 GO
 
-PRINT N'Đã tạo login chỉ đọc cverp_chat_reader với quyền SELECT trên 15 view báo cáo.';
+PRINT N'Đã tạo login chỉ đọc cverp_chat_reader với quyền SELECT trên 17 view báo cáo.';
 GO

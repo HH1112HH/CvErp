@@ -35,8 +35,12 @@ public static class Csv
         DateOnly date => date.ToString("dd/MM/yyyy", Vi),
         DateTime date => date.ToLocalTime().ToString("dd/MM/yyyy HH:mm", Vi),
         bool flag => flag ? "Có" : "Không",
-        _ => Escape(value.ToString() ?? string.Empty)
+        _ => Escape(NeutralizeFormula(value.ToString() ?? string.Empty))
     };
+
+    /// <summary>Chặn CSV injection: văn bản do người dùng nhập bắt đầu bằng = + - @ bị Excel hiểu là công thức.</summary>
+    private static string NeutralizeFormula(string value) =>
+        value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
 
     private static string Escape(string value)
     {

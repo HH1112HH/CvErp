@@ -5,7 +5,7 @@ namespace CvErp.Infrastructure.Chat;
 public sealed record ChatViewInfo(string Name, string Description, IReadOnlyList<string> Roles);
 
 /// <summary>
-/// Danh sách trắng nguồn dữ liệu trợ lý được hỏi: chỉ 15 view báo cáo, mỗi view gắn vai trò được xem.
+/// Danh sách trắng nguồn dữ liệu trợ lý được hỏi: chỉ 17 view báo cáo, mỗi view gắn vai trò được xem.
 /// Bảng gốc (Items, InventoryTransactions, AspNetUsers...) không bao giờ nằm trong danh sách.
 /// </summary>
 public static class ChatCatalog
@@ -24,7 +24,9 @@ public static class ChatCatalog
         new("vw_InventoryOnHand", "Tồn kho hiện tại theo vật tư × kho, giá trị tồn, cờ dưới định mức (IsBelowMinStock)", Everyone),
         new("vw_StockMovement", "Nhập – xuất – tồn theo tháng, vật tư và kho", Roles(AppRoles.Warehouse, AppRoles.Purchasing)),
         new("vw_LotExpiry", "Tồn theo lô và hạn sử dụng, cờ quá hạn/sắp hết hạn", Roles(AppRoles.Warehouse, AppRoles.Production, AppRoles.Sales)),
-        new("vw_InventoryAbcXyz", "Phân loại ABC-XYZ, tồn an toàn, điểm đặt hàng (ReorderPoint), EOQ, lượng đề xuất đặt", Roles(AppRoles.Warehouse, AppRoles.Purchasing)),
+        new("vw_InventoryAbcXyz", "Phân loại ABC-XYZ, tồn an toàn, điểm đặt hàng (ReorderPoint), EOQ, hàng đang đặt (OnOrderQuantity), lượng đề xuất đặt", Roles(AppRoles.Warehouse, AppRoles.Purchasing)),
+        new("vw_PurchaseOrderStatus", "Tiến độ đơn mua hàng: NCC, số đặt/đã nhận/còn lại, % nhận, cờ quá hạn (IsOverdue)", Roles(AppRoles.Warehouse, AppRoles.Purchasing)),
+        new("vw_StocktakeSummary", "Kiểm kê đã ghi sổ theo tháng × kho: số phiếu, dòng lệch, chênh lệch tăng/giảm (SL, giá trị), tỷ lệ khớp (AccuracyPct)", Roles(AppRoles.Warehouse)),
         new("vw_ProductionOrderProgress", "Tiến độ lệnh sản xuất, ngày đến hạn, cờ trễ hạn", Roles(AppRoles.Production, AppRoles.Warehouse)),
         new("vw_ProductionPerformance", "Hiệu quả lệnh sản xuất: hoàn thành, tỷ lệ lỗi, chi phí vật tư", Roles(AppRoles.Production)),
         new("vw_OutputMonthly", "Sản lượng tốt/lỗi theo tháng và sản phẩm, đơn giá thành", Roles(AppRoles.Production)),

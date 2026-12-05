@@ -14,7 +14,7 @@
 
 ## Dashboard Power BI — 3 trang
 
-Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 15 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
+Dashboard dựng bằng PBIP (TMDL + PBIR), kết nối trực tiếp SQL Server `CvErp`: 6 view báo cáo đang dùng trong mô hình (tổng cộng 17 SQL view nghiệp vụ), 2 bảng chiều, 8 quan hệ và 30 measure DAX.
 
 | Trang | Nội dung chính |
 |---|---|
@@ -35,6 +35,9 @@ Mở project: `database/powerbi/CvErp_Dashboard/CvErp_Dashboard.pbip` (Power BI 
 CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộng nhiều phân hệ. Giao diện demo mang tên **Vinatex Phú Hưng** để mô phỏng bối cảnh ứng tuyển; đây là sản phẩm độc lập, không phải hệ thống chính thức của công ty:
 
 - **Kho vận:** danh mục vật tư, kho, nhà cung cấp; phiếu nhập – xuất – điều chuyển; sổ cái kho; thẻ kho; cảnh báo tồn thấp.
+- **Hóa đơn điện tử (khung):** gửi qua nhà cung cấp giả lập với hàng đợi, gửi lại idempotent, điều chỉnh/thay thế thay cho hủy (NĐ 70/2025); mặc định vẫn là hóa đơn in giấy mô phỏng.
+- **Kiểm kê:** phiếu kiểm kê theo lô nạp tồn sổ tại mốc ngày, đếm thực tế, duyệt chênh lệch theo hạn mức, ghi sổ điều chỉnh kèm lô; kho bị khóa ghi sổ lùi ngày trong lúc chờ duyệt.
+- **Mua hàng:** đơn mua lập từ đề xuất ROP, duyệt theo hạn mức, nhận hàng một phần nhiều lần qua phiếu nhập (không nhận vượt); hàng đang đặt được tính vào vị thế tồn để không đề xuất đặt trùng.
 - **Sản xuất:** định mức BOM có phiên bản; lệnh sản xuất; nhu cầu vật tư được chốt theo BOM tại thời điểm tạo lệnh; cấp phát vật tư; ghi nhận thành phẩm; phân tích chênh lệch chi phí; nhật ký ca máy và OEE thiết bị (A × P × Q, Pareto dừng máy).
 - **Trợ lý hỏi dữ liệu (khung):** hỏi bằng tiếng Việt, hệ thống sinh SQL chỉ đọc trên view báo cáo theo quyền của vai trò; chạy offline bằng bộ câu hỏi mẫu, chưa nạp API LLM.
 - **Cảnh báo vận hành:** job nền quét tồn kho định kỳ (dưới định mức, dưới reorder point) và lô sản xuất vượt giới hạn kiểm soát SPC, lưu thông báo in-app; chuông ở góc phải giúp đọc lại cảnh báo đã lỡ tắt.
@@ -364,12 +367,49 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
   <tr>
     <td width="50%">
       <img src="docs/screenshots/65-chat-answer.png" alt="Trợ lý hỏi dữ liệu trả lời câu hỏi mẫu" />
-      <br /><sub>Trợ lý hỏi dữ liệu (khung 3.5, offline, chưa nạp API LLM): câu hỏi → SQL chỉ đọc trên view ABC-XYZ → 2 vật tư dưới ROP; hiển thị nguồn view, thời gian chạy và SQL đã sinh</sub>
+      <br /><sub>Trợ lý hỏi dữ liệu (khung 3.5, offline, chưa nạp API LLM): câu hỏi → SQL chỉ đọc trên view ABC-XYZ → 2 vật tư dưới ROP (ảnh chụp trước 3.6; nay hai mã này đã có đơn mua đang về); hiển thị nguồn view, thời gian chạy và SQL đã sinh</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/66-chat-role-denied.png" alt="Câu hỏi ngoài quyền vai trò bị chặn" />
       <br /><sub>Vai trò Sản xuất hỏi về chênh lệch chi phí: cổng an toàn chặn view ngoài quyền, SQL "bị chặn, không chạy"; danh sách bên phải chỉ có 9 view mà vai trò được hỏi</sub>
     </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/67-purchase-orders.png" alt="Danh sách đơn mua hàng" />
+      <br /><sub>Đơn mua hàng 3.6: 2 đơn đã duyệt đang về (COT-BR, OIL-SP theo đề xuất ROP) và 1 đơn nháp bao bì; giá trị hàng đang đặt, đơn chờ duyệt, đơn quá ngày dự kiến</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/68-purchase-order-detail.png" alt="Chi tiết đơn mua và tiến độ nhận" />
+      <br /><sub>Chi tiết đơn PO-2026-0001: đặt 20.000 kg, phiếu nhập nháp 8.000 kg đang chờ ghi sổ nên còn lại được nhận 12.000 kg; còn phiếu chưa ghi sổ thì không cho Đóng/Hủy đơn</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/69-purchase-receive-form.png" alt="Form nhận hàng theo đơn mua" />
+      <br /><sub>Thủ kho nhận hàng theo đơn: kho, vật tư và đơn giá khóa theo đơn, nhập số lô/hạn dùng; không nhận vượt phần còn lại (dung sai 0), phiếu nhập tạo ra vẫn phải trình → duyệt → ghi sổ</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/70-stocktakes.png" alt="Danh sách phiếu kiểm kê" />
+      <br /><sub>Kiểm kê 3.7: phiếu KK-2026-0001 kho nguyên liệu xơ đã ghi sổ — 21 dòng vật tư × lô, 2 dòng lệch, giá trị lệch tuyệt đối 12 triệu đ (hạn mức xét theo tổng tuyệt đối, không bù trừ)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/71-stocktake-detail.png" alt="Chi tiết phiếu kiểm kê theo lô" />
+      <br /><sub>Chi tiết phiếu kiểm kê: tồn sổ chốt cuối ngày theo từng lô, đếm thực tế, chênh lệch và đơn giá vốn; nhầm lô COT-BR (lô này −120 kg, lô kia +120 kg) ghi 2 bút toán điều chỉnh kèm lô</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/72-einvoices.png" alt="Theo dõi gửi hóa đơn điện tử" />
+      <br /><sub>HĐĐT 4.2 với nhà cung cấp <b>giả lập</b> (chưa kết nối nhà cung cấp thật): 5 hóa đơn gốc + 1 điều chỉnh giảm + 1 thay thế, ký hiệu TT 78 <code>C26TAA</code>, số 8 chữ số; job nền gửi và nhận mã CQT, lọc theo trạng thái, xuất CSV</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/73-einvoice-detail.png" alt="Chi tiết hóa đơn điện tử có điều chỉnh" />
+      <br /><sub>Hóa đơn C26TAA-00000002 đã cấp mã CQT, có hóa đơn điều chỉnh giảm 400.000 đ (tiền hàng sau điều chỉnh 7.440.000 đ); không có nút hủy (NĐ 70/2025), đã điều chỉnh nên chỉ tiếp tục điều chỉnh, không thay thế</sub>
+    </td>
+    <td width="50%"></td>
   </tr>
 </table>
 
@@ -504,7 +544,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **ROP/EOQ:** ROP = nhu cầu/ngày × lead time + z × σ ngày × √lead time, mức phục vụ 98% / 95% / 90% theo A / B / C và **không thấp hơn `MinStock`** đã cấu hình; EOQ = √(2 × nhu cầu năm × chi phí đặt hàng / chi phí lưu kho đơn vị). Với thành phẩm, EOQ là **cỡ lô sản xuất** (chi phí đặt hàng = chi phí chuẩn bị lô, lead time = thời gian sản xuất) và trạng thái dưới ROP là «Cần sản xuất» thay vì «Cần đặt hàng». Khi tồn dưới ROP, lượng đề xuất = max(EOQ, khoảng thiếu) để đưa tồn về ít nhất mức ROP.
 - **Báo cáo:** `/Reports/InventoryPolicy` hiển thị KPI theo từng loại (không cộng giá trị NVL với thành phẩm), Pareto giá trị sử dụng có nút chuyển NVL/thành phẩm, ma trận ABC-XYZ 3×3, bảng đề xuất nhóm theo loại vật tư và xuất CSV. View thứ 13 `vw_InventoryAbcXyz` cung cấp cùng dữ liệu cho Power BI. Trang kiểm tra **độ phủ 24 tháng thật** từ sổ cái và có thông báo hướng dẫn nếu view chưa được tạo.
 - **Cảnh báo:** job quét tồn kho tạo thêm thông báo **dưới reorder point** (category `ReorderPoint`), liên kết thẳng tới trang chính sách; tự đóng khi tồn được bổ sung. Thành phẩm ghi «đề xuất sản xuất lô», NVL ghi «đề xuất đặt».
-- **Dữ liệu demo:** 20 mã = **6 A / 3 B / 11 C** (NVL 3/2/7, thành phẩm 3/1/4); nhóm A chiếm **72,8%** giá trị NVL và **69,5%** giá trị thành phẩm. So với Pareto gộp trước D045: COT-BR lên AX, RECY-F lên BX, TCCD-30 xuống BX, RECY-30 xuống CX. **2 mã cần đặt hàng**: COT-BR (tồn 57.240 kg, ROP 74.695 kg — lên nhóm A nên mức phục vụ 98%) và OIL-SP (tồn 7.659 kg, ROP 12.000 kg theo `MinStock`); tổng giá trị đề xuất ~1,24 tỷ đ.
+- **Dữ liệu demo:** 20 mã = **6 A / 3 B / 11 C** (NVL 3/2/7, thành phẩm 3/1/4); nhóm A chiếm **72,8%** giá trị NVL và **69,5%** giá trị thành phẩm. So với Pareto gộp trước D045: COT-BR lên AX, RECY-F lên BX, TCCD-30 xuống BX, RECY-30 xuống CX. **2 mã dưới ROP theo tồn**: COT-BR (tồn 57.240 kg, ROP 74.695 kg — lên nhóm A nên mức phục vụ 98%) và OIL-SP (tồn 7.659 kg, ROP 12.000 kg theo `MinStock`); từ 3.6 cả hai đã có đơn mua đang về nên trạng thái là «Đang về hàng» và không còn đề xuất đặt thêm.
 - **Kiểm thử:** 14 test C# liên quan 3.2/hardening (ROP/EOQ trên dữ liệu xác định, XYZ X/Y/Z + biên CV, safety stock σ > 0, loại điều chuyển, edge case không nhu cầu/tồn âm, view thiếu, coverage, trang + CSV, forecast run rỗng, ROP alert, parity bảng Tết; D045: Pareto riêng từng loại, mã áp đảo loại vẫn là A, thành phẩm dưới ROP đề xuất sản xuất lô); CI kiểm tra 20 dòng, ROP ≥ safety stock và ABC/XYZ hợp lệ.
 
 ### SPC chất lượng theo lô (3.3)
@@ -527,7 +567,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 
 ### Trợ lý hỏi dữ liệu (3.5 — khung, chưa nạp API LLM)
 
-- **Mục tiêu (D050):** người dùng hỏi bằng tiếng Việt, ví dụ "vật tư nào cần đặt hàng?". Hệ thống sinh **một câu SELECT** trên 15 view báo cáo, chạy ở chế độ chỉ đọc rồi trả bảng kết quả kèm SQL đã dùng. DoD, kiến trúc và cách đánh giá nằm trong [`docs/PLAN-3.5-TroLyHoiDuLieu.md`](docs/PLAN-3.5-TroLyHoiDuLieu.md).
+- **Mục tiêu (D050):** người dùng hỏi bằng tiếng Việt, ví dụ "vật tư nào cần đặt hàng?". Hệ thống sinh **một câu SELECT** trên các view báo cáo (17 view từ 3.7), chạy ở chế độ chỉ đọc rồi trả bảng kết quả kèm SQL đã dùng. DoD, kiến trúc và cách đánh giá nằm trong [`docs/PLAN-3.5-TroLyHoiDuLieu.md`](docs/PLAN-3.5-TroLyHoiDuLieu.md).
 - **Chưa có API LLM:**
   - Chế độ mặc định `Chatbot:Provider = Template` khớp câu hỏi (đã bỏ dấu) với **10 câu hỏi mẫu** có SQL viết sẵn: tồn dưới định mức, cần đặt hàng theo ROP, lô sắp hết hạn, sản lượng tháng trước, dự báo, lô vượt UCL, OEE theo máy, lệnh chưa hoàn thành, doanh thu, chênh lệch chi phí vật tư.
   - Provider LLM chỉ là điểm cắm `IChatSqlGenerator`, chưa cài đặt. API key sẽ lấy từ biến môi trường, không bao giờ nằm trong `appsettings.json`.
@@ -541,7 +581,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
   - Transaction luôn rollback; timeout 10 giây.
   - Tối đa 200 dòng; ô dài quá 1.000 ký tự bị cắt.
   - Tối đa 4 truy vấn đồng thời, 2 truy vấn mỗi người; 20 câu/phút/người.
-  - Script tùy chọn `database/chat/01_readonly_login.sql` tạo login chỉ có `SELECT` trên 15 view; **provider LLM bắt buộc dùng login này**.
+  - Script tùy chọn `database/chat/01_readonly_login.sql` tạo login chỉ có `SELECT` trên 17 view; **provider LLM bắt buộc dùng login này**.
   - Mọi lượt hỏi ghi audit `CHAT_*` (câu hỏi, view, số dòng); không ghi dữ liệu kết quả.
 - **Kiểm thử:** 42 test C#.
   - 30 ca tấn công validator, trong đó có các ca bypass CTE do security review tìm ra.
@@ -549,6 +589,39 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
   - Bộ đánh giá: 10 câu mẫu chạy được và có audit.
   - Service: chặn theo vai trò, giới hạn dòng/ô, SQL "LLM giả" đọc bảng gốc bị chặn, LLM thiếu login chỉ đọc bị từ chối.
   - Cổng đồng thời theo người; prompt chỉ mô tả view được phép; trang `/Chat` qua HTTP. Tổng bộ test C#: **218**.
+
+### Đơn mua hàng (3.6)
+
+- **Mục tiêu (D053):** khép kín luồng **đề xuất ROP → đơn mua → nhận hàng nhiều lần → nhập kho**. Kế hoạch và rà soát logic (D055) trong [`docs/PLAN-MuaHang-KiemKe.md`](docs/PLAN-MuaHang-KiemKe.md).
+- **Luồng:** số `PO-{năm}-{seq}`; Nháp → Chờ duyệt → Đã duyệt → Đang nhận hàng → Đã nhận đủ, hoặc Đóng (bỏ phần còn lại) / Hủy (khi chưa nhận). Chỉ đặt mua nguyên vật liệu; thành phẩm bổ sung bằng lệnh sản xuất. Phân quyền: Mua hàng/Quản lý lập và trình, Quản lý/Quản trị duyệt, Thủ kho nhận hàng.
+- **Hạn mức duyệt:** người duyệt khác người lập và người trình; giá trị xét hạn mức = Σ số lượng × **max(giá mua trên đơn, giá vốn bình quân kho nhận / giá chuẩn)** nên đơn giá thấp bất thường không lách được hạn mức.
+- **Nhận hàng:** mỗi lần nhận sinh **phiếu nhập kho Nháp** khóa kho, nhà cung cấp, vật tư và đơn giá theo đơn; lô mới gắn nhà cung cấp của đơn, lô đã thuộc nhà cung cấp khác bị chặn. Phiếu vẫn **trình → duyệt → ghi sổ** như phiếu nhập thường; số đã nhận chỉ tăng khi ghi sổ. Form chứng từ thường không sửa được phiếu nhập sinh từ đơn.
+- **Không nhận vượt (dung sai 0):** còn lại được nhận = đặt − đã nhận − số trên phiếu nhập liên kết chưa ghi sổ. Kiểm tra lúc lập phiếu, lúc duyệt và lúc ghi sổ dưới khóa dòng đơn mua (`UPDLOCK, HOLDLOCK`), nên hai phiếu nháp song song không thể cùng nhận hết phần còn lại; DB còn có check constraint `ReceivedQuantity <= Quantity`. Còn phiếu chưa ghi sổ thì không Đóng/Hủy được đơn.
+- **Hàng đang đặt:** `vw_InventoryAbcXyz` thêm `OnOrderQuantity` và `InventoryPosition` = tồn + phần chưa nhận của đơn đã duyệt/đang nhận; ROP, lượng đề xuất, trạng thái («Đang về hàng») và cảnh báo ROP so với vị thế tồn, nên đặt xong không bị đề xuất/cảnh báo đặt trùng. Trang chính sách tồn kho có nút **Tạo đơn mua** trên dòng NVL dưới ROP (điền sẵn vật tư, lượng đề xuất, nhà cung cấp mặc định `Item.DefaultSupplierId` hoặc nhà cung cấp lần nhập gần nhất).
+- **Báo cáo:** `/PurchaseOrders` lọc theo nhà cung cấp/trạng thái/ngày, xuất CSV; view thứ 16 `vw_PurchaseOrderStatus` (số đặt/đã nhận/còn mở, % nhận, quá hạn) cho Power BI và trợ lý hỏi dữ liệu.
+- **Dữ liệu demo:** 2 đơn đã duyệt chưa nhận cho COT-BR (20.000 kg) và OIL-SP (5.000 kg), ngày đặt là hôm nay nên tồn kho, ABC-XYZ và dự báo giữ nguyên; hai mã này chuyển từ «Cần đặt hàng» sang «Đang về hàng» (D055). Thêm 1 đơn nháp bao bì.
+- **Kiểm thử:** 14 test C# `PurchaseOrderTests` (số đơn, validate, maker-checker, hạn mức theo giá vốn, nhận một phần → đủ, phiếu nháp trừ phần còn lại, sửa thẳng DB bị chặn lúc duyệt/ghi sổ, đóng/hủy, lô theo nhà cung cấp, hàng đang đặt đóng cảnh báo ROP, điền sẵn từ ROP, trang + phân quyền); CI kiểm tra view 16.
+
+### Kiểm kê kho theo lô (3.7)
+
+- **Mục tiêu (D054):** đối chiếu tồn thực tế với sổ cái **theo từng lô** và ghi sổ chênh lệch có kiểm soát. Kế hoạch và rà soát (D055) trong [`docs/PLAN-MuaHang-KiemKe.md`](docs/PLAN-MuaHang-KiemKe.md).
+- **Lập phiếu:** thủ kho chọn kho và ngày kiểm kê; hệ thống nạp **tồn sổ cuối ngày** theo (vật tư, lô) từ `InventoryTransactions` — chỉ dòng có tồn ≠ 0, vật tư không quản lý lô gộp một dòng. Số `KK-{năm}-{seq}`; mỗi kho chỉ một phiếu chưa ghi sổ (unique filtered index), tối đa 3.000 dòng/phiếu.
+- **Đếm → trình → duyệt → ghi sổ:** nhập số đếm từng dòng (≥ 0, chênh lệch do server tính), trình khi đủ mọi dòng. Lúc trình, tồn sổ được đồng bộ lại; lô mới phát sinh đến mốc được thêm vào phiếu để đếm tiếp. Quản lý duyệt (khác người lập/trình), hạn mức theo **Σ |chênh lệch| × giá vốn bình quân** — nhầm lô +120/−120 vẫn tính 240 kg. Thủ kho ghi sổ.
+- **Khóa sổ theo mốc:** khi phiếu Chờ duyệt/Đã duyệt, kho không ghi sổ được chứng từ kho, điều chuyển vào kho, cấp phát hay nhập thành phẩm có ngày ≤ mốc kiểm kê (chứng từ sau mốc vẫn ghi bình thường); hủy hoặc ghi sổ phiếu thì mở lại.
+- **Ghi sổ:** tính lại tồn sổ tại mốc và định giá lại theo giá vốn bình quân (giá trị tăng thì kiểm lại hạn mức người đã duyệt), phần giảm phải đủ tồn **mọi ngày từ mốc đến nay** cả theo vật tư lẫn từng lô, rồi sinh `AdjustmentIn/Out` kèm lô, ngày chứng từ = ngày kiểm kê. Mọi bước đếm/trình/duyệt/ghi sổ/hủy khóa dòng phiếu (`UPDLOCK`) nên không lưu số đếm vào phiếu vừa được trình ở phiên khác.
+- **Báo cáo:** `/Stocktakes` lọc kho/trạng thái/ngày, xuất CSV; view thứ 17 `vw_StocktakeSummary` (tháng × kho: số phiếu, dòng lệch, tăng/giảm theo số lượng và giá trị, tỷ lệ dòng khớp) cho Power BI và trợ lý hỏi dữ liệu.
+- **Dữ liệu demo:** không seed phiếu kiểm kê để giữ nguyên số liệu lịch sử; ảnh 70–71 chụp từ một phiếu lập trên giao diện (nhầm lô COT-BR, ròng 0).
+- **Kiểm thử:** 11 test C# `StocktakeTests` (tồn sổ theo lô tại mốc, chặn phiếu trùng/kho rỗng/ngày tương lai, đếm và trình, maker-checker + hạn mức tuyệt đối, bút toán kèm lô + view 17, đồng bộ lô mới lúc trình, tính lại tồn sổ lúc ghi sổ, khóa sổ chứng từ lùi ngày và điều chuyển vào kho, chặn giảm khi tồn đã xuất sau mốc, trang + phân quyền); CI đối chiếu bút toán với view.
+
+### Hóa đơn điện tử — khung adapter + nhà cung cấp giả lập (4.2)
+
+- **Mục tiêu (D056):** chuẩn bị luồng hóa đơn điện tử theo NĐ 123/2020 (sửa đổi bởi NĐ 70/2025) và TT 78/2021 mà **không cần tài khoản nhà cung cấp, không gọi dịch vụ trả phí** (D051). Giống khung trợ lý 3.5: có điểm cắm `IEInvoiceProvider` và một nhà cung cấp **giả lập** tất định; nhà cung cấp thật (Misa/Viettel/VNPT) sau này chỉ cần cài đặt interface, khóa API lấy từ biến môi trường/user-secrets. Kế hoạch và rà soát (D055): [`docs/PLAN-4.2-HoaDonDienTu.md`](docs/PLAN-4.2-HoaDonDienTu.md).
+- **Chế độ:** `EInvoice:Provider = None` (mặc định) giữ nguyên hóa đơn in giấy mô phỏng 2.9 (ký hiệu `AA/26E`, 7 chữ số, cho hủy); `Mock` bật HĐĐT: mẫu số `1`/`2`, ký hiệu TT 78 `C26TAA`/`C26TBA` đổi theo năm, số 8 chữ số. Tên nhà cung cấp khác báo "chưa được cài đặt".
+- **Gửi an toàn:** phát hành chỉ lưu hóa đơn trạng thái **Chờ gửi** với `TransactionId` (khóa idempotency), **không gọi nhà cung cấp trong transaction**. Job nền (mỗi 30 giây) và nút "Gửi ngay" nhận việc bằng RowVersion; hóa đơn từng gửi thì **tra trạng thái theo `TransactionId` trước khi gửi lại** nên timeout sau khi nhà cung cấp đã nhận không sinh hóa đơn trùng. Lỗi tạm thời gửi lại sau 1 → 5 → 15 phút, quá `MaxAttempts` thì "Gửi lỗi" + thông báo chuông; "Đang chờ cấp mã" được tra lại sau. Ký và gửi chậm nhất **01 ngày làm việc** sau ngày lập, quá hạn bị từ chối (chưa tính ngày lễ).
+- **Không hủy HĐĐT (NĐ 70/2025):** hóa đơn đã được cấp mã sửa sai bằng **hóa đơn thay thế** (lập lại toàn bộ, mỗi hóa đơn gốc chỉ thay thế một lần — unique filtered index) hoặc **hóa đơn điều chỉnh tăng/giảm** (chỉ phần chênh lệch, tổng sau điều chỉnh không âm). Hóa đơn bị nhà cung cấp/CQT **từ chối** giữ số, không gửi lại; đơn bán mở lại để lập hóa đơn mới.
+- **Báo cáo:** trang `/EInvoices` theo dõi hàng đợi (đếm theo trạng thái, lần gửi, lỗi gần nhất, mã CQT), "Gửi các hóa đơn đến hạn", xuất CSV. `vw_SalesRevenue`/`vw_SalesDemandMonthly` trừ điều chỉnh giảm, bỏ hóa đơn bị từ chối và hóa đơn gốc đã bị thay thế; ở chế độ None số liệu không đổi.
+- **Giả lập:** `MockEInvoiceProvider` lưu trong bộ nhớ, cấp mã CQT giả 34 ký tự, từ chối MST người mua sai định dạng; test đặt kịch bản cho từng giao dịch: timeout sau khi đã nhận, lỗi mạng, trả mã chậm.
+- **Kiểm thử:** 13 test C# `EInvoiceTests` (xếp hàng không gọi nhà cung cấp, chặn phát hành quá hạn ký, cấp mã + audit, timeout không gửi trùng, trả mã chậm, từ chối → lập hóa đơn mới, backoff → gửi lỗi → gửi lại, hạn ký 1 ngày làm việc, không hủy HĐĐT nhưng None vẫn hủy, thay thế một lần (chặn khi đã có điều chỉnh), điều chỉnh không âm + view doanh thu, nhà cung cấp chưa cài đặt, trang + phân quyền).
 
 ### Phi chức năng
 
@@ -697,7 +770,7 @@ Mở `http://localhost:5088`.
 1. Chạy migration EF Core.
 2. Seed dữ liệu demo nếu database chưa có vật tư.
 
-Sau lần chạy đầu, chạy `database\run-views.ps1` (hoặc dùng `tools\run-demo.ps1`) để tạo 15 SQL view báo cáo — cần cho trang `/Reports/InventoryPolicy`, `/Reports/Quality`, dự báo và nguồn Power BI.
+Sau lần chạy đầu, chạy `database\run-views.ps1` (hoặc dùng `tools\run-demo.ps1`) để tạo 17 SQL view báo cáo — cần cho trang `/Reports/InventoryPolicy`, `/Reports/Quality`, dự báo và nguồn Power BI.
 
 Nếu chạy không dùng launch profile:
 
@@ -712,7 +785,7 @@ dotnet run --project src/CvErp.Web --urls http://localhost:5088
 powershell -ExecutionPolicy Bypass -File tools\run-demo.ps1
 ```
 
-Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 15 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
+Script tự khởi động ứng dụng, chờ web sẵn sàng, tạo 17 SQL view rồi in URL và tài khoản demo. Có thể truyền `-Server`, `-Database`, `-Url` nếu môi trường khác.
 
 ### Chạy dự báo sản lượng
 
@@ -806,7 +879,7 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-218 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+256 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
@@ -815,7 +888,7 @@ Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượ
 
 Ngoài bộ test C#, pipeline Python có 10 test độc lập (`python analytics/test_forecast.py`) chạy trên dữ liệu tổng hợp: WAPE/MASE/độ phủ khoảng tin cậy trên số liệu biết trước, cửa sổ rolling-origin, SARIMA thắng baseline seasonal-naive, kiểm tra 30 dòng dự báo, thứ tự tháng, cận tin cậy, tháng thiếu ở giữa được điền, thiếu tháng cuối thì bỏ qua sản phẩm (tránh lệch nhãn tháng), hệ số Tết theo ngày thực tế và dự báo tháng Tết thấp hơn tháng kế tiếp.
 
-Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 15 view, độ phủ lịch sử ≥ 24 tháng, **cài Python và chạy SARIMA thật trên `CvErp_Test`** (30 dòng, 5 sản phẩm, 6 tháng, MAPE hợp lệ, 5 dòng đánh giá, WAPE ≤ seasonal-naive, rolling-origin ≥ 3 cửa sổ), kiểm tra ABC-XYZ (≥ 20 mã, ROP ≥ safety stock), SPC (5 sản phẩm có giới hạn Laney, 0 ≤ LCL ≤ CL ≤ UCL, có lô vượt UCL), OEE (3 máy seed, 0 dòng mâu thuẫn, OEE tổng 60–95%), đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
+Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trường `CV_ERP_TEST_SERVER`. CI chạy cùng bộ test trên LocalDB, kiểm tra 17 view, độ phủ lịch sử ≥ 24 tháng, **cài Python và chạy SARIMA thật trên `CvErp_Test`** (30 dòng, 5 sản phẩm, 6 tháng, MAPE hợp lệ, 5 dòng đánh giá, WAPE ≤ seasonal-naive, rolling-origin ≥ 3 cửa sổ), kiểm tra ABC-XYZ (≥ 20 mã, ROP ≥ safety stock), SPC (5 sản phẩm có giới hạn Laney, 0 ≤ LCL ≤ CL ≤ UCL, có lô vượt UCL), OEE (3 máy seed, 0 dòng mâu thuẫn, OEE tổng 60–95%), đơn mua (không nhận vượt, % nhận trong 0–100, hàng đang đặt của ABC-XYZ khớp dòng PO mở), kiểm kê (mỗi dòng lệch có đúng một bút toán điều chỉnh cùng lô, giá trị view khớp sổ cái), đối chiếu quy tắc `IsBelowMinStock` và cấu trúc PBIP.
 
 ## Kiểm thử thủ công đã thực hiện
 
@@ -922,17 +995,18 @@ src/CvErp.Web/
 - Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
 - Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
 - **Chứng từ in ký:** mẫu in cấu hình JSON và in A4 bằng trình duyệt; **chưa có chữ ký số/PKI**, chưa OCR bản scan và chưa đồng bộ sang kho lưu trữ pháp lý bên ngoài. Tệp đính kèm lưu trên đĩa cục bộ (`App_Data/attachments`), phù hợp demo một máy; triển khai thật nên chuyển sang object storage.
-- **Bán hàng & hóa đơn:** đã có khung dữ liệu, bản thể hiện in giấy **mô phỏng** và hủy/thay thế hóa đơn. Mẫu số/ký hiệu mặc định `01GTKT0/001`, series `AA` và số 7 chữ số theo quy cách cũ TT 39/2014; NĐ 123 + TT 78 dùng ký hiệu dạng `C26TAA` và bắt buộc hóa đơn điện tử. Chưa có luồng trả hàng bán. Ngày hóa đơn không được ở tương lai, không trước ngày đơn bán và không lùi trước hóa đơn mới nhất cùng ký hiệu (số tăng thì ngày cũng tăng); ký hiệu lấy theo năm của ngày hóa đơn (mẫu `AA/26E` → hóa đơn năm 2027 dùng `AA/27E`, D046) vì số hóa đơn bắt đầu lại mỗi năm. Database cũ được backfill lịch sử (trước 3.0) có thể có hóa đơn đánh số không theo thứ tự ngày; chạy `tools\reset-db.ps1` để có dữ liệu chuẩn. Seed mới chỉ có đơn đã xuất hóa đơn (lịch sử 24 tháng); đơn nháp/chờ hóa đơn và cặp hóa đơn hủy–thay thế được tạo theo kịch bản kiểm thử tay; **chưa tích hợp hóa đơn điện tử** qua nhà cung cấp (Giai đoạn 4), chưa có chữ ký số/PKI. Loại hóa đơn (GTGT/bán hàng) chọn theo từng đơn thay vì theo phương pháp tính thuế doanh nghiệp đã đăng ký; hóa đơn bán hàng không tính thuế nên tổng tiền khác `GrandTotal` (đã gồm thuế) của đơn; mỗi đơn chỉ một thuế suất, chưa có KCT/KKKNT. Xác nhận đơn chưa giữ hàng: FEFO có thể phân bổ cùng một lô cho hai đơn, đến lúc ghi sổ phiếu xuất mới bị chặn thiếu tồn.
+- **Bán hàng & hóa đơn:** đã có khung dữ liệu, bản thể hiện in giấy **mô phỏng** và hủy/thay thế hóa đơn. Mẫu số/ký hiệu mặc định `01GTKT0/001`, series `AA` và số 7 chữ số theo quy cách cũ TT 39/2014; NĐ 123 + TT 78 dùng ký hiệu dạng `C26TAA` và bắt buộc hóa đơn điện tử. Chưa có luồng trả hàng bán. Ngày hóa đơn không được ở tương lai, không trước ngày đơn bán và không lùi trước hóa đơn mới nhất cùng ký hiệu (số tăng thì ngày cũng tăng); ký hiệu lấy theo năm của ngày hóa đơn (mẫu `AA/26E` → hóa đơn năm 2027 dùng `AA/27E`, D046) vì số hóa đơn bắt đầu lại mỗi năm. Database cũ được backfill lịch sử (trước 3.0) có thể có hóa đơn đánh số không theo thứ tự ngày; chạy `tools\reset-db.ps1` để có dữ liệu chuẩn. Seed mới chỉ có đơn đã xuất hóa đơn (lịch sử 24 tháng); đơn nháp/chờ hóa đơn và cặp hóa đơn hủy–thay thế được tạo theo kịch bản kiểm thử tay; từ 4.2 có **khung hóa đơn điện tử với nhà cung cấp giả lập** (`EInvoice:Provider = Mock`), **chưa kết nối nhà cung cấp thật** và chưa có chữ ký số/PKI hay XML đúng chuẩn cơ quan thuế; hạn ký 01 ngày làm việc chưa tính ngày lễ; hóa đơn điều chỉnh chỉ về giá trị, chưa gắn trả hàng/nhập lại kho. Loại hóa đơn (GTGT/bán hàng) chọn theo từng đơn thay vì theo phương pháp tính thuế doanh nghiệp đã đăng ký; hóa đơn bán hàng không tính thuế nên tổng tiền khác `GrandTotal` (đã gồm thuế) của đơn; mỗi đơn chỉ một thuế suất, chưa có KCT/KKKNT. Xác nhận đơn chưa giữ hàng: FEFO có thể phân bổ cùng một lô cho hai đơn, đến lúc ghi sổ phiếu xuất mới bị chặn thiếu tồn.
 - **Sản xuất:** ngày hoàn thành lệnh (ngày nhập thành phẩm) luôn là ngày bấm hoàn thành, kể cả khi phiếu cấp phát ghi ngày trước đó. Lệnh hoàn thành với sản lượng tốt = 0 giữ chi phí trên lệnh nhưng chưa ghi nhận tổn thất sản xuất vào sổ.
 - **Dự báo:** SARIMA chạy batch qua Python, đã hiệu chỉnh Tết theo ngày thực tế nhưng chưa dùng biến ngoại sinh khác (đơn hàng, giá xơ, lịch nghỉ ngoài Tết); chưa có scheduler tự động (sang tháng mới, trang dự báo cảnh báo lần chạy đã cũ và neo lịch sử theo lần chạy); dự báo của mô hình dự phòng seasonal naive dùng dải ±20% cố định chứ không phải khoảng tin cậy thống kê; PBIP hiện vẫn dùng 6 view, chưa bổ sung trang dự báo. **Dữ liệu seeder là synthetic** nên MAPE ~2,8% chứng minh pipeline chạy đúng chứ không chứng minh mô hình giỏi trên dữ liệu thật; sau differencing chỉ còn ~11 quan sát hiệu dụng; holdout và cả 4 cửa sổ rolling-origin đều rơi vào tháng 6–11 nên **không kiểm định được tháng Tết** (cần thêm năm dữ liệu). MAPE vẫn là trung bình cộng không trọng số (giữ để so với các lần chạy cũ), đã bổ sung WAPE gộp theo sản lượng. Độ phủ khoảng 80% thực tế 73% trên 30 điểm — dải hơi hẹp nhưng mẫu nhỏ nên chưa đủ để hiệu chỉnh.
-- **ABC-XYZ:** lead time và chi phí đặt hàng/lưu kho là tham số người dùng nhập, chưa nối lịch sử giao hàng thực tế của nhà cung cấp; ROP giả định nhu cầu phân bố chuẩn, lead time hằng định và chưa trừ lượng đang đặt (chưa có bảng đơn mua hàng); EOQ chỉ là gợi ý, chưa ràng buộc MOQ/đơn vị đóng gói. XYZ vẫn dùng CV thô nên sản phẩm có mùa vụ đặn có thể bị xếp Y/Z; hướng cải tiến là phân lớp theo forecast error. Cảnh báo dưới ROP chỉ tạo/đóng, chưa cập nhật số tồn hay nâng mức độ khi tồn về 0; mã vừa dưới `MinStock` vừa dưới ROP nhận hai cảnh báo.
+- **ABC-XYZ:** lead time và chi phí đặt hàng/lưu kho là tham số người dùng nhập, chưa nối lịch sử giao hàng thực tế của nhà cung cấp; ROP giả định nhu cầu phân bố chuẩn, lead time hằng định; từ 3.6 vị thế tồn đã cộng hàng đang đặt của đơn mua đã duyệt; EOQ chỉ là gợi ý, chưa ràng buộc MOQ/đơn vị đóng gói. XYZ vẫn dùng CV thô nên sản phẩm có mùa vụ đặn có thể bị xếp Y/Z; hướng cải tiến là phân lớp theo forecast error. Cảnh báo dưới ROP chỉ tạo/đóng, chưa cập nhật số tồn hay nâng mức độ khi tồn về 0; mã vừa dưới `MinStock` vừa dưới ROP nhận hai cảnh báo.
 - **SPC chất lượng:** p-chart chỉ theo lô (lệnh sản xuất) với cỡ mẫu tính bằng kg, chưa có ca/máy/lý do lỗi/phiếu QC nên chưa tách được nguồn biến động. Giới hạn Phase I tính lại trên mọi lô trong cửa sổ, **kể cả lô bất thường** (chưa loại điểm có nguyên nhân rồi tính lại, chưa khóa giới hạn chuẩn cho Phase II); chỉ áp dụng luật vượt 3σ, chưa có luật Western Electric/Nelson (chuỗi 8 điểm, xu hướng). σ<sub>z</sub> ước lượng từ moving range theo thứ tự ngày hoàn thành nên phụ thuộc thứ tự lô. Lỗi trong seed là nhiễu đều synthetic cộng 2 lô bất thường chủ động.
 - **OEE:** nhật ký ca nhập tay (chưa nối PLC/IoT hay bộ đếm sản lượng tự động); một máy chỉ có một công suất định mức cho mọi chi số sợi (thực tế Ne 26 và Ne 30 khác tốc độ); thời gian không có đơn hàng chưa tách thành dừng có kế hoạch — seed tránh bằng cách bớt ca thay vì ghi dừng; nhật ký ca chưa gắn với lệnh sản xuất nên chưa đối chiếu sản lượng ca với sản lượng nhập kho tự động. **Số liệu seed là synthetic**: OEE ~81% minh họa cách tính, không phải hiệu suất nhà máy thật.
 - **Giá thành và giá vốn:** nhân công, khấu hao, chi phí chung nhập tay theo từng lệnh (giá thành định mức theo lệnh), chưa phân bổ cuối kỳ và chưa tính chênh lệch. Seeder lịch sử tính giá vốn xuất bán theo giá thành lô (D038), còn app dùng bình quân theo kho (D028), nên giá vốn lịch sử không tái lập đúng được bằng quy tắc của app.
 - **Dữ liệu demo:** sản lượng tốt năm 2025 là 6.211 tấn (~518 tấn/tháng, ~51% công suất thiết kế 1.007 tấn/tháng); 12 tháng gần nhất 6.590 tấn (~55%), do seed có xu hướng tăng nhẹ.
 - **Kỳ ghi sổ:** chỉ trình duyệt/ghi sổ chứng từ kho và cấp phát có ngày trong tháng hiện tại hoặc tháng trước, không ở tương lai (`PostingPeriodPolicy`). Chứng từ xuất lùi ngày phải đủ tồn tại mọi ngày từ ngày chứng từ đến nay (cả theo lô), nên tồn lịch sử không âm. Đây là khóa sổ theo lịch: chưa có màn hình để kế toán chủ động khóa/mở kỳ, và giá vốn của chứng từ lùi ngày vẫn lấy bình quân tại lúc ghi sổ. Đơn bán có ngày ngoài kỳ mở bị chặn ngay khi xác nhận. Database demo để quá 1–2 tháng thì các chứng từ mẫu đang chờ ghi sổ sẽ rơi vào kỳ đã khóa — chạy `tools\reset-db.ps1` trước khi demo. "Hôm nay" lấy theo giờ máy chủ (`DateTime.Today`); triển khai trên máy chủ UTC cần đổi sang múi giờ Việt Nam.
 - **Trợ lý hỏi dữ liệu:** mới là khung. Chế độ offline chỉ trả lời 10 câu mẫu theo từ khóa; chưa có provider LLM (chưa có API key), chưa có RAG trên tài liệu và hội thoại nhiều lượt. Quyền xem chia theo view, chưa lọc theo dòng (kho/chi nhánh). Truy vấn nặng chỉ bị giới hạn bằng timeout, giới hạn đồng thời và rate limit, chưa ước lượng chi phí trước khi chạy. Khi chưa cấu hình login chỉ đọc, câu hỏi mẫu chạy bằng kết nối chính, nhưng vẫn qua cổng kiểm tra và rollback.
-- Kiểm thử tự động phủ 218 kịch bản C# + 10 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
+- **Mua hàng & kiểm kê:** chưa có thanh toán/công nợ nhà cung cấp, hóa đơn mua vào, MOQ/đơn vị đóng gói hay nhiều đơn vị tính; một đơn mua giao về một kho. Kiểm kê chưa quản lý serial, chưa chia khu vực/người đếm và chưa có đếm mù (người đếm vẫn thấy tồn sổ); view 16–17 chưa đưa vào mô hình PBIP.
+- Kiểm thử tự động phủ 256 kịch bản C# + 10 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

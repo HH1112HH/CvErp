@@ -4,7 +4,12 @@
     ViewData["Title"] = $"Hóa đơn {invoice.InvoiceNo}";
     ViewData["Subtitle"] = $"{UiText.Date(invoice.InvoiceDate)} · {invoice.BuyerName}";
     var isAdmin = User.IsInRole(AppRoles.Administrator);
-    var canCancel = (isAdmin || User.IsInRole(AppRoles.Manager)) && invoice.Status == InvoiceStatus.Issued;
+    var isManager = isAdmin || User.IsInRole(AppRoles.Manager);
+    var canCancel = isManager && invoice.Status == InvoiceStatus.Issued && !Model.IsElectronic;
+    var canSend = (isManager || User.IsInRole(AppRoles.Sales))
+                  && invoice.EInvoiceStatus is EInvoiceStatus.Queued or EInvoiceStatus.Sending or EInvoiceStatus.Failed;
+    var canCorrect = isManager && Model.CanCorrect;
+    var numberText = UiText.InvoiceNumberText(invoice);
     string UserName(string? id) => id is not null && Model.UserNames.TryGetValue(id, out var name) ? name : "—";
 }
 <div class="page-header">
@@ -27,7 +32,7 @@
             <span class="badge @UiText.InvoiceStatusCss(invoice.Status) align-middle ms-1">@UiText.InvoiceStatusLabel(invoice.Status)</span>
         </div>
         <div class="doc-meta">
-            Số hóa đơn @invoice.InvoiceNumber.ToString("D7") · ký hiệu @invoice.Symbol · mẫu số @invoice.FormNumber
+            Số hóa đơn @numberText · ký hiệu @invoice.Symbol · mẫu số @invoice.FormNumber
         </div>
         <div class="mt-2 d-flex flex-wrap gap-2">
             <span class="badge text-bg-light"><i class="bi bi-calendar3 me-1"></i>@UiText.Date(invoice.InvoiceDate)</span>
@@ -40,6 +45,16 @@
             @if (invoice.ReplacesInvoiceId is not null)
             {
                 <span class="badge text-bg-warning"><i class="bi bi-arrow-repeat me-1"></i>Hóa đơn thay thế</span>
+            }
+            @if (Model.IsElectronic)
+            {
+                <span class="badge @UiText.EInvoiceStatusCss(invoice.EInvoiceStatus)"><i class="bi bi-cloud-check me-1"></i>HĐĐT · @UiText.EInvoiceStatusLabel(invoice.EInvoiceStatus)</span>
+            }
+            @if (invoice.Kind != InvoiceKind.Original && invoice.RelatedInvoice is not null)
+            {
+                <a class="badge text-bg-warning text-decoration-none" asp-action="Details" asp-route-id="@invoice.RelatedInvoice.Id">
+                    <i class="bi bi-arrow-left-right me-1"></i>@UiText.InvoiceKindLabel(invoice.Kind, invoice.AdjustmentDirection) cho @invoice.RelatedInvoice.InvoiceNo
+                </a>
             }
         </div>
     </div>
@@ -56,7 +71,7 @@
         <i class="bi bi-x-octagon-fill"></i>
         <div>
             <strong>Hóa đơn đã hủy.</strong>
-            Số @invoice.InvoiceNumber.ToString("D7") được giữ lại, không cấp lại.
+            Số @numberText được giữ lại, không cấp lại.
             @if (!string.IsNullOrWhiteSpace(invoice.CancelReason))
             {
                 <div>Lý do: @invoice.CancelReason</div>
@@ -64,6 +79,31 @@
             @if (Model.SalesOrder is not null)
             {
                 <div class="mt-1 small">Đơn bán đã mở lại để có thể phát hành hóa đơn thay thế.</div>
+            }
+        </div>
+    </div>
+}
+
+@if (Model.ReplacedBy is not null)
+{
+    <div class="alert alert-warning d-flex gap-2 align-items-start">
+        <i class="bi bi-arrow-repeat"></i>
+        <div>
+            <strong>Đã bị thay thế bởi
+                <a class="strong-code" asp-action="Details" asp-route-id="@Model.ReplacedBy.Id">@Model.ReplacedBy.InvoiceNo</a>.</strong>
+            Hóa đơn này không còn được tính doanh thu; giữ lại để đối chiếu (HĐĐT không hủy theo NĐ 70/2025).
+        </div>
+    </div>
+}
+@if (invoice.EInvoiceStatus == EInvoiceStatus.Rejected)
+{
+    <div class="alert alert-danger d-flex gap-2 align-items-start">
+        <i class="bi bi-x-octagon-fill"></i>
+        <div>
+            <strong>Bị từ chối:</strong> @invoice.LastError
+            @if (invoice.Kind == InvoiceKind.Original && Model.SalesOrder is not null)
+            {
+                <div class="mt-1 small">Đơn bán đã mở lại; lập hóa đơn mới từ đơn bán. Hóa đơn bị từ chối giữ số, không gửi lại.</div>
             }
         </div>
     </div>
@@ -172,7 +212,74 @@
         <div class="card mb-3">
             <div class="card-header">Xử lý hóa đơn</div>
             <div class="card-body">
-                @if (invoice.Status == InvoiceStatus.Issued)
+                @if (Model.IsElectronic)
+                {
+                    <dl class="row small mb-2">
+                        <dt class="col-5">Trạng thái gửi</dt>
+                        <dd class="col-7"><span class="badge @UiText.EInvoiceStatusCss(invoice.EInvoiceStatus)">@UiText.EInvoiceStatusLabel(invoice.EInvoiceStatus)</span></dd>
+                        <dt class="col-5">Nhà cung cấp</dt>
+                        <dd class="col-7">@(invoice.ProviderName ?? "—") <span class="text-muted">(giả lập)</span></dd>
+                        <dt class="col-5">Mã CQT</dt>
+                        <dd class="col-7 text-break"><span class="strong-code">@(invoice.TaxAuthorityCode ?? "—")</span></dd>
+                        <dt class="col-5">Mã giao dịch</dt>
+                        <dd class="col-7 text-break text-muted">@invoice.TransactionId</dd>
+                        <dt class="col-5">Số lần gửi</dt>
+                        <dd class="col-7">@invoice.SendAttempts</dd>
+                        @if (invoice.NextAttemptAt is not null && invoice.EInvoiceStatus is EInvoiceStatus.Queued or EInvoiceStatus.Sending)
+                        {
+                            <dt class="col-5">Gửi lại lúc</dt>
+                            <dd class="col-7">@UiText.DateTimeLocal(invoice.NextAttemptAt)</dd>
+                        }
+                        @if (invoice.AcceptedAt is not null)
+                        {
+                            <dt class="col-5">Cấp mã lúc</dt>
+                            <dd class="col-7">@UiText.DateTimeLocal(invoice.AcceptedAt)</dd>
+                        }
+                    </dl>
+                    @if (!string.IsNullOrWhiteSpace(invoice.LastError) && invoice.EInvoiceStatus != EInvoiceStatus.Rejected)
+                    {
+                        <div class="alert alert-warning small py-2">@invoice.LastError</div>
+                    }
+                    <div class="d-grid gap-2">
+                        @if (canSend)
+                        {
+                            <form asp-action="SendNow" asp-route-id="@invoice.Id" method="post">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-primary w-100">
+                                    <i class="bi bi-cloud-arrow-up me-1"></i>@(invoice.EInvoiceStatus == EInvoiceStatus.Failed ? "Gửi lại" : "Gửi ngay")
+                                </button>
+                            </form>
+                        }
+                        @if (canCorrect)
+                        {
+                            <a class="btn btn-outline-primary w-100" asp-action="Adjust" asp-route-id="@invoice.Id"><i class="bi bi-plus-slash-minus me-1"></i>Lập hóa đơn điều chỉnh</a>
+                            @if (Model.CanReplace)
+                            {
+                                <a class="btn btn-outline-warning w-100" asp-action="Replace" asp-route-id="@invoice.Id"><i class="bi bi-arrow-repeat me-1"></i>Lập hóa đơn thay thế</a>
+                            }
+                        }
+                    </div>
+                    @if (Model.Corrections.Count > 0)
+                    {
+                        <div class="form-section-title mt-3 mb-2"><i class="bi bi-diagram-2"></i>Điều chỉnh / thay thế</div>
+                        <ul class="list-unstyled small mb-0">
+                            @foreach (var correction in Model.Corrections)
+                            {
+                                <li class="mb-1">
+                                    <a class="strong-code" asp-action="Details" asp-route-id="@correction.Id">@correction.InvoiceNo</a>
+                                    · @UiText.InvoiceKindLabel(correction.Kind, correction.AdjustmentDirection)
+                                    · @UiText.Money(correction.TotalAmount) đ
+                                    <span class="badge @UiText.EInvoiceStatusCss(correction.EInvoiceStatus)">@UiText.EInvoiceStatusLabel(correction.EInvoiceStatus)</span>
+                                </li>
+                            }
+                        </ul>
+                        <div class="text-muted-sm mt-1">Tiền hàng sau điều chỉnh: @UiText.Money(Model.AdjustedSubtotal) đ</div>
+                    }
+                    <div class="text-muted-sm mt-3">
+                        <i class="bi bi-info-circle me-1"></i>Chế độ giả lập, chưa kết nối nhà cung cấp thật. HĐĐT không hủy (NĐ 70/2025): sai sót xử lý bằng hóa đơn điều chỉnh hoặc thay thế; ký và gửi chậm nhất 01 ngày làm việc sau ngày lập.
+                    </div>
+                }
+                else if (invoice.Status == InvoiceStatus.Issued)
                 {
                     <div class="alert alert-success small">
                         <i class="bi bi-check-circle-fill me-1"></i>Hóa đơn đã phát hành và không thể sửa. Muốn điều chỉnh, hủy hóa đơn rồi phát hành hóa đơn thay thế.
@@ -218,8 +325,8 @@
                     </div>
                 }
                 <div class="detail-item">
-                    <label>Số hóa đơn (7 chữ số)</label>
-                    <div class="strong-code">@invoice.InvoiceNumber.ToString("D7")</div>
+                    <label>Số hóa đơn (@numberText.Length chữ số)</label>
+                    <div class="strong-code">@numberText</div>
                     <div class="text-muted-sm">Series @invoice.Series · mẫu @invoice.FormNumber</div>
                 </div>
             </div>
@@ -232,7 +339,15 @@
                     <li>Số hóa đơn tăng liên tục theo từng series, không dùng lại số của hóa đơn hủy.</li>
                     <li>Thông tin bên bán/mua và hàng hóa được snapshot tại thời điểm phát hành.</li>
                     <li>Chỉ phát hành hóa đơn khi phiếu xuất bán đã ghi sổ.</li>
-                    <li>Hủy hóa đơn mở lại đơn bán; hóa đơn thay thế tham chiếu hóa đơn bị hủy.</li>
+                    @if (Model.IsElectronic)
+                    {
+                        <li>HĐĐT không hủy (NĐ 70/2025): sai sót xử lý bằng hóa đơn điều chỉnh hoặc thay thế (mỗi hóa đơn thay thế một lần, đã điều chỉnh thì tiếp tục điều chỉnh).</li>
+                        <li>Hóa đơn bị cơ quan thuế từ chối giữ số, đơn bán mở lại để lập hóa đơn mới.</li>
+                    }
+                    else
+                    {
+                        <li>Hủy hóa đơn mở lại đơn bán; hóa đơn thay thế tham chiếu hóa đơn bị hủy.</li>
+                    }
                 </ul>
             </div>
         </div>
@@ -251,7 +366,7 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
                     <div class="modal-body">
-                        <p class="mb-2">Số hóa đơn <strong>@invoice.InvoiceNumber.ToString("D7")</strong> sẽ được giữ lại và không cấp lại.
+                        <p class="mb-2">Số hóa đơn <strong>@numberText</strong> sẽ được giữ lại và không cấp lại.
                             Đơn bán mở lại để phát hành hóa đơn thay thế.</p>
                         <label class="form-label" for="cancelReason">Lý do hủy</label>
                         <textarea id="cancelReason" name="reason" class="form-control" rows="3" required maxlength="500"

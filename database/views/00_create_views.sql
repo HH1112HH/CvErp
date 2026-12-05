@@ -532,12 +532,19 @@ WITH Issued AS (
         MONTH(i.InvoiceDate)            AS RevenueMonthNo,
         CONVERT(varchar(7), i.InvoiceDate, 126) AS RevenueMonth,
         i.Series,
-        i.Subtotal,
-        i.TaxAmount,
-        i.TotalAmount,
+        -- HĐĐT 4.2 (D056): điều chỉnh giảm mang dấu âm; hóa đơn bị CQT từ chối không phát sinh;
+        -- hóa đơn gốc đã có hóa đơn thay thế hiệu lực bị loại (doanh thu chuyển sang hóa đơn thay thế).
+        -- Chế độ in giấy mô phỏng: Kind = 0, EInvoiceStatus = 0 nên số liệu không đổi.
+        CASE WHEN i.Kind = 1 AND i.AdjustmentDirection = 2 THEN -1 ELSE 1 END * i.Subtotal    AS Subtotal,
+        CASE WHEN i.Kind = 1 AND i.AdjustmentDirection = 2 THEN -1 ELSE 1 END * i.TaxAmount   AS TaxAmount,
+        CASE WHEN i.Kind = 1 AND i.AdjustmentDirection = 2 THEN -1 ELSE 1 END * i.TotalAmount AS TotalAmount,
         i.CustomerId
     FROM dbo.Invoices i
     WHERE i.Status = 1
+      AND i.EInvoiceStatus <> 4
+      AND NOT EXISTS (
+          SELECT 1 FROM dbo.Invoices r
+          WHERE r.RelatedInvoiceId = i.Id AND r.Kind = 2 AND r.Status = 1 AND r.EInvoiceStatus <> 4)
 ),
 Cancelled AS (
     SELECT
@@ -582,14 +589,20 @@ SELECT
     il.ItemName,
     i.Category,
     il.Unit,
-    CAST(SUM(il.Quantity) AS decimal(18,4)) AS SoldQuantity,
-    CAST(SUM(il.Amount) AS decimal(18,4))   AS Revenue,
-    COUNT(DISTINCT inv.Id)              AS InvoiceCount,
+    -- HĐĐT 4.2: hóa đơn điều chỉnh chỉ đổi doanh thu (có dấu), không cộng số lượng bán;
+    -- bỏ hóa đơn bị từ chối và hóa đơn gốc đã bị thay thế (như vw_SalesRevenue).
+    CAST(SUM(CASE WHEN inv.Kind = 1 THEN 0 ELSE il.Quantity END) AS decimal(18,4)) AS SoldQuantity,
+    CAST(SUM(CASE WHEN inv.Kind = 1 AND inv.AdjustmentDirection = 2 THEN -il.Amount ELSE il.Amount END) AS decimal(18,4)) AS Revenue,
+    COUNT(DISTINCT CASE WHEN inv.Kind <> 1 THEN inv.Id END) AS InvoiceCount,
     COUNT(DISTINCT inv.CustomerId)      AS CustomerCount
 FROM dbo.Invoices inv
 JOIN dbo.InvoiceLines il ON il.InvoiceId = inv.Id
 LEFT JOIN dbo.Items i ON i.Id = il.ItemId
 WHERE inv.Status = 1
+  AND inv.EInvoiceStatus <> 4
+  AND NOT EXISTS (
+      SELECT 1 FROM dbo.Invoices r
+      WHERE r.RelatedInvoiceId = inv.Id AND r.Kind = 2 AND r.Status = 1 AND r.EInvoiceStatus <> 4)
 GROUP BY
     YEAR(inv.InvoiceDate),
     MONTH(inv.InvoiceDate),
@@ -650,6 +663,8 @@ GO
    - ROP = nhu cầu bình quân/ngày x lead time + safety stock
    - EOQ = sqrt(2 x nhu cầu năm x chi phí đặt hàng / chi phí lưu kho đơn vị);
      với thành phẩm đây là cỡ lô sản xuất (chi phí đặt hàng = chi phí chuẩn bị lô)
+   - Vị thế tồn = tồn + hàng đang đặt (dòng đơn mua Approved/PartiallyReceived chưa nhận);
+     ROP, lượng đề xuất và trạng thái so với vị thế tồn để không đề xuất đặt trùng (3.6, D055)
    ============================================================ */
 CREATE OR ALTER VIEW dbo.vw_InventoryAbcXyz
 AS
@@ -723,6 +738,16 @@ OnHand AS (
     FROM dbo.InventoryTransactions
     GROUP BY ItemId
 ),
+OnOrder AS (
+    SELECT
+        l.ItemId,
+        CAST(SUM(l.Quantity - l.ReceivedQuantity) AS decimal(18,4)) AS OnOrderQuantity
+    FROM dbo.PurchaseOrderLines l
+    JOIN dbo.PurchaseOrders po ON po.Id = l.PurchaseOrderId
+    WHERE po.Status IN (2, 3)          -- Approved, PartiallyReceived
+      AND l.Quantity > l.ReceivedQuantity
+    GROUP BY l.ItemId
+),
 Base AS (
     SELECT
         i.Id                                AS ItemId,
@@ -743,6 +768,8 @@ Base AS (
         ISNULL(s.DailyStdDev, 0)            AS DailyStdDev,
         ISNULL(h.OnHandQuantity, 0)         AS OnHandQuantity,
         ISNULL(h.StockValue, 0)             AS StockValue,
+        ISNULL(oo.OnOrderQuantity, 0)       AS OnOrderQuantity,
+        CAST(ISNULL(h.OnHandQuantity, 0) + ISNULL(oo.OnOrderQuantity, 0) AS decimal(18,4)) AS InventoryPosition,
         CAST(CASE
             WHEN ISNULL(h.OnHandQuantity, 0) <> 0 AND ISNULL(h.StockValue, 0) <> 0
                 THEN h.StockValue / h.OnHandQuantity
@@ -752,6 +779,7 @@ Base AS (
     LEFT JOIN Usage u ON u.ItemId = i.Id
     LEFT JOIN Stats s ON s.ItemId = i.Id
     LEFT JOIN OnHand h ON h.ItemId = i.Id
+    LEFT JOIN OnOrder oo ON oo.ItemId = i.Id
     WHERE i.IsActive = 1
 ),
 Ranked AS (
@@ -850,27 +878,31 @@ SELECT
     SafetyStock,
     ReorderPoint,
     EconomicOrderQty,
-    CAST(CASE WHEN ReorderPoint > OnHandQuantity
-        THEN ReorderPoint - OnHandQuantity ELSE 0 END AS decimal(18,4)) AS ReorderGap,
-    CAST(CASE WHEN AnnualDemand > 0 AND OnHandQuantity < ReorderPoint
-        THEN CASE WHEN CEILING(ReorderPoint - OnHandQuantity) > EconomicOrderQty
-                  THEN CEILING(ReorderPoint - OnHandQuantity) ELSE EconomicOrderQty END
+    CAST(CASE WHEN ReorderPoint > InventoryPosition
+        THEN ReorderPoint - InventoryPosition ELSE 0 END AS decimal(18,4)) AS ReorderGap,
+    CAST(CASE WHEN AnnualDemand > 0 AND InventoryPosition < ReorderPoint
+        THEN CASE WHEN CEILING(ReorderPoint - InventoryPosition) > EconomicOrderQty
+                  THEN CEILING(ReorderPoint - InventoryPosition) ELSE EconomicOrderQty END
         ELSE 0 END AS decimal(18,4)) AS SuggestedOrderQty,
     CAST(CASE WHEN AvgDailyDemand > 0
         THEN OnHandQuantity / AvgDailyDemand ELSE NULL END AS decimal(18,1)) AS DaysOfCover,
     CASE
         WHEN AnnualDemand <= 0 THEN N'Không phát sinh'
-        WHEN OnHandQuantity <= 0 THEN N'Hết hàng'
+        WHEN InventoryPosition < ReorderPoint AND OnHandQuantity <= 0 THEN N'Hết hàng'
         -- Thành phẩm bổ sung bằng lệnh sản xuất, không phải đơn mua.
-        WHEN OnHandQuantity < ReorderPoint AND ItemType = 2 THEN N'Cần sản xuất'
-        WHEN OnHandQuantity < ReorderPoint THEN N'Cần đặt hàng'
-        WHEN OnHandQuantity < ReorderPoint + EconomicOrderQty THEN N'Theo dõi'
+        WHEN InventoryPosition < ReorderPoint AND ItemType = 2 THEN N'Cần sản xuất'
+        WHEN InventoryPosition < ReorderPoint THEN N'Cần đặt hàng'
+        -- Đơn mua đang về đã đưa vị thế tồn lên trên ROP.
+        WHEN OnOrderQuantity > 0 THEN N'Đang về hàng'
+        WHEN InventoryPosition < ReorderPoint + EconomicOrderQty THEN N'Theo dõi'
         ELSE N'Đủ tồn'
     END                                 AS PolicyStatus,
-    CAST(CASE WHEN AnnualDemand > 0 AND OnHandQuantity < ReorderPoint
-        THEN CASE WHEN CEILING(ReorderPoint - OnHandQuantity) > EconomicOrderQty
-                  THEN CEILING(ReorderPoint - OnHandQuantity) ELSE EconomicOrderQty END * UnitCost
-        ELSE 0 END AS decimal(18,4)) AS SuggestedOrderValue
+    CAST(CASE WHEN AnnualDemand > 0 AND InventoryPosition < ReorderPoint
+        THEN CASE WHEN CEILING(ReorderPoint - InventoryPosition) > EconomicOrderQty
+                  THEN CEILING(ReorderPoint - InventoryPosition) ELSE EconomicOrderQty END * UnitCost
+        ELSE 0 END AS decimal(18,4)) AS SuggestedOrderValue,
+    OnOrderQuantity,
+    InventoryPosition
 FROM WithRop;
 GO
 
@@ -1090,5 +1122,90 @@ FROM Rates r
 JOIN dbo.Machines m ON m.Id = r.MachineId;
 GO
 
-PRINT N'Đã tạo 15 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly, vw_ForecastMonthly, vw_InventoryAbcXyz, vw_QualityLotSpc, vw_MachineOeeMonthly';
+/* ============================================================
+   16. Tiến độ đơn mua hàng (3.6, D053)
+   - Một dòng / đơn mua: số đặt, đã nhận (phiếu nhập đã ghi sổ), còn lại, % nhận
+   - IsOverdue: quá ngày dự kiến mà đơn còn đang chờ nhận (Approved/PartiallyReceived)
+   - Status: 0 Nháp, 1 Chờ duyệt, 2 Đã duyệt, 3 Đang nhận, 4 Đã nhận đủ, 5 Đã đóng, 6 Đã hủy
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_PurchaseOrderStatus
+AS
+WITH Totals AS (
+    SELECT
+        l.PurchaseOrderId,
+        COUNT(*)                                        AS LineCount,
+        CAST(SUM(l.Quantity) AS decimal(18,4))          AS OrderedQuantity,
+        CAST(SUM(l.ReceivedQuantity) AS decimal(18,4))  AS ReceivedQuantity,
+        CAST(SUM(l.ReceivedQuantity * l.UnitCost) AS decimal(18,4)) AS ReceivedAmount
+    FROM dbo.PurchaseOrderLines l
+    GROUP BY l.PurchaseOrderId
+)
+SELECT
+    po.Id                                   AS PurchaseOrderId,
+    po.OrderNo,
+    po.OrderDate,
+    po.ExpectedDate,
+    DATEFROMPARTS(YEAR(po.OrderDate), MONTH(po.OrderDate), 1) AS OrderMonth,
+    s.Code                                  AS SupplierCode,
+    s.Name                                  AS SupplierName,
+    w.Code                                  AS WarehouseCode,
+    w.Name                                  AS WarehouseName,
+    po.Status,
+    CASE po.Status
+        WHEN 0 THEN N'Nháp'
+        WHEN 1 THEN N'Chờ duyệt'
+        WHEN 2 THEN N'Đã duyệt'
+        WHEN 3 THEN N'Đang nhận hàng'
+        WHEN 4 THEN N'Đã nhận đủ'
+        WHEN 5 THEN N'Đã đóng'
+        ELSE N'Đã hủy'
+    END                                     AS StatusName,
+    ISNULL(t.LineCount, 0)                  AS LineCount,
+    ISNULL(t.OrderedQuantity, 0)            AS OrderedQuantity,
+    ISNULL(t.ReceivedQuantity, 0)           AS ReceivedQuantity,
+    CAST(CASE WHEN po.Status IN (2, 3)
+        THEN ISNULL(t.OrderedQuantity, 0) - ISNULL(t.ReceivedQuantity, 0) ELSE 0 END AS decimal(18,4)) AS OpenQuantity,
+    CAST(CASE WHEN ISNULL(t.OrderedQuantity, 0) > 0
+        THEN ISNULL(t.ReceivedQuantity, 0) * 100.0 / t.OrderedQuantity ELSE 0 END AS decimal(9,2)) AS ReceivedPct,
+    po.TotalAmount,
+    ISNULL(t.ReceivedAmount, 0)             AS ReceivedAmount,
+    po.ApprovalAmount,
+    CAST(CASE WHEN po.Status IN (2, 3) AND po.ExpectedDate IS NOT NULL
+              AND po.ExpectedDate < CAST(GETDATE() AS date) THEN 1 ELSE 0 END AS bit) AS IsOverdue
+FROM dbo.PurchaseOrders po
+JOIN dbo.Suppliers s ON s.Id = po.SupplierId
+JOIN dbo.Warehouses w ON w.Id = po.WarehouseId
+LEFT JOIN Totals t ON t.PurchaseOrderId = po.Id;
+GO
+
+/* ============================================================
+   17. Tổng hợp kiểm kê theo tháng × kho (3.7, D054)
+   - Chỉ phiếu đã ghi sổ (Status = 3); số liệu dòng là giá trị đã dùng lúc ghi sổ
+     (tồn sổ tính lại tại mốc, giá vốn bình quân lúc ghi sổ)
+   - AccuracyPct: tỷ lệ dòng (vật tư × lô) đếm khớp sổ
+   ============================================================ */
+CREATE OR ALTER VIEW dbo.vw_StocktakeSummary
+AS
+SELECT
+    DATEFROMPARTS(YEAR(s.StocktakeDate), MONTH(s.StocktakeDate), 1) AS StocktakeMonth,
+    w.Code                                  AS WarehouseCode,
+    w.Name                                  AS WarehouseName,
+    COUNT(DISTINCT s.Id)                    AS StocktakeCount,
+    COUNT(l.Id)                             AS LineCount,
+    SUM(CASE WHEN l.Difference <> 0 THEN 1 ELSE 0 END) AS DiffLineCount,
+    CAST(SUM(CASE WHEN l.Difference > 0 THEN l.Difference ELSE 0 END) AS decimal(18,4)) AS IncreaseQuantity,
+    CAST(SUM(CASE WHEN l.Difference < 0 THEN -l.Difference ELSE 0 END) AS decimal(18,4)) AS DecreaseQuantity,
+    CAST(SUM(CASE WHEN l.Difference > 0 THEN l.Difference * l.UnitCost ELSE 0 END) AS decimal(18,4)) AS IncreaseValue,
+    CAST(SUM(CASE WHEN l.Difference < 0 THEN -l.Difference * l.UnitCost ELSE 0 END) AS decimal(18,4)) AS DecreaseValue,
+    CAST(SUM(l.Difference * l.UnitCost) AS decimal(18,4)) AS NetValue,
+    CAST(CASE WHEN COUNT(l.Id) > 0
+        THEN SUM(CASE WHEN l.Difference = 0 THEN 1 ELSE 0 END) * 100.0 / COUNT(l.Id) ELSE 100 END AS decimal(9,2)) AS AccuracyPct
+FROM dbo.Stocktakes s
+JOIN dbo.Warehouses w ON w.Id = s.WarehouseId
+JOIN dbo.StocktakeLines l ON l.StocktakeId = s.Id
+WHERE s.Status = 3
+GROUP BY DATEFROMPARTS(YEAR(s.StocktakeDate), MONTH(s.StocktakeDate), 1), w.Code, w.Name;
+GO
+
+PRINT N'Đã tạo 17 view báo cáo: vw_InventoryOnHand, vw_ProductionPerformance, vw_MaterialCostVariance, vw_ProductionOrderProgress, vw_StockMovement, vw_OutputMonthly, vw_LotExpiry, vw_ProductionCost, vw_DocumentArchive, vw_SalesRevenue, vw_SalesDemandMonthly, vw_ForecastMonthly, vw_InventoryAbcXyz, vw_QualityLotSpc, vw_MachineOeeMonthly, vw_PurchaseOrderStatus, vw_StocktakeSummary';
 GO

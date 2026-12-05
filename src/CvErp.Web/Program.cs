@@ -4,6 +4,7 @@ using CvErp.Domain.Entities;
 using CvErp.Infrastructure;
 using CvErp.Infrastructure.Chat;
 using CvErp.Infrastructure.Data;
+using CvErp.Infrastructure.Services;
 using CvErp.Web.Filters;
 using CvErp.Web.Hosting;
 using CvErp.Web.Identity;
@@ -31,6 +32,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.Configure<LowStockAlertOptions>(
     builder.Configuration.GetSection(LowStockAlertOptions.SectionName));
 builder.Services.AddHostedService<LowStockAlertHostedService>();
+builder.Services.AddHostedService<EInvoiceDispatchHostedService>();
 builder.Services.Configure<ChatOptions>(builder.Configuration.GetSection(ChatOptions.SectionName));
 
 // 3.5: giới hạn số câu hỏi trợ lý dữ liệu theo người dùng (chống lạm dụng truy vấn nặng).
@@ -68,6 +70,8 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add<BusinessRuleExceptionFilter>();
+    // Form đếm kiểm kê gửi một phần tử Counts[] cho mỗi dòng vật tư × lô (tối đa StocktakeService.MaxLines).
+    options.MaxModelBindingCollectionSize = Math.Max(options.MaxModelBindingCollectionSize, StocktakeService.MaxLines);
 });
 
 builder.Services.Configure<RequestLocalizationOptions>(options =>

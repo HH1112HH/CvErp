@@ -71,6 +71,7 @@ public sealed class NotificationTests : IntegrationTestBase
     public async Task ScanLowStock_CreatesReorderPointAlertsFromPolicyView()
     {
         await EnsureReportingViewsAsync();
+        await CreateItemBelowReorderPointAsync();
 
         var first = await ScanAsync();
         using (var scope = CreateScope())

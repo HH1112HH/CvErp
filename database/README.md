@@ -47,7 +47,9 @@ powershell -File database\run-views.ps1 -Server '.\SQLEXPRESS' -Database 'CvErp'
 | `vw_ForecastMonthly` | Dự báo sản lượng 6 tháng của lần chạy mới nhất, khoảng tin cậy và độ chính xác | ForecastRuns, ForecastResults, ProductionOutputs |
 | `vw_QualityLotSpc` | SPC 3.3: tỷ lệ lỗi từng lô (mỗi lệnh hoàn thành = 1 lô, n = tốt + lỗi), đường tâm, giới hạn Laney p′ riêng từng sản phẩm (≥ 20 lô trong 24 tháng + tháng hiện tại), σz và trạng thái Vượt UCL/Dưới LCL | ProductionOutputs, ProductionOrders, Items, ItemLots |
 | `vw_MachineOeeMonthly` | OEE 3.4 theo máy × tháng × ca: phút kế hoạch/chạy/dừng (tách 6 nguyên nhân), sản lượng, phế phẩm, sản lượng lý tưởng theo định mức chụp lúc ghi, Availability/Performance/Quality/OEE (%) | Machines, MachineShiftLogs, MachineStops |
-| `vw_InventoryAbcXyz` | ABC-XYZ (Pareto ABC xếp riêng NVL và thành phẩm), nhu cầu 24 tháng (chỉ xuất bán + cấp phát sản xuất), safety stock, ROP, EOQ (thành phẩm: cỡ lô sản xuất) và lượng đề xuất theo vật tư | InventoryTransactions, Items |
+| `vw_InventoryAbcXyz` | ABC-XYZ (Pareto ABC xếp riêng NVL và thành phẩm), nhu cầu 24 tháng (chỉ xuất bán + cấp phát sản xuất), safety stock, ROP, EOQ (thành phẩm: cỡ lô sản xuất) và lượng đề xuất theo vật tư; từ 3.6 so ROP với **vị thế tồn = tồn + hàng đang đặt** (`OnOrderQuantity`, `InventoryPosition`) | InventoryTransactions, Items, PurchaseOrders, PurchaseOrderLines |
+| `vw_StocktakeSummary` | Kiểm kê 3.7 đã ghi sổ theo tháng × kho: số phiếu, số dòng (vật tư × lô), dòng lệch, chênh lệch tăng/giảm theo số lượng và giá trị (giá vốn lúc ghi sổ), giá trị ròng, tỷ lệ dòng khớp `AccuracyPct` | Stocktakes, StocktakeLines, Warehouses |
+| `vw_PurchaseOrderStatus` | Tiến độ đơn mua 3.6: NCC, kho nhận, số đặt/đã nhận/còn mở, % nhận, giá trị đơn và giá trị xét hạn mức, cờ quá ngày dự kiến (`IsOverdue`) | PurchaseOrders, PurchaseOrderLines, Suppliers, Warehouses |
 
 ## Kiểm tra nhanh
 
@@ -68,6 +70,8 @@ SELECT COUNT(*) FROM dbo.vw_ForecastMonthly;
 SELECT COUNT(*) FROM dbo.vw_InventoryAbcXyz;
 SELECT COUNT(*) FROM dbo.vw_QualityLotSpc;
 SELECT COUNT(*) FROM dbo.vw_MachineOeeMonthly;
+SELECT COUNT(*) FROM dbo.vw_PurchaseOrderStatus;
+SELECT COUNT(*) FROM dbo.vw_StocktakeSummary;
 ```
 
 ## Kết nối Power BI
@@ -99,4 +103,4 @@ Double-click `database/CvErp.pbids` để Power BI Desktop mở sẵn kết nố
 - Nếu database bị tạo lại hoặc seed lại từ đầu, **phải chạy lại script view** (view không được EF migration quản lý nên sẽ mất theo database cũ).
 - View không phụ thuộc dữ liệu cụ thể, nên dùng được cho cả dữ liệu mô phỏng hiện tại và dữ liệu ngành sợi sau khi chuyển seed.
 - Khi đổi schema (thêm/xóa cột), phải chạy lại script view.
-- **Trợ lý hỏi dữ liệu (3.5):** `chat/01_readonly_login.sql` tạo login `cverp_chat_reader` chỉ có `SELECT` trên 15 view (DENY ghi/EXEC/ALTER). Không chạy tự động. Chạy tay khi triển khai, mật khẩu truyền qua biến sqlcmd `ChatReaderPassword`, rồi đặt `Chatbot__ReadOnlyConnectionString` bằng biến môi trường. Khi thêm view mới vào `ChatCatalog`, nhớ `GRANT SELECT` tương ứng.
+- **Trợ lý hỏi dữ liệu (3.5):** `chat/01_readonly_login.sql` tạo login `cverp_chat_reader` chỉ có `SELECT` trên 17 view (DENY ghi/EXEC/ALTER). Không chạy tự động. Chạy tay khi triển khai, mật khẩu truyền qua biến sqlcmd `ChatReaderPassword`, rồi đặt `Chatbot__ReadOnlyConnectionString` bằng biến môi trường. Khi thêm view mới vào `ChatCatalog`, nhớ `GRANT SELECT` tương ứng.

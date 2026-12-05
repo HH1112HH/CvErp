@@ -73,6 +73,31 @@ public class Invoice
     public DateTime? CancelledAt { get; set; }
     public string? CancelReason { get; set; }
 
+    // ----- Hóa đơn điện tử (4.2, D056) -----
+
+    public InvoiceKind Kind { get; set; } = InvoiceKind.Original;
+
+    /// <summary>Chỉ khi <see cref="Kind"/> = Adjustment: điều chỉnh tăng hay giảm.</summary>
+    public InvoiceAdjustmentDirection? AdjustmentDirection { get; set; }
+
+    /// <summary>Hóa đơn gốc bị điều chỉnh/thay thế (HĐĐT). Hủy–lập lại ở chế độ in giấy vẫn dùng <see cref="ReplacesInvoiceId"/>.</summary>
+    public int? RelatedInvoiceId { get; set; }
+    public Invoice? RelatedInvoice { get; set; }
+
+    public EInvoiceStatus EInvoiceStatus { get; set; } = EInvoiceStatus.NotApplicable;
+
+    /// <summary>Khóa idempotency gửi sang nhà cung cấp; sinh một lần khi phát hành.</summary>
+    public Guid? TransactionId { get; set; }
+
+    public string? ProviderName { get; set; }
+    public string? TaxAuthorityCode { get; set; }
+    public DateTime? SignedAt { get; set; }
+    public DateTime? SentAt { get; set; }
+    public DateTime? AcceptedAt { get; set; }
+    public int SendAttempts { get; set; }
+    public string? LastError { get; set; }
+    public DateTime? NextAttemptAt { get; set; }
+
     public byte[] RowVersion { get; set; } = Array.Empty<byte>();
     public List<InvoiceLine> Lines { get; set; } = new();
 }

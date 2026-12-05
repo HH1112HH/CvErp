@@ -9,7 +9,7 @@
     var canApprove = isAdmin || User.IsInRole(AppRoles.Manager);
     var canPost = isAdmin || User.IsInRole(AppRoles.Warehouse);
     var canCancel = isAdmin || User.IsInRole(AppRoles.Manager) || User.IsInRole(AppRoles.Warehouse) || User.IsInRole(AppRoles.Purchasing);
-    var canEdit = document.Status == DocumentStatus.Draft && canCreate;
+    var canEdit = document.Status == DocumentStatus.Draft && canCreate && document.PurchaseOrderId is null;
     var canSubmit = document.Status == DocumentStatus.Draft && canCreate;
     var canApproveNow = document.Status == DocumentStatus.Submitted && canApprove;
     var isSelfSubmitted = document.SubmittedById is not null
@@ -61,6 +61,12 @@
             @if (document.Supplier is not null)
             {
                 <span class="badge text-bg-light"><i class="bi bi-truck me-1"></i>@document.Supplier.Name</span>
+            }
+            @if (document.PurchaseOrder is not null)
+            {
+                <a class="badge text-bg-info text-decoration-none" asp-controller="PurchaseOrders" asp-action="Details" asp-route-id="@document.PurchaseOrderId">
+                    <i class="bi bi-link-45deg me-1"></i>Theo đơn mua @document.PurchaseOrder.OrderNo
+                </a>
             }
         </div>
     </div>

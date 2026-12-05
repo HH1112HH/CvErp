@@ -14,6 +14,10 @@ namespace CvErp.Web.Controllers;
 
 public class StockDocumentsController : BaseController
 {
+    // Phiếu nhập từ đơn mua khóa kho/vật tư/đơn giá theo đơn (D055): muốn đổi thì hủy và nhận lại từ đơn.
+    private const string PurchaseLinkedEditMessage =
+        "Phiếu nhập sinh từ đơn mua không sửa trực tiếp. Hãy hủy phiếu và lập lại từ màn hình Nhận hàng của đơn mua.";
+
     private readonly AppDbContext _db;
     private readonly NumberSequenceService _numbers;
     private readonly WorkflowService _workflow;
@@ -100,6 +104,7 @@ public class StockDocumentsController : BaseController
             .Include(x => x.Warehouse)
             .Include(x => x.DestinationWarehouse)
             .Include(x => x.Supplier)
+            .Include(x => x.PurchaseOrder)
             .Include(x => x.Lines)
             .ThenInclude(x => x.Item)
             .Include(x => x.Lines)
@@ -228,6 +233,12 @@ public class StockDocumentsController : BaseController
             return RedirectToAction(nameof(Details), new { id });
         }
 
+        if (document.PurchaseOrderId is not null)
+        {
+            Error(PurchaseLinkedEditMessage);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         var model = new StockDocumentEditViewModel
         {
             Id = document.Id,
@@ -273,6 +284,12 @@ public class StockDocumentsController : BaseController
         if (document.Status != DocumentStatus.Draft)
         {
             Error("Chỉ chứng từ nháp mới được chỉnh sửa.");
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        if (document.PurchaseOrderId is not null)
+        {
+            Error(PurchaseLinkedEditMessage);
             return RedirectToAction(nameof(Details), new { id });
         }
 

@@ -23,6 +23,10 @@ public class StockDocument
     public string? Note { get; set; }
     public decimal TotalAmount { get; set; }
 
+    /// <summary>Đơn mua sinh ra phiếu nhập này (3.6); khóa kho, NCC, vật tư và đơn giá theo đơn.</summary>
+    public int? PurchaseOrderId { get; set; }
+    public PurchaseOrder? PurchaseOrder { get; set; }
+
     public string CreatedById { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string? SubmittedById { get; set; }
@@ -52,4 +56,8 @@ public class StockDocumentLine
     public int? LotId { get; set; }
     public ItemLot? Lot { get; set; }
     public string? Note { get; set; }
+
+    /// <summary>Dòng đơn mua được nhận bởi dòng phiếu nhập này (3.6).</summary>
+    public int? PurchaseOrderLineId { get; set; }
+    public PurchaseOrderLine? PurchaseOrderLine { get; set; }
 }

@@ -1,0 +1,103 @@
+@model PurchaseReceiveViewModel
+@{
+    ViewData["Title"] = $"Nhận hàng đơn {Model.OrderNo}";
+    ViewData["Subtitle"] = "Lập phiếu nhập kho Nháp theo đơn mua; số lượng không vượt phần còn lại.";
+    var anyLot = Model.Lines.Any(x => x.IsLotTracked);
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Nhận hàng đơn <span class="strong-code">@Model.OrderNo</span></h2>
+        <p class="page-subtitle">@Model.SupplierName · nhập vào @Model.WarehouseName</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Details" asp-route-id="@Model.PurchaseOrderId"><i class="bi bi-arrow-left me-1"></i>Đơn mua</a>
+    </div>
+</div>
+
+<form method="post" asp-action="Receive" asp-route-id="@Model.PurchaseOrderId" autocomplete="off">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small validation-summary" role="alert"></div>
+    <div class="form-section">
+        <div class="form-section-title"><i class="bi bi-box-arrow-in-down"></i>Phiếu nhập theo đơn</div>
+        <div class="row g-3 mb-2">
+            <div class="col-md-3">
+                <label asp-for="ReceiptDate" class="form-label required"></label>
+                <input asp-for="ReceiptDate" type="date" class="form-control" />
+                <span asp-validation-for="ReceiptDate" class="text-danger small"></span>
+            </div>
+            <div class="col-md-9">
+                <label asp-for="Note" class="form-label"></label>
+                <input asp-for="Note" class="form-control" placeholder="Số phiếu giao hàng / hóa đơn của nhà cung cấp..." />
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table-erp">
+                <thead>
+                    <tr>
+                        <th>Vật tư</th>
+                        <th class="text-end">Đặt</th>
+                        <th class="text-end">Đã nhận</th>
+                        <th class="text-end">Chờ ghi sổ</th>
+                        <th class="text-end">Còn lại</th>
+                        <th class="text-end" style="width:150px;">Nhận lần này</th>
+                        @if (anyLot)
+                        {
+                            <th style="width:170px;">Số lô</th>
+                            <th style="width:160px;">Hạn dùng</th>
+                        }
+                        <th class="text-end">Đơn giá (khóa)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < Model.Lines.Count; i++)
+                    {
+                        var line = Model.Lines[i];
+                        <tr>
+                            <td>
+                                <input type="hidden" name="Lines[@i].PurchaseOrderLineId" value="@line.PurchaseOrderLineId" />
+                                <div class="fw-semibold">@line.ItemName</div>
+                                <div class="text-muted-sm">@line.ItemCode · @line.Unit</div>
+                            </td>
+                            <td class="num">@UiText.Qty(line.OrderedQuantity)</td>
+                            <td class="num">@UiText.Qty(line.ReceivedQuantity)</td>
+                            <td class="num">@(line.PendingQuantity > 0 ? UiText.Qty(line.PendingQuantity) : "—")</td>
+                            <td class="num fw-semibold">@UiText.Qty(line.RemainingQuantity)</td>
+                            <td>
+                                <input name="Lines[@i].Quantity" value="@line.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                       type="number" step="0.0001" min="0" max="@line.RemainingQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                       class="form-control text-end" @(line.RemainingQuantity <= 0 ? "readonly" : null) />
+                            </td>
+                            @if (anyLot)
+                            {
+                                <td>
+                                    @if (line.IsLotTracked)
+                                    {
+                                        <input name="Lines[@i].LotNumber" value="@line.LotNumber" maxlength="50" class="form-control" placeholder="Số lô NCC" />
+                                    }
+                                </td>
+                                <td>
+                                    @if (line.IsLotTracked)
+                                    {
+                                        <input name="Lines[@i].ExpiryDate" value="@line.ExpiryDate?.ToString("yyyy-MM-dd")" type="date" class="form-control" />
+                                    }
+                                </td>
+                            }
+                            <td class="num">@UiText.Money(line.UnitCost)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="form-text mt-2">
+            <i class="bi bi-info-circle me-1"></i>Không nhận vượt số còn lại (dung sai 0); hàng giao dư lập đơn mua mới hoặc trả lại.
+            Để 0 với dòng chưa về. Phiếu nhập tạo ra ở trạng thái Nháp, phải trình → duyệt → ghi sổ như phiếu nhập thường.
+        </div>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Lập phiếu nhập</button>
+        <a class="btn btn-light" asp-action="Details" asp-route-id="@Model.PurchaseOrderId">Hủy</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -61,7 +61,8 @@ public enum NotificationCategory
     LowStock = 1,
     Production = 2,
     ReorderPoint = 3,
-    Quality = 4
+    Quality = 4,
+    EInvoice = 5
 }
 
 public enum NotificationSeverity
@@ -69,6 +70,18 @@ public enum NotificationSeverity
     Info = 0,
     Warning = 1,
     Critical = 2
+}
+
+/// <summary>Trạng thái đơn mua hàng (3.6): nhận một phần nhiều lần đến khi đủ hoặc đóng.</summary>
+public enum PurchaseOrderStatus
+{
+    Draft = 0,
+    Submitted = 1,
+    Approved = 2,
+    PartiallyReceived = 3,
+    Received = 4,
+    Closed = 5,
+    Cancelled = 6
 }
 
 /// <summary>Trạng thái đơn bán thành phẩm.</summary>
@@ -92,6 +105,34 @@ public enum InvoiceStatus
 {
     Issued = 1,
     Cancelled = 2
+}
+
+/// <summary>Loại hóa đơn theo nghiệp vụ HĐĐT (4.2): gốc, điều chỉnh (chỉ phần chênh lệch) hoặc thay thế.</summary>
+public enum InvoiceKind
+{
+    Original = 0,
+    Adjustment = 1,
+    Replacement = 2
+}
+
+public enum InvoiceAdjustmentDirection
+{
+    Increase = 1,
+    Decrease = 2
+}
+
+/// <summary>
+/// Trạng thái gửi hóa đơn điện tử (4.2). <see cref="NotApplicable"/> = hóa đơn in giấy mô phỏng (chế độ None).
+/// <see cref="Failed"/> = đã dừng gửi lại tự động sau số lần tối đa, chờ người dùng bấm gửi lại.
+/// </summary>
+public enum EInvoiceStatus
+{
+    NotApplicable = 0,
+    Queued = 1,
+    Sending = 2,
+    Accepted = 3,
+    Rejected = 4,
+    Failed = 5
 }
 
 /// <summary>Loại chứng từ mà một mẫu in phục vụ (một loại có thể có nhiều mẫu).</summary>

@@ -160,7 +160,7 @@ public class NotificationService
             _db.Notifications.Add(new Notification
             {
                 Title = $"Dưới điểm đặt hàng: {row.ItemName} ({row.ItemCode})",
-                Message = $"Tồn {Qty(row.OnHandQuantity)} {row.Unit} / ROP {Qty(row.ReorderPoint)} {row.Unit}; " +
+                Message = $"Tồn {Qty(row.OnHandQuantity)} {row.Unit}{OnOrderNote(row)} / ROP {Qty(row.ReorderPoint)} {row.Unit}; " +
                           $"{ReplenishmentVerb(row.ItemType)} {Qty(row.SuggestedOrderQty)} {row.Unit}. Kiểm tra chính sách tồn kho.",
                 Category = NotificationCategory.ReorderPoint,
                 Severity = row.OnHandQuantity <= 0 ? NotificationSeverity.Critical : NotificationSeverity.Warning,
@@ -373,6 +373,10 @@ public class NotificationService
     /// <summary>Thành phẩm bổ sung bằng lệnh sản xuất (EOQ = cỡ lô), NVL bằng đơn mua.</summary>
     private static string ReplenishmentVerb(ItemType type) =>
         type == ItemType.FinishedGood ? "đề xuất sản xuất lô" : "đề xuất đặt";
+
+    /// <summary>Ghi chú hàng đang đặt: cảnh báo đã tính vị thế tồn = tồn + đơn mua chưa nhận (3.6).</summary>
+    private static string OnOrderNote(InventoryPolicyRow row) =>
+        row.OnOrderQuantity > 0 ? $" + đang đặt {Qty(row.OnOrderQuantity)} {row.Unit}" : string.Empty;
 
     private static string Qty(decimal value) => value.ToString("#,##0.####", Vi);
 

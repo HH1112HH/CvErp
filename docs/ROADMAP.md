@@ -12,7 +12,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 - [x] Đồng bộ README với seed sợi hiện tại.
 - [x] Integration tests: ghi sổ kho, chặn xuất vượt tồn, điều chuyển, luồng lệnh sản xuất, chặn hoàn thành hai lần, hủy chứng từ, BOM snapshot, phân quyền.
-- [x] CI GitHub Actions: build + test + chạy 15 view + validate PBIP.
+- [x] CI GitHub Actions: build + test + chạy 17 view + validate PBIP.
 - [x] Script chạy demo một lệnh (SQL + migrate + seed + view + app).
 - [x] Script backup/reset database demo.
 
@@ -20,7 +20,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 ## Giai đoạn 2 — Nghiệp vụ sâu (1–2 tháng)
 
-> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** Toàn bộ Giai đoạn 2, **3.0 — dữ liệu lịch sử 24 tháng**, **3.1 — dự báo SARIMA**, **3.2 — ABC-XYZ & reorder point/EOQ**, **3.3 — SPC chất lượng theo lô**, **3.4 — OEE thiết bị** và **khung 3.5 — trợ lý hỏi dữ liệu** (chưa nạp API LLM) đã hoàn thành. Đợt bổ sung trước thử nghiệm: **3.6 — đơn mua hàng** và **3.7 — kiểm kê theo lô** (kế hoạch tại [`PLAN-MuaHang-KiemKe.md`](PLAN-MuaHang-KiemKe.md), chưa triển khai).
+> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** Toàn bộ Giai đoạn 2, **3.0 — dữ liệu lịch sử 24 tháng**, **3.1 — dự báo SARIMA**, **3.2 — ABC-XYZ & reorder point/EOQ**, **3.3 — SPC chất lượng theo lô**, **3.4 — OEE thiết bị** và **khung 3.5 — trợ lý hỏi dữ liệu** (chưa nạp API LLM) đã hoàn thành. Đợt bổ sung trước thử nghiệm: **3.6 — đơn mua hàng** và **3.7 — kiểm kê theo lô** (kế hoạch tại [`PLAN-MuaHang-KiemKe.md`](PLAN-MuaHang-KiemKe.md), đã hoàn thành).
 
 - [x] 2.1 Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
 - [x] 2.2 Barcode/QR vật tư: dùng `Item.Code` làm payload `CVERP:ITEM:<Code>`, in nhãn QR A4, quét bằng súng USB hoặc camera để thêm dòng trong phiếu nhập/xuất/điều chuyển và cấp phát.
@@ -41,8 +41,8 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 - [x] 3.4 OEE thiết bị (D049, đã cam kết schema + seeder thay vì cắt): bảng `Machines` (công suất định mức kg/giờ), `MachineShiftLogs` (máy × ngày × ca, kế hoạch 450 phút, sản lượng, phế phẩm, bản chụp định mức) và `MachineStops` (6 nguyên nhân dừng); OEE = A × P × Q gộp theo tổng; form nhập nhật ký ca có kiểm tra (trùng ca, kỳ ghi sổ, dừng > kế hoạch, phế phẩm > sản lượng, performance > 110%) và danh mục máy; view thứ 15 `vw_MachineOeeMonthly`; trang `/Reports/Oee` (KPI + 3 nhóm tổn thất, xu hướng, theo máy, Pareto dừng máy, theo ca) + CSV; seed 3 tổ máy sợi con ~4.150 ca suy ra từ sản lượng lệnh sản xuất (khớp tổng sản lượng; phế phẩm xấp xỉ tỷ lệ lỗi tháng), RNG riêng; OEE demo ~81%; 7 test C# (tổng 176); CI kiểm tra 3 máy, view nhất quán, OEE 60–95%.
 - [x] 3.5 Trợ lý hỏi dữ liệu nội bộ — **khung text-to-SQL** (D050, DoD tại [`PLAN-3.5-TroLyHoiDuLieu.md`](PLAN-3.5-TroLyHoiDuLieu.md)). Đã có: cổng an toàn SQL bằng parser T-SQL ScriptDom (một SELECT; danh sách trắng view, hàm và schema `dbo`; phạm vi CTE theo thứ tự); phân quyền view theo vai trò; thực thi chỉ đọc (transaction rollback, timeout, 200 dòng, cắt ô, giới hạn đồng thời, 20 câu/phút); login SQL chỉ đọc tùy chọn; audit; bộ 10 câu hỏi mẫu offline (cũng là bộ đánh giá) và trang `/Chat`; 42 test C#.
   - [ ] Cắm provider LLM khi có API key: cài `IChatSqlGenerator`, key lấy từ biến môi trường, bắt buộc login chỉ đọc, đánh giá theo mục 6 của PLAN. RAG trên tài liệu để sau.
-- [ ] **3.6 Đơn mua hàng (PO)** — kế hoạch tại [`PLAN-MuaHang-KiemKe.md`](PLAN-MuaHang-KiemKe.md). Bảng `PurchaseOrders`/`PurchaseOrderLines`, số `PO-{năm}` qua `NumberSequenceService`; luồng **Nháp → Trình → Duyệt** (maker ≠ checker ≠ creator, hạn mức theo tổng giá mua trên đơn) → **Nhận một phần nhiều lần** (mỗi lần tạo phiếu nhập prefill, cộng dồn `ReceivedQuantity` khi ghi sổ, chặn nhận vượt) → Đóng/Hủy; nút **"Tạo đơn mua"** từ đề xuất ROP/EOQ của 3.2; `Item.DefaultSupplierId`; view 16 `vw_PurchaseOrderStatus`; ~12–14 test; ảnh 67–68.
-- [ ] **3.7 Kiểm kê kho theo lô** — kế hoạch cùng file. Bảng `Stocktakes`/`StocktakeLines`, số `KK-{năm}`; chọn kho tự nạp tồn sổ **theo lô** (suy từ `InventoryTransactions`, vì `ItemLots` không lưu tồn); đếm thực tế từng lô (hỗ trợ quét QR vật tư), duyệt (maker-checker, hạn mức theo `Σ |chênh lệch| × giá vốn BQ`), **ghi sổ tự tạo `AdjustmentIn/Out`** kèm lô, chặn tồn âm và áp kỳ ghi sổ; view 17 `vw_StocktakeSummary`; ~10–12 test; ảnh 69–70.
+- [x] **3.6 Đơn mua hàng (PO)** (D053, 05/12) — kế hoạch tại [`PLAN-MuaHang-KiemKe.md`](PLAN-MuaHang-KiemKe.md), rà soát D055. Bảng `PurchaseOrders`/`PurchaseOrderLines`, số `PO-{năm}`; Nháp → Trình → Duyệt (maker ≠ checker ≠ creator, hạn mức theo max(giá mua, giá vốn BQ)) → nhận một phần nhiều lần qua phiếu nhập khóa theo đơn (vẫn duyệt, ghi sổ mới cộng `ReceivedQuantity`), không nhận vượt (dung sai 0, kiểm lúc lập/duyệt/ghi sổ dưới khóa đơn) → Đủ/Đóng/Hủy; hàng đang đặt vào vị thế tồn của `vw_InventoryAbcXyz` và cảnh báo ROP; nút "Tạo đơn mua" từ ROP; `Item.DefaultSupplierId`; view 16 `vw_PurchaseOrderStatus`; 14 test; ảnh 67–69.
+- [x] **3.7 Kiểm kê kho theo lô** (D054, 05/12) — bảng `Stocktakes`/`StocktakeLines` (unique (phiếu, vật tư, lô) không lọc NULL; mỗi kho một phiếu mở), số `KK-{năm}`; nạp tồn sổ theo lô tại cuối ngày kiểm kê (chỉ dòng ≠ 0), đếm → trình (đồng bộ lô mới) → duyệt (maker-checker, hạn mức Σ |chênh lệch| × giá vốn BQ) → ghi sổ (tính lại tồn sổ và giá vốn, phần giảm đủ tồn mọi ngày từ mốc, `AdjustmentIn/Out` kèm lô ngày kiểm kê); khóa ghi sổ chứng từ ngày ≤ mốc của kho khi phiếu chờ duyệt/đã duyệt; view 17 `vw_StocktakeSummary`; 11 test; ảnh 70–71.
 
 > **Definition of Done 3.6–3.7:** luồng end-to-end trên UI (tạo → duyệt → nhận/ghi sổ), test C# xanh, CI smoke kiểm view 16–17, ảnh demo, README/ROADMAP/vault đồng bộ; **không seed PO/kiểm kê vào lịch sử** để giữ nguyên số liệu ABC-XYZ/dự báo.
 
@@ -60,9 +60,10 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 > Thứ tự đề xuất: 4.1 → 4.2 → 4.3 → 4.4 → 4.5.
 
 - [ ] 4.1 REST API + Swagger/OpenAPI, chạy local: dùng lại các service hiện có, xác thực token, cùng phân quyền vai trò, maker ≠ checker và kỳ ghi sổ như giao diện web. Đây là nền cho tích hợp và mobile.
-- [ ] 4.2 Hóa đơn điện tử (NĐ 123/2020 sửa đổi bởi NĐ 70/2025, TT 78/2021) cho mô-đun bán hàng 2.9 — kế hoạch tại [`PLAN-4.2-HoaDonDienTu.md`](PLAN-4.2-HoaDonDienTu.md) (đã rà soát logic D055: bỏ hủy, dùng điều chỉnh/thay thế; gửi idempotent qua outbox):
-  - Làm **khung adapter + nhà cung cấp giả lập** (giống cách làm khung 3.5), vì chưa có tài khoản sandbox Misa/Viettel/VNPT.
-  - Không gọi dịch vụ trả phí.
+- [x] 4.2 Hóa đơn điện tử (NĐ 123/2020 sửa đổi bởi NĐ 70/2025, TT 78/2021) cho mô-đun bán hàng 2.9 — **khung adapter + nhà cung cấp giả lập** (D056, 05/12), kế hoạch tại [`PLAN-4.2-HoaDonDienTu.md`](PLAN-4.2-HoaDonDienTu.md), rà soát D055:
+  - `EInvoice:Provider` = `None` (mặc định, giữ nguyên in giấy mô phỏng 2.9) hoặc `Mock`; tên khác báo "chưa được cài đặt". Chưa có tài khoản sandbox Misa/Viettel/VNPT, không gọi dịch vụ trả phí.
+  - Phát hành chỉ xếp hàng (`TransactionId` idempotency, ký hiệu TT 78 `C26TAA`, số 8 chữ số); job nền + nút "Gửi ngay" gửi ngoài transaction, **tra trạng thái trước khi gửi lại**, backoff 1 → 5 → 15 phút, quá `MaxAttempts` → "Gửi lỗi" + chuông; hạn ký 01 ngày làm việc.
+  - Không hủy HĐĐT: hóa đơn thay thế (mỗi gốc một lần) và điều chỉnh tăng/giảm (tổng không âm) cho hóa đơn đã cấp mã; bị từ chối → mở lại đơn bán để lập hóa đơn mới. `vw_SalesRevenue`/`vw_SalesDemandMonthly` trừ điều chỉnh giảm, bỏ hóa đơn bị từ chối/đã bị thay thế. Trang `/EInvoices`; 13 test.
 - [ ] 4.3 Đóng gói chạy local bằng Docker Compose (app + SQL Server bản miễn phí), không bắt buộc. Một lệnh là dựng được môi trường, và sẵn sàng nếu sau này có nơi host miễn phí.
 - [ ] 4.4 Triển khai cloud: **chỉ khi miễn phí hoàn toàn** (kiểm tra lại điều khoản gói miễn phí tại thời điểm làm); nếu không thì bỏ qua.
 - [ ] 4.5 Ứng dụng mobile (MAUI) xem dashboard và duyệt chứng từ. Cân nhắc cắt vì web đã cài được dạng PWA.

@@ -889,6 +889,12 @@ namespace CvErp.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AcceptedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AdjustmentDirection")
+                        .HasColumnType("int");
+
                     b.Property<string>("AmountInWords")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -940,6 +946,9 @@ namespace CvErp.Infrastructure.Migrations
                     b.Property<int>("CustomerId")
                         .HasColumnType("int");
 
+                    b.Property<int>("EInvoiceStatus")
+                        .HasColumnType("int");
+
                     b.Property<string>("FormNumber")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -963,6 +972,16 @@ namespace CvErp.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -971,6 +990,13 @@ namespace CvErp.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ProviderName")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("RelatedInvoiceId")
+                        .HasColumnType("int");
 
                     b.Property<int?>("ReplacesInvoiceId")
                         .HasColumnType("int");
@@ -1017,10 +1043,19 @@ namespace CvErp.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<int>("SendAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Series")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("SignedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -1038,6 +1073,10 @@ namespace CvErp.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<string>("TaxAuthorityCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<decimal>("TaxRate")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
@@ -1045,6 +1084,9 @@ namespace CvErp.Infrastructure.Migrations
                     b.Property<decimal>("TotalAmount")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
+
+                    b.Property<Guid?>("TransactionId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Type")
                         .HasColumnType("int");
@@ -1056,18 +1098,32 @@ namespace CvErp.Infrastructure.Migrations
                     b.HasIndex("InvoiceNo")
                         .IsUnique();
 
+                    b.HasIndex("RelatedInvoiceId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Invoices_RelatedInvoiceId_Replacement")
+                        .HasFilter("[RelatedInvoiceId] IS NOT NULL AND [Kind] = 2 AND [EInvoiceStatus] <> 4");
+
                     b.HasIndex("ReplacesInvoiceId");
 
                     b.HasIndex("SalesOrderId")
                         .IsUnique()
-                        .HasFilter("[SalesOrderId] IS NOT NULL AND [Status] = 1");
+                        .HasFilter("[SalesOrderId] IS NOT NULL AND [Status] = 1 AND [Kind] = 0 AND [EInvoiceStatus] <> 4");
+
+                    b.HasIndex("TransactionId")
+                        .IsUnique()
+                        .HasFilter("[TransactionId] IS NOT NULL");
+
+                    b.HasIndex("EInvoiceStatus", "NextAttemptAt");
 
                     b.HasIndex("InvoiceDate", "Status");
 
                     b.HasIndex("Series", "InvoiceNumber")
                         .IsUnique();
 
-                    b.ToTable("Invoices");
+                    b.ToTable("Invoices", t =>
+                        {
+                            t.HasCheckConstraint("CK_Invoices_AdjustmentDirection", "([Kind] = 1 AND [AdjustmentDirection] IS NOT NULL) OR ([Kind] <> 1 AND [AdjustmentDirection] IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.InvoiceLine", b =>
@@ -1145,6 +1201,9 @@ namespace CvErp.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("DefaultSupplierId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("HoldingCostRatePct")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(18, 4)
@@ -1193,6 +1252,8 @@ namespace CvErp.Infrastructure.Migrations
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("DefaultSupplierId");
 
                     b.ToTable("Items");
                 });
@@ -1886,6 +1947,152 @@ namespace CvErp.Infrastructure.Migrations
                     b.ToTable("ProductionOutputs");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.PurchaseOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("ApprovalAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ApprovedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CancelledById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ClosedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedById")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateOnly?>("ExpectedDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateOnly>("OrderDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("OrderNo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubmittedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderNo")
+                        .IsUnique();
+
+                    b.HasIndex("SupplierId");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("Status", "OrderDate");
+
+                    b.ToTable("PurchaseOrders", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseOrders_ExpectedDate", "[ExpectedDate] IS NULL OR [ExpectedDate] >= [OrderDate]");
+                        });
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.PurchaseOrderLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("PurchaseOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("ReceivedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("PurchaseOrderId", "ItemId")
+                        .IsUnique();
+
+                    b.ToTable("PurchaseOrderLines", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseOrderLines_Quantities", "[Quantity] > 0 AND [UnitCost] >= 0 AND [ReceivedQuantity] >= 0 AND [ReceivedQuantity] <= [Quantity]");
+                        });
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.SalesOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -2077,6 +2284,9 @@ namespace CvErp.Infrastructure.Migrations
                     b.Property<string>("PostedById")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("PurchaseOrderId")
+                        .HasColumnType("int");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2112,6 +2322,8 @@ namespace CvErp.Infrastructure.Migrations
                     b.HasIndex("DocumentNo")
                         .IsUnique();
 
+                    b.HasIndex("PurchaseOrderId");
+
                     b.HasIndex("SupplierId");
 
                     b.HasIndex("WarehouseId");
@@ -2143,6 +2355,9 @@ namespace CvErp.Infrastructure.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<int?>("PurchaseOrderLineId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
@@ -2160,9 +2375,150 @@ namespace CvErp.Infrastructure.Migrations
 
                     b.HasIndex("LotId");
 
+                    b.HasIndex("PurchaseOrderLineId");
+
                     b.HasIndex("StockDocumentId");
 
                     b.ToTable("StockDocumentLines");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.Stocktake", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("ApprovalAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ApprovedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CancelledById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedById")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("PostedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PostedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("StocktakeDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("StocktakeNo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubmittedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StocktakeNo")
+                        .IsUnique();
+
+                    b.HasIndex("WarehouseId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Stocktakes_WarehouseId_Open")
+                        .HasFilter("[Status] IN (0, 1, 2)");
+
+                    b.HasIndex("WarehouseId", "Status", "StocktakeDate");
+
+                    b.ToTable("Stocktakes");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.StocktakeLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("BookQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("CountedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Difference")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LotId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("StocktakeId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("LotId");
+
+                    b.HasIndex("StocktakeId", "ItemId", "LotId")
+                        .IsUnique();
+
+                    b.ToTable("StocktakeLines", t =>
+                        {
+                            t.HasCheckConstraint("CK_StocktakeLines_Counted", "[CountedQuantity] IS NULL OR [CountedQuantity] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.Supplier", b =>
@@ -2336,6 +2692,10 @@ namespace CvErp.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<decimal>("InventoryPosition")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<string>("ItemCode")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -2356,6 +2716,10 @@ namespace CvErp.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("OnHandQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("OnOrderQuantity")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
@@ -2843,6 +3207,11 @@ namespace CvErp.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CvErp.Domain.Entities.Invoice", "RelatedInvoice")
+                        .WithMany()
+                        .HasForeignKey("RelatedInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CvErp.Domain.Entities.Invoice", "ReplacesInvoice")
                         .WithMany()
                         .HasForeignKey("ReplacesInvoiceId")
@@ -2854,6 +3223,8 @@ namespace CvErp.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Customer");
+
+                    b.Navigation("RelatedInvoice");
 
                     b.Navigation("ReplacesInvoice");
 
@@ -2876,6 +3247,16 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("Invoice");
 
                     b.Navigation("Item");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.Item", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.Supplier", "DefaultSupplier")
+                        .WithMany()
+                        .HasForeignKey("DefaultSupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("DefaultSupplier");
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.ItemLot", b =>
@@ -3049,6 +3430,44 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("ProductionOrder");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.PurchaseOrder", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CvErp.Domain.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Supplier");
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.PurchaseOrderLine", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CvErp.Domain.Entities.PurchaseOrder", "PurchaseOrder")
+                        .WithMany("Lines")
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("PurchaseOrder");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.SalesOrder", b =>
                 {
                     b.HasOne("CvErp.Domain.Entities.Customer", "Customer")
@@ -3101,6 +3520,11 @@ namespace CvErp.Infrastructure.Migrations
                         .HasForeignKey("DestinationWarehouseId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("CvErp.Domain.Entities.PurchaseOrder", "PurchaseOrder")
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CvErp.Domain.Entities.Supplier", "Supplier")
                         .WithMany()
                         .HasForeignKey("SupplierId")
@@ -3113,6 +3537,8 @@ namespace CvErp.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("DestinationWarehouse");
+
+                    b.Navigation("PurchaseOrder");
 
                     b.Navigation("Supplier");
 
@@ -3132,6 +3558,11 @@ namespace CvErp.Infrastructure.Migrations
                         .HasForeignKey("LotId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("CvErp.Domain.Entities.PurchaseOrderLine", "PurchaseOrderLine")
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CvErp.Domain.Entities.StockDocument", "StockDocument")
                         .WithMany("Lines")
                         .HasForeignKey("StockDocumentId")
@@ -3142,7 +3573,46 @@ namespace CvErp.Infrastructure.Migrations
 
                     b.Navigation("Lot");
 
+                    b.Navigation("PurchaseOrderLine");
+
                     b.Navigation("StockDocument");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.Stocktake", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.StocktakeLine", b =>
+                {
+                    b.HasOne("CvErp.Domain.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CvErp.Domain.Entities.ItemLot", "Lot")
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("CvErp.Domain.Entities.Stocktake", "Stocktake")
+                        .WithMany("Lines")
+                        .HasForeignKey("StocktakeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("Lot");
+
+                    b.Navigation("Stocktake");
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.UserDepartment", b =>
@@ -3279,6 +3749,11 @@ namespace CvErp.Infrastructure.Migrations
                     b.Navigation("Outputs");
                 });
 
+            modelBuilder.Entity("CvErp.Domain.Entities.PurchaseOrder", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
             modelBuilder.Entity("CvErp.Domain.Entities.SalesOrder", b =>
                 {
                     b.Navigation("Invoices");
@@ -3287,6 +3762,11 @@ namespace CvErp.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("CvErp.Domain.Entities.StockDocument", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("CvErp.Domain.Entities.Stocktake", b =>
                 {
                     b.Navigation("Lines");
                 });

@@ -316,7 +316,7 @@ public class SalesOrdersController : BaseController
             {
                 x.OrderNo, x.OrderDate, x.Customer?.Name ?? "", x.Warehouse?.Name ?? "",
                 UiText.SalesOrderStatusLabel(x.Status), x.TotalAmount, x.TaxAmount, x.GrandTotal,
-                x.Invoices.FirstOrDefault(i => i.Status == InvoiceStatus.Issued)?.InvoiceNo ?? "",
+                x.Invoices.OrderByDescending(i => i.Id).FirstOrDefault(SalesOrderDetailsViewModel.IsActiveInvoice)?.InvoiceNo ?? "",
                 x.Note ?? ""
             }));
     }

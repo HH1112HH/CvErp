@@ -80,4 +80,16 @@
         </div>
         <div class="form-text ms-3 mb-2">Bật để bắt buộc nhập số lô/hạn dùng khi nhập kho và chọn lô khi xuất kho.</div>
     </div>
+    <div class="col-md-6">
+        <label asp-for="DefaultSupplierId" class="form-label"></label>
+        <select asp-for="DefaultSupplierId" class="form-select">
+            <option value="">— Không chọn —</option>
+            @foreach (var option in Model.SupplierOptions)
+            {
+                <option value="@option.Value" selected="@(option.Value == Model.DefaultSupplierId?.ToString() ? "selected" : null)">@option.Text</option>
+            }
+        </select>
+        <div class="form-text">Chỉ áp dụng cho nguyên vật liệu: điền sẵn khi lập đơn mua từ đề xuất ROP.</div>
+        <span asp-validation-for="DefaultSupplierId" class="text-danger small"></span>
+    </div>
 </div>

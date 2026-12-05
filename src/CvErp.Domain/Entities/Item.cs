@@ -28,6 +28,10 @@ public class Item
     /// <summary>Vật tư có bắt buộc quản lý lô/số lô khi nhập — xuất hay không.</summary>
     public bool IsLotTracked { get; set; }
 
+    /// <summary>Nhà cung cấp mặc định, dùng để điền sẵn khi lập đơn mua từ đề xuất ROP (3.6).</summary>
+    public int? DefaultSupplierId { get; set; }
+    public Supplier? DefaultSupplier { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<BomLine> BomLines { get; set; } = new List<BomLine>();

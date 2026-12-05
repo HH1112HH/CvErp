@@ -1,6 +1,6 @@
 # PLAN 4.2 — Hóa đơn điện tử (khung adapter + nhà cung cấp giả lập)
 
-> **Trạng thái:** kế hoạch, chưa triển khai.
+> **Trạng thái:** đã triển khai khung adapter + nhà cung cấp giả lập (D056, 05/12/2026). Mục 4 dưới đây là danh sách test đã có trong `EInvoiceTests`.
 > **Ràng buộc (D051):** chạy local, không gọi dịch vụ trả phí và chưa có tài khoản sandbox Misa/Viettel/VNPT. Vì vậy chỉ làm **khung adapter + nhà cung cấp giả lập**, giống cách khung 3.5 để sẵn chỗ cắm LLM.
 > **Rà soát logic:** D055 (05/12/2026). Khi xong ghi D056.
 
@@ -101,18 +101,18 @@ IEInvoiceProvider
 
 ## 4. Test (~12–14)
 
-- [ ] Phát hành ở chế độ Mock: `Queued`, có `TransactionId`, số ≤ 8 chữ số, ký hiệu TT 78 đổi theo năm.
-- [ ] Gửi thành công: `Accepted` + mã CQT, có audit.
-- [ ] **Timeout sau khi nhà cung cấp đã nhận:** lần gửi lại tra trạng thái trước, chỉ 1 hóa đơn tồn tại phía nhà cung cấp.
-- [ ] Trả mã chậm: `Pending`, sau đó `Accepted` ở lượt tra cứu sau.
-- [ ] Bị từ chối: `Rejected` + lý do; không sửa được; lập thay thế được.
-- [ ] Lỗi tạm thời: backoff, dừng sau `MaxAttempts`, sinh cảnh báo.
-- [ ] Ngày ký quá 1 ngày làm việc sau ngày lập thì bị chặn.
-- [ ] Không có nút/endpoint Hủy ở chế độ HĐĐT; chế độ `None` vẫn hủy được như 2.9.
-- [ ] Thay thế: chỉ cho hóa đơn gốc `Accepted`, mỗi gốc một lần.
-- [ ] Điều chỉnh giảm không làm tổng âm; điều chỉnh tăng/giảm tham chiếu đúng gốc.
-- [ ] Không gọi nhà cung cấp trong transaction phát hành: nhà cung cấp lỗi thì hóa đơn vẫn phát hành và nằm trong hàng đợi.
-- [ ] Trang theo dõi + CSV trả 200; phân quyền như trang hóa đơn.
+- [x] Phát hành ở chế độ Mock: `Queued`, có `TransactionId`, số ≤ 8 chữ số, ký hiệu TT 78 đổi theo năm.
+- [x] Gửi thành công: `Accepted` + mã CQT, có audit.
+- [x] **Timeout sau khi nhà cung cấp đã nhận:** lần gửi lại tra trạng thái trước, chỉ 1 hóa đơn tồn tại phía nhà cung cấp.
+- [x] Trả mã chậm: `Pending`, sau đó `Accepted` ở lượt tra cứu sau.
+- [x] Bị từ chối: `Rejected` + lý do; không sửa được; lập thay thế được.
+- [x] Lỗi tạm thời: backoff, dừng sau `MaxAttempts`, sinh cảnh báo.
+- [x] Ngày ký quá 1 ngày làm việc sau ngày lập thì bị chặn.
+- [x] Không có nút/endpoint Hủy ở chế độ HĐĐT; chế độ `None` vẫn hủy được như 2.9.
+- [x] Thay thế: chỉ cho hóa đơn gốc `Accepted`, mỗi gốc một lần.
+- [x] Điều chỉnh giảm không làm tổng âm; điều chỉnh tăng/giảm tham chiếu đúng gốc.
+- [x] Không gọi nhà cung cấp trong transaction phát hành: nhà cung cấp lỗi thì hóa đơn vẫn phát hành và nằm trong hàng đợi.
+- [x] Trang theo dõi + CSV trả 200; phân quyền như trang hóa đơn.
 
 ## 5. DoD
 

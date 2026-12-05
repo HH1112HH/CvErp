@@ -88,6 +88,11 @@ public class ItemEditViewModel
     [Display(Name = "Quản lý lô / hạn dùng")]
     public bool IsLotTracked { get; set; }
 
+    [Display(Name = "Nhà cung cấp mặc định")]
+    public int? DefaultSupplierId { get; set; }
+
+    public List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> SupplierOptions { get; set; } = new();
+
     public bool IsEdit => Id > 0;
 }
 

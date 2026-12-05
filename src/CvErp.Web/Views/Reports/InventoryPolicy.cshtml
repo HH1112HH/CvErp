@@ -25,10 +25,12 @@
     var rawMaterial = data.Types.FirstOrDefault(type => type.ItemType == ItemType.RawMaterial);
     var finishedGood = data.Types.FirstOrDefault(type => type.ItemType == ItemType.FinishedGood);
     bool IsFinishedGood(InventoryPolicyRow row) => row.ItemType == ItemType.FinishedGood;
+    var canPurchase = User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Manager) || User.IsInRole(AppRoles.Purchasing);
     string SegmentCss(string abc) => abc == "A" ? "text-bg-danger" : abc == "B" ? "text-bg-warning" : "text-bg-secondary";
     string StatusCss(string status) => status is "Cần đặt hàng" or "Cần sản xuất" or "Hết hàng"
         ? "text-bg-danger"
-        : status == "Theo dõi" ? "text-bg-warning" : status == "Đủ tồn" ? "text-bg-success" : "text-bg-secondary";
+        : status == "Theo dõi" ? "text-bg-warning" : status == "Đủ tồn" ? "text-bg-success"
+        : status == "Đang về hàng" ? "text-bg-info" : "text-bg-secondary";
 }
 <div class="page-header">
     <div>
@@ -252,6 +254,10 @@ else if (!data.CoverageComplete)
                             <td class="num">
                                 @UiText.Qty(row.OnHandQuantity)
                                 <div class="text-muted-sm">@UiText.Money(row.StockValue) đ</div>
+                                @if (row.OnOrderQuantity > 0)
+                                {
+                                    <div class="text-muted-sm text-info" title="Đơn mua đã duyệt chưa nhận; ROP so với tồn + hàng đang đặt">+ đang đặt @UiText.Qty(row.OnOrderQuantity)</div>
+                                }
                             </td>
                             <td class="num">@UiText.Qty(row.SafetyStock)</td>
                             <td class="num fw-semibold">@UiText.Qty(row.ReorderPoint)</td>
@@ -268,6 +274,13 @@ else if (!data.CoverageComplete)
                                 {
                                     <span class="badge text-bg-danger">@(IsFinishedGood(row) ? "Sản xuất" : "Đặt") @UiText.Qty(row.SuggestedOrderQty)</span>
                                     <div class="text-muted-sm">≈ @UiText.Money(row.SuggestedOrderValue) đ</div>
+                                    @if (!IsFinishedGood(row) && canPurchase)
+                                    {
+                                        <a class="btn btn-outline-primary btn-sm mt-1" asp-controller="PurchaseOrders" asp-action="Create"
+                                           asp-route-itemId="@row.ItemId" asp-route-quantity="@row.SuggestedOrderQty.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                            <i class="bi bi-truck me-1"></i>Tạo đơn mua
+                                        </a>
+                                    }
                                 }
                                 else
                                 {

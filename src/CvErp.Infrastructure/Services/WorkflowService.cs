@@ -27,14 +27,16 @@ public class WorkflowService
     private readonly AuditService _audit;
     private readonly InventoryCostingService _costing;
     private readonly ApprovalLimitPolicy _limits;
+    private readonly PurchaseReceiptPolicy _purchaseReceipts;
 
     public WorkflowService(AppDbContext db, AuditService audit, InventoryCostingService costing,
-        ApprovalLimitPolicy limits)
+        ApprovalLimitPolicy limits, PurchaseReceiptPolicy purchaseReceipts)
     {
         _db = db;
         _audit = audit;
         _costing = costing;
         _limits = limits;
+        _purchaseReceipts = purchaseReceipts;
     }
 
     public async Task SubmitStockDocumentAsync(int id, UserContext user)
@@ -88,6 +90,11 @@ public class WorkflowService
             }
 
             document.TotalAmount = document.Lines.Sum(x => x.Amount);
+        }
+        else
+        {
+            // Phiếu nhập từ đơn mua: khớp kho/NCC/vật tư/đơn giá và không vượt phần còn lại (D055).
+            await _purchaseReceipts.EnsureReceiptMatchesOrderAsync(document);
         }
 
         await _limits.EnsureWithinLimitAsync(user.Roles, document.TotalAmount, $"chứng từ {document.DocumentNo}");
@@ -303,7 +310,7 @@ public class WorkflowService
     /// Quy tắc maker ≠ checker: người phê duyệt không được là người trình duyệt,
     /// cũng không được là người tạo chứng từ (kể cả khi người khác bấm trình).
     /// </summary>
-    private static void EnsureDifferentApprover(string? createdById, string? submittedById,
+    internal static void EnsureDifferentApprover(string? createdById, string? submittedById,
         UserContext approver, string reference)
     {
         if (SameUser(submittedById, approver.UserId))

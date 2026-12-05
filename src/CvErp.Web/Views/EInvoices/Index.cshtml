@@ -1,0 +1,143 @@
+@model EInvoiceTrackingViewModel
+@{
+    ViewData["Title"] = "Gửi hóa đơn điện tử";
+    ViewData["Subtitle"] = "Hàng đợi gửi nhà cung cấp HĐĐT, trạng thái cấp mã CQT, lỗi và gửi lại.";
+    var canDispatch = User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Manager) || User.IsInRole(AppRoles.Sales);
+    var statuses = new (EInvoiceStatus Status, string Icon, string Tone)[]
+    {
+        (EInvoiceStatus.Queued, "bi-hourglass-split", "bg-soft-blue"),
+        (EInvoiceStatus.Sending, "bi-cloud-arrow-up", "bg-soft-blue"),
+        (EInvoiceStatus.Accepted, "bi-patch-check", "bg-soft-teal"),
+        (EInvoiceStatus.Rejected, "bi-x-octagon", "bg-soft-red"),
+        (EInvoiceStatus.Failed, "bi-exclamation-triangle", "bg-soft-amber")
+    };
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Gửi hóa đơn điện tử</h2>
+        <p class="page-subtitle">Nhà cung cấp: <strong>@Model.ProviderName</strong> · @Model.Invoices.TotalCount hóa đơn điện tử</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-outline-primary" asp-action="Export" asp-route-status="@Model.Status"><i class="bi bi-file-earmark-excel me-1"></i>Xuất CSV</a>
+        @if (canDispatch && Model.IsEnabled)
+        {
+            <form asp-action="Dispatch" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-primary"><i class="bi bi-cloud-arrow-up me-1"></i>Gửi các hóa đơn đến hạn</button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (!Model.IsEnabled)
+{
+    <div class="alert alert-info d-flex gap-2 align-items-start">
+        <i class="bi bi-info-circle-fill"></i>
+        <div>
+            Đang ở chế độ <strong>None</strong>: hóa đơn phát hành là bản in giấy mô phỏng (2.9), không gửi nhà cung cấp.
+            Đặt <code>EInvoice:Provider = Mock</code> để chạy luồng hóa đơn điện tử với nhà cung cấp giả lập
+            (chưa kết nối Misa/Viettel/VNPT thật).
+        </div>
+    </div>
+}
+else
+{
+    <div class="alert alert-light border d-flex gap-2 align-items-start small">
+        <i class="bi bi-shield-check"></i>
+        <div>
+            Phát hành chỉ xếp hàng; job nền gửi mỗi vài chục giây. Trước khi gửi lại luôn tra trạng thái theo mã giao dịch nên
+            timeout không sinh hóa đơn trùng. Lỗi tạm thời gửi lại sau 1 → 5 → 15 phút; quá số lần tối đa chuyển "Gửi lỗi" và báo chuông.
+            Đây là nhà cung cấp <strong>giả lập</strong>.
+        </div>
+    </div>
+}
+
+<div class="kpi-grid">
+    @foreach (var (status, icon, tone) in statuses)
+    {
+        <a class="kpi-card text-decoration-none text-reset @(Model.Status == status ? "border-primary" : "")" asp-action="Index" asp-route-status="@status"
+           aria-current="@(Model.Status == status ? "true" : null)">
+            <div class="kpi-icon @tone"><i class="bi @icon"></i></div>
+            <div>
+                <div class="kpi-label">@UiText.EInvoiceStatusLabel(status)</div>
+                <div class="kpi-value">@Model.Counts.GetValueOrDefault(status)</div>
+                <div class="kpi-note">Bấm để lọc</div>
+            </div>
+        </a>
+    }
+</div>
+
+<div class="table-wrap">
+    <div class="d-flex justify-content-between align-items-center px-3 pt-3">
+        <span class="text-muted-sm">@(Model.Status is null ? "Tất cả trạng thái" : "Lọc: " + UiText.EInvoiceStatusLabel(Model.Status.Value))</span>
+        @if (Model.Status is not null)
+        {
+            <a class="btn btn-sm btn-light" asp-action="Index">Xóa lọc</a>
+        }
+    </div>
+    <div class="table-responsive">
+        <table class="table-erp">
+            <thead>
+                <tr>
+                    <th>Số hóa đơn</th>
+                    <th>Ngày</th>
+                    <th>Loại</th>
+                    <th>Bên mua</th>
+                    <th class="text-end">Tổng thanh toán</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Lần gửi</th>
+                    <th>Mã CQT / lỗi gần nhất</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Invoices.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8">
+                            <div class="empty-state">
+                                <i class="bi bi-cloud-arrow-up"></i>
+                                <strong>Chưa có hóa đơn điện tử</strong>
+                                <p>Hóa đơn phát hành ở chế độ HĐĐT sẽ xuất hiện ở đây cùng trạng thái gửi.</p>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                @foreach (var invoice in Model.Invoices.Items)
+                {
+                    <tr>
+                        <td><a class="strong-code" asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.Id">@invoice.InvoiceNo</a></td>
+                        <td class="nowrap">@UiText.Date(invoice.InvoiceDate)</td>
+                        <td>
+                            @UiText.InvoiceKindLabel(invoice.Kind, invoice.AdjustmentDirection)
+                            @if (invoice.RelatedInvoice is not null)
+                            {
+                                <div class="text-muted-sm">cho @invoice.RelatedInvoice.InvoiceNo</div>
+                            }
+                        </td>
+                        <td>@invoice.BuyerName</td>
+                        <td class="num fw-semibold">@UiText.Money(invoice.TotalAmount)</td>
+                        <td>
+                            <span class="badge @UiText.EInvoiceStatusCss(invoice.EInvoiceStatus)">@UiText.EInvoiceStatusLabel(invoice.EInvoiceStatus)</span>
+                            @if (invoice.NextAttemptAt is not null && invoice.EInvoiceStatus is EInvoiceStatus.Queued or EInvoiceStatus.Sending)
+                            {
+                                <div class="text-muted-sm">gửi lại @UiText.DateTimeLocal(invoice.NextAttemptAt)</div>
+                            }
+                        </td>
+                        <td class="num">@invoice.SendAttempts</td>
+                        <td class="text-break" style="max-width:360px;">
+                            @if (invoice.TaxAuthorityCode is not null)
+                            {
+                                <span class="strong-code small">@invoice.TaxAuthorityCode</span>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(invoice.LastError))
+                            {
+                                <span class="text-muted-sm">@invoice.LastError</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pager" model="Model.Invoices" />
+</div>

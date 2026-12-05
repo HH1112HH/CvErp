@@ -1,0 +1,259 @@
+@model PurchaseOrderDetailsViewModel
+@{
+    var order = Model.Order;
+    ViewData["Title"] = $"Đơn mua {order.OrderNo}";
+    ViewData["Subtitle"] = $"{UiText.Date(order.OrderDate)} · {order.Supplier?.Name}";
+    var isAdmin = User.IsInRole(AppRoles.Administrator);
+    var canBuy = isAdmin || User.IsInRole(AppRoles.Manager) || User.IsInRole(AppRoles.Purchasing);
+    var canApproveRole = isAdmin || User.IsInRole(AppRoles.Manager);
+    var canReceiveRole = isAdmin || User.IsInRole(AppRoles.Warehouse);
+    var receivable = PurchaseReceiptPolicy.IsReceivable(order.Status);
+    var hasRemaining = Model.Lines.Any(x => x.RemainingQuantity > 0);
+    var canEdit = order.Status == PurchaseOrderStatus.Draft && canBuy;
+    var canSubmit = order.Status == PurchaseOrderStatus.Draft && canBuy;
+    var canApprove = order.Status == PurchaseOrderStatus.Submitted && canApproveRole;
+    var canReceive = receivable && hasRemaining && canReceiveRole;
+    var canClose = receivable && canBuy && !Model.HasPendingReceipts;
+    var canCancel = order.Status is PurchaseOrderStatus.Draft or PurchaseOrderStatus.Submitted or PurchaseOrderStatus.Approved
+                    && Model.ReceivedQuantity == 0 && !Model.HasPendingReceipts && canBuy;
+    string UserName(string? id) => id is not null && Model.UserNames.TryGetValue(id, out var name) ? name : "—";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Đơn mua <span class="strong-code">@order.OrderNo</span></h2>
+        <p class="page-subtitle">@order.Lines.Count dòng · đã nhận @UiText.Percent(Model.ReceivedPct) · đặt ngày @UiText.Date(order.OrderDate)</p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Danh sách</a>
+        @if (canEdit)
+        {
+            <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@order.Id"><i class="bi bi-pencil me-1"></i>Sửa</a>
+        }
+        @if (canReceive)
+        {
+            <a class="btn btn-primary" asp-action="Receive" asp-route-id="@order.Id"><i class="bi bi-box-arrow-in-down me-1"></i>Nhận hàng</a>
+        }
+    </div>
+</div>
+
+<div class="doc-hero">
+    <div>
+        <div class="doc-number">
+            @order.OrderNo
+            <span class="badge @UiText.PurchaseOrderStatusCss(order.Status) align-middle ms-1">@UiText.PurchaseOrderStatusLabel(order.Status)</span>
+        </div>
+        <div class="doc-meta">Ngày đặt @UiText.Date(order.OrderDate) · dự kiến nhận @UiText.Date(order.ExpectedDate) · lập bởi @UserName(order.CreatedById)</div>
+        <div class="mt-2 d-flex flex-wrap gap-2">
+            <span class="badge text-bg-light"><i class="bi bi-building me-1"></i>@order.Supplier?.Name</span>
+            <span class="badge text-bg-light"><i class="bi bi-buildings me-1"></i>@order.Warehouse?.Name</span>
+        </div>
+    </div>
+    <div class="text-end">
+        <div class="text-muted-sm">Giá trị đơn</div>
+        <div class="doc-amount">@UiText.Money(order.TotalAmount) <small class="fs-6 text-muted">đ</small></div>
+        @if (order.ApprovalAmount > 0)
+        {
+            <div class="text-muted-sm">Giá trị xét hạn mức @UiText.Money(order.ApprovalAmount) đ</div>
+        }
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Vật tư đặt mua và tiến độ nhận</span>
+                <span class="text-muted-sm">@UiText.Qty(Model.ReceivedQuantity) / @UiText.Qty(Model.OrderedQuantity) đã nhận</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead>
+                        <tr>
+                            <th>Vật tư</th>
+                            <th class="text-end">Đặt</th>
+                            <th class="text-end">Đơn giá</th>
+                            <th class="text-end">Thành tiền</th>
+                            <th class="text-end">Đã nhận</th>
+                            <th class="text-end">Chờ ghi sổ</th>
+                            <th class="text-end">Còn lại</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var progress in Model.Lines.OrderBy(x => x.Line.Item?.Code))
+                        {
+                            var line = progress.Line;
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@line.Item?.Name</div>
+                                    <div class="text-muted-sm">@line.Item?.Code · @line.Item?.Unit</div>
+                                </td>
+                                <td class="num">@UiText.Qty(line.Quantity)</td>
+                                <td class="num">@UiText.Money(line.UnitCost)</td>
+                                <td class="num fw-semibold">@UiText.Money(line.Amount)</td>
+                                <td class="num">@UiText.Qty(line.ReceivedQuantity)</td>
+                                <td class="num">@(progress.PendingQuantity > 0 ? UiText.Qty(progress.PendingQuantity) : "—")</td>
+                                <td class="num fw-semibold">@UiText.Qty(progress.RemainingQuantity)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(order.Note))
+            {
+                <div class="card-body border-top">
+                    <div class="text-muted-sm"><i class="bi bi-chat-left-text me-1"></i>@order.Note</div>
+                </div>
+            }
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Phiếu nhập kho theo đơn</span>
+                <span class="text-muted-sm">@Model.Receipts.Count phiếu</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table-erp">
+                    <thead>
+                        <tr>
+                            <th>Số phiếu</th>
+                            <th>Ngày</th>
+                            <th class="text-end">Giá trị</th>
+                            <th>Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Receipts.Count == 0)
+                        {
+                            <tr><td colspan="4"><div class="empty-state py-4"><i class="bi bi-box-arrow-in-down"></i><strong>Chưa nhận hàng</strong><p>Kho bấm "Nhận hàng" khi hàng về để lập phiếu nhập Nháp theo đơn.</p></div></td></tr>
+                        }
+                        @foreach (var receipt in Model.Receipts)
+                        {
+                            <tr>
+                                <td><a class="strong-code" asp-controller="StockDocuments" asp-action="Details" asp-route-id="@receipt.Id">@receipt.DocumentNo</a></td>
+                                <td class="nowrap">@UiText.Date(receipt.DocumentDate)</td>
+                                <td class="num">@UiText.Money(receipt.TotalAmount)</td>
+                                <td><span class="badge @UiText.StatusCss(receipt.Status)">@UiText.StatusLabel(receipt.Status)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card mb-3">
+            <div class="card-header">Xử lý đơn mua</div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    @if (canSubmit)
+                    {
+                        <form asp-action="Submit" asp-route-id="@order.Id" method="post" data-confirm="Trình duyệt đơn mua @order.OrderNo?">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-primary w-100"><i class="bi bi-send me-1"></i>Trình duyệt</button>
+                        </form>
+                    }
+                    @if (canApprove)
+                    {
+                        <form asp-action="Approve" asp-route-id="@order.Id" method="post" data-confirm="Phê duyệt đơn mua @order.OrderNo?">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-success w-100"><i class="bi bi-check2-circle me-1"></i>Phê duyệt</button>
+                        </form>
+                    }
+                    @if (canReceive)
+                    {
+                        <a class="btn btn-outline-primary w-100" asp-action="Receive" asp-route-id="@order.Id"><i class="bi bi-box-arrow-in-down me-1"></i>Nhận hàng (lập phiếu nhập)</a>
+                    }
+                    @if (canClose)
+                    {
+                        <form asp-action="Close" asp-route-id="@order.Id" method="post" data-confirm="Đóng đơn @order.OrderNo? Phần chưa nhận sẽ không còn là hàng đang đặt.">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-outline-dark w-100"><i class="bi bi-lock me-1"></i>Đóng đơn</button>
+                        </form>
+                    }
+                    @if (receivable && Model.HasPendingReceipts)
+                    {
+                        <div class="alert alert-info mb-0 small">Còn phiếu nhập chưa ghi sổ: ghi sổ hoặc hủy phiếu đó trước khi đóng/hủy đơn.</div>
+                    }
+                    @if (order.Status == PurchaseOrderStatus.Received)
+                    {
+                        <div class="alert alert-success mb-0 small"><i class="bi bi-check-circle-fill me-1"></i>Đã nhận đủ hàng theo đơn.</div>
+                    }
+                    @if (order.Status == PurchaseOrderStatus.Cancelled)
+                    {
+                        <div class="alert alert-danger mb-0 small">
+                            <strong>Đơn đã hủy.</strong>
+                            @if (!string.IsNullOrWhiteSpace(order.CancelReason))
+                            {
+                                <div>Lý do: @order.CancelReason</div>
+                            }
+                        </div>
+                    }
+                    @if (canCancel)
+                    {
+                        <button type="button" class="btn btn-light text-danger" data-bs-toggle="modal" data-bs-target="#cancelPoModal">
+                            <i class="bi bi-x-octagon me-1"></i>Hủy đơn mua
+                        </button>
+                    }
+                </div>
+                <div class="text-muted-sm mt-3">
+                    <i class="bi bi-shield-lock me-1"></i>Không nhận vượt số đặt (dung sai 0). Phiếu nhập từ đơn khóa kho, vật tư và đơn giá theo đơn,
+                    vẫn phải trình và duyệt; số đã nhận chỉ tăng khi phiếu được ghi sổ.
+                </div>
+            </div>
+        </div>
+        <div class="card mb-3">
+            <div class="card-header">Phê duyệt</div>
+            <div class="card-body">
+                <div class="detail-item mb-3">
+                    <label>Người lập</label>
+                    <div>@UserName(order.CreatedById)</div>
+                    <div class="text-muted-sm">@UiText.DateTimeLocal(order.CreatedAt)</div>
+                </div>
+                <div class="detail-item mb-3">
+                    <label>Người trình</label>
+                    <div>@UserName(order.SubmittedById)</div>
+                    <div class="text-muted-sm">@UiText.DateTimeLocal(order.SubmittedAt)</div>
+                </div>
+                <div class="detail-item mb-3">
+                    <label>Người duyệt</label>
+                    <div>@UserName(order.ApprovedById)</div>
+                    <div class="text-muted-sm">@UiText.DateTimeLocal(order.ApprovedAt)</div>
+                </div>
+                @if (order.ClosedAt is not null)
+                {
+                    <div class="detail-item">
+                        <label>Người đóng đơn</label>
+                        <div>@UserName(order.ClosedById)</div>
+                        <div class="text-muted-sm">@UiText.DateTimeLocal(order.ClosedAt)</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (canCancel)
+{
+    <div class="modal fade" id="cancelPoModal" tabindex="-1" aria-labelledby="cancelPoModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form asp-action="Cancel" asp-route-id="@order.Id" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="cancelPoModalLabel">Hủy đơn mua @order.OrderNo</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <label class="form-label" for="cancelReason">Lý do hủy</label>
+                        <textarea id="cancelReason" name="reason" class="form-control" rows="3" required maxlength="500"
+                                  placeholder="Nhà cung cấp hết hàng, đổi nhà cung cấp..."></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-danger">Hủy đơn mua</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}

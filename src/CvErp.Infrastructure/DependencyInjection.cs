@@ -1,5 +1,6 @@
 using CvErp.Infrastructure.Chat;
 using CvErp.Infrastructure.Data;
+using CvErp.Infrastructure.EInvoice;
 using CvErp.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -54,6 +55,17 @@ public static class DependencyInjection
         services.AddScoped<ReceiptExcelImportService>();
         services.AddScoped<InventoryCostingService>();
         services.AddScoped<ApprovalLimitPolicy>();
+        services.AddScoped<PurchaseReceiptPolicy>();
+        services.AddScoped<PurchaseOrderService>();
+        services.AddScoped<StocktakeFreezePolicy>();
+        services.AddScoped<StocktakeService>();
+
+        // Hóa đơn điện tử 4.2 (D056): options là một thể hiện singleton (test bật/tắt Mock khi chạy);
+        // nhà cung cấp giả lập giữ trạng thái trong bộ nhớ nên cũng singleton.
+        services.AddSingleton(configuration.GetSection(EInvoiceOptions.SectionName).Get<EInvoiceOptions>() ?? new EInvoiceOptions());
+        services.AddSingleton<MockEInvoiceProvider>();
+        services.AddScoped<EInvoiceService>();
+        services.AddScoped<InvoiceCorrectionService>();
         services.AddScoped<InventoryQueryService>();
         services.AddScoped<LotService>();
         services.AddScoped<CompanyProfileService>();

@@ -82,6 +82,12 @@
                 <a class="@NavClass("StockDocuments")" asp-controller="StockDocuments" asp-action="Index">
                     <i class="bi bi-receipt-cutoff"></i><span>Chứng từ kho</span>
                 </a>
+                <a class="@NavClass("PurchaseOrders")" asp-controller="PurchaseOrders" asp-action="Index">
+                    <i class="bi bi-truck"></i><span>Đơn mua hàng</span>
+                </a>
+                <a class="@NavClass("Stocktakes")" asp-controller="Stocktakes" asp-action="Index">
+                    <i class="bi bi-clipboard-check"></i><span>Kiểm kê kho</span>
+                </a>
                 <a class="@NavClass("Stock")" asp-controller="Stock" asp-action="Index">
                     <i class="bi bi-boxes"></i><span>Tồn kho &amp; thẻ kho</span>
                 </a>
@@ -101,6 +107,9 @@
                     </a>
                     <a class="@NavClass("Invoices")" asp-controller="Invoices" asp-action="Index">
                         <i class="bi bi-receipt-cutoff"></i><span>Hóa đơn</span>
+                    </a>
+                    <a class="@NavClass("EInvoices")" asp-controller="EInvoices" asp-action="Index">
+                        <i class="bi bi-cloud-arrow-up"></i><span>Gửi HĐĐT</span>
                     </a>
                 </div>
             }

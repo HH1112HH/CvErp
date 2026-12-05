@@ -298,7 +298,8 @@ public class DocumentPrintService
         var model = CreateBase(template, content, company, invoice.InvoiceNo, invoice.InvoiceDate,
             label, InvoiceStatusText(invoice.Status), false, invoice.Status == InvoiceStatus.Cancelled, baseUrl);
         model.DocumentId = invoice.Id;
-        model.NumberText = invoice.InvoiceNumber.ToString("D7");
+        // HĐĐT (TT 78) tối đa 8 chữ số; in giấy mô phỏng giữ 7 chữ số.
+        model.NumberText = invoice.InvoiceNumber.ToString(invoice.EInvoiceStatus == EInvoiceStatus.NotApplicable ? "D7" : "D8");
         model.Header.FormNumber = invoice.FormNumber;
         model.Header.Symbol = invoice.Symbol;
 

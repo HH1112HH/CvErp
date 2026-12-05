@@ -101,7 +101,7 @@ public sealed class ChatTests : IntegrationTestBase
     [Fact]
     public void Catalog_RestrictsCostAndRevenueViewsByRole()
     {
-        Assert.Equal(15, ManagerViews.Count);
+        Assert.Equal(17, ManagerViews.Count);
         Assert.Contains("vw_MachineOeeMonthly", ProductionViews);
         Assert.DoesNotContain("vw_ProductionCost", ProductionViews);
         Assert.DoesNotContain("vw_SalesRevenue", ProductionViews);

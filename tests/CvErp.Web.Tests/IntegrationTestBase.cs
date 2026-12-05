@@ -273,6 +273,45 @@ public abstract class IntegrationTestBase
         return issue;
     }
 
+    /// <summary>
+    /// NVL có nhu cầu đều 1.000 kg/tháng trong 24 tháng trọn, còn tồn 500 kg (dưới ROP ≈ 985) và chưa có
+    /// hàng đang đặt. Seed demo không còn mã "cần đặt" sau khi có đơn mua đang về (D055), nên test cần
+    /// cảnh báo/đề xuất ROP phải tự tạo dữ liệu này.
+    /// </summary>
+    protected async Task<(Item Item, Warehouse Warehouse)> CreateItemBelowReorderPointAsync()
+    {
+        var item = await CreateItemAsync(standardCost: 100m);
+        var warehouse = await CreateWarehouseAsync();
+        using var scope = CreateScope();
+        var db = Db(scope);
+        var from = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-24);
+        db.InventoryTransactions.Add(DemandLedgerEntry(item.Id, warehouse.Id, from, InventoryTransactionType.Opening, 24_500m));
+        for (var month = 0; month < 24; month++)
+        {
+            db.InventoryTransactions.Add(DemandLedgerEntry(item.Id, warehouse.Id, from.AddMonths(month).AddDays(14),
+                InventoryTransactionType.ProductionIssue, -1_000m));
+        }
+
+        await db.SaveChangesAsync();
+        return (item, warehouse);
+    }
+
+    private static InventoryTransaction DemandLedgerEntry(int itemId, int warehouseId, DateOnly date,
+        InventoryTransactionType type, decimal quantity) => new()
+    {
+        TransactionDate = date,
+        ItemId = itemId,
+        WarehouseId = warehouseId,
+        Type = type,
+        Quantity = quantity,
+        UnitCost = 100m,
+        Amount = quantity * 100m,
+        ReferenceType = type == InventoryTransactionType.Opening ? ReferenceType.Opening : ReferenceType.ProductionOrder,
+        ReferenceNo = "TEST-DEMAND",
+        CreatedById = TestUser.UserId,
+        CreatedAt = DateTime.UtcNow
+    };
+
     protected async Task<decimal> GetStockAsync(int itemId, int warehouseId)
     {
         using var scope = CreateScope();

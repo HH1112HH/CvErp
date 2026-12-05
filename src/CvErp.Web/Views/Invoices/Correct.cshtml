@@ -1,0 +1,114 @@
+@model InvoiceCorrectionViewModel
+@{
+    var title = Model.IsReplacement ? "Lập hóa đơn thay thế" : "Lập hóa đơn điều chỉnh";
+    ViewData["Title"] = title;
+    ViewData["Subtitle"] = $"Cho hóa đơn {Model.OriginalNo} · {Model.BuyerName}";
+    var action = Model.IsReplacement ? "Replace" : "Adjust";
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">@title <span class="strong-code">@Model.OriginalNo</span></h2>
+        <p class="page-subtitle">
+            Hóa đơn gốc ngày @UiText.Date(Model.OriginalDate) · mã CQT <span class="strong-code">@Model.OriginalTaxAuthorityCode</span>
+            · tiền hàng @UiText.Money(Model.OriginalSubtotal) đ
+            @if (Model.AdjustedSubtotal != Model.OriginalSubtotal)
+            {
+                <span>(sau các điều chỉnh: @UiText.Money(Model.AdjustedSubtotal) đ)</span>
+            }
+        </p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-action="Details" asp-route-id="@Model.OriginalId"><i class="bi bi-arrow-left me-1"></i>Hóa đơn gốc</a>
+    </div>
+</div>
+
+<form method="post" asp-action="@action" autocomplete="off">
+    <input type="hidden" asp-for="OriginalId" />
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small validation-summary" role="alert"></div>
+    <div class="form-section">
+        <div class="form-section-title"><i class="bi bi-receipt"></i>Thông tin hóa đơn mới</div>
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label asp-for="InvoiceDate" class="form-label required"></label>
+                <input asp-for="InvoiceDate" type="date" class="form-control" />
+                <span asp-validation-for="InvoiceDate" class="text-danger small"></span>
+            </div>
+            @if (!Model.IsReplacement)
+            {
+                <div class="col-md-3">
+                    <label asp-for="Direction" class="form-label required"></label>
+                    <select asp-for="Direction" class="form-select">
+                        <option value="@InvoiceAdjustmentDirection.Decrease">Điều chỉnh giảm</option>
+                        <option value="@InvoiceAdjustmentDirection.Increase">Điều chỉnh tăng</option>
+                    </select>
+                </div>
+            }
+            <div class="@(Model.IsReplacement ? "col-md-9" : "col-md-6")">
+                <label asp-for="Reason" class="form-label required"></label>
+                <input asp-for="Reason" class="form-control" maxlength="300"
+                       placeholder="@(Model.IsReplacement ? "Sai tên/MST người mua, sai số lượng..." : "Giảm giá do hàng lỗi, chiết khấu sau bán...")" />
+                <span asp-validation-for="Reason" class="text-danger small"></span>
+            </div>
+        </div>
+        <div class="text-muted-sm mt-3">
+            <i class="bi bi-info-circle me-1"></i>
+            @if (Model.IsReplacement)
+            {
+                <span>Hóa đơn thay thế lập lại toàn bộ nội dung: người mua lấy theo danh mục khách hàng hiện tại, hàng hóa theo bảng dưới. Mỗi hóa đơn chỉ bị thay thế một lần; hóa đơn gốc giữ lại để đối chiếu và không còn tính doanh thu.</span>
+            }
+            else
+            {
+                <span>Hóa đơn điều chỉnh chỉ ghi <strong>phần chênh lệch</strong> (để 0 ở dòng không đổi). Điều chỉnh giá: nhập số lượng của dòng và đơn giá chênh lệch. Tổng sau điều chỉnh không được âm. Không tạo chứng từ kho.</span>
+            }
+            Thuế suất giữ theo hóa đơn gốc (@UiText.Qty(Model.TaxRate)%).
+        </div>
+    </div>
+
+    <div class="table-wrap mb-3">
+        <div class="table-responsive">
+            <table class="table-erp">
+                <thead>
+                    <tr>
+                        <th>Hàng hóa</th>
+                        <th class="text-end">SL gốc</th>
+                        <th class="text-end">Đơn giá gốc</th>
+                        <th class="text-end" style="min-width:150px;">@(Model.IsReplacement ? "Số lượng" : "SL chênh lệch")</th>
+                        <th class="text-end" style="min-width:170px;">@(Model.IsReplacement ? "Đơn giá" : "Đơn giá chênh lệch")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < Model.Lines.Count; i++)
+                    {
+                        var line = Model.Lines[i];
+                        <tr>
+                            <td>
+                                <input type="hidden" name="Lines[@i].OriginalLineId" value="@line.OriginalLineId" />
+                                <div class="fw-semibold">@line.ItemName</div>
+                                <div class="text-muted-sm">@line.ItemCode · @line.Unit</div>
+                            </td>
+                            <td class="num">@UiText.Qty(line.OriginalQuantity)</td>
+                            <td class="num">@UiText.Money(line.OriginalUnitPrice)</td>
+                            <td>
+                                <input type="number" step="0.0001" min="0" name="Lines[@i].Quantity" class="form-control form-control-sm text-end"
+                                       value="@line.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="Số lượng @line.ItemCode" />
+                            </td>
+                            <td>
+                                <input type="number" step="0.01" min="0" name="Lines[@i].UnitPrice" class="form-control form-control-sm text-end"
+                                       value="@line.UnitPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="Đơn giá @line.ItemCode" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>@title và xếp hàng gửi</button>
+        <a class="btn btn-light" asp-action="Details" asp-route-id="@Model.OriginalId">Hủy</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

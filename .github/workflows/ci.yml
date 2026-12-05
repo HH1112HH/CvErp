@@ -116,7 +116,9 @@ jobs:
             'vw_ForecastMonthly',
             'vw_InventoryAbcXyz',
             'vw_QualityLotSpc',
-            'vw_MachineOeeMonthly'
+            'vw_MachineOeeMonthly',
+            'vw_PurchaseOrderStatus',
+            'vw_StocktakeSummary'
           )
           foreach ($view in $views) {
             $count = sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.$view;"
@@ -187,6 +189,32 @@ jobs:
           if (-not $oeeInvalid -or [int]$oeeInvalid -ne 0) { throw "OEE view has $oeeInvalid inconsistent rows." }
           if (-not $oeeTotal -or [int]$oeeTotal -lt 60 -or [int]$oeeTotal -gt 95) { throw "Seed OEE $oeeTotal% is outside the plausible 60-95% range." }
           Write-Host "OEE: 3 seed machines, 0 inconsistent rows, overall OEE $oeeTotal%."
+
+          # 3.6 đơn mua (D053/D055): không dòng nào nhận vượt số đặt, % nhận trong [0, 100], và hàng
+          # đang đặt của view ABC-XYZ khớp phần chưa nhận của đơn Approved/PartiallyReceived.
+          $poInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_PurchaseOrderStatus WHERE ReceivedQuantity > OrderedQuantity OR ReceivedPct NOT BETWEEN 0 AND 100 OR OpenQuantity < 0;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $onOrderMismatch = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT ABS(ISNULL((SELECT SUM(OnOrderQuantity) FROM dbo.vw_InventoryAbcXyz), 0) - ISNULL((SELECT SUM(l.Quantity - l.ReceivedQuantity) FROM dbo.PurchaseOrderLines l JOIN dbo.PurchaseOrders po ON po.Id = l.PurchaseOrderId JOIN dbo.Items i ON i.Id = l.ItemId WHERE po.Status IN (2, 3) AND i.IsActive = 1), 0));") |
+            Where-Object { $_ -match '^\s*\d+(\.\d+)?\s*$' } | Select-Object -Last 1
+          if (-not $poInvalid -or [int]$poInvalid -ne 0) { throw "Purchase order view has $poInvalid inconsistent rows." }
+          if ($null -eq $onOrderMismatch -or [decimal]$onOrderMismatch -ne 0) { throw "ABC-XYZ on-order quantity differs from open purchase order lines by $onOrderMismatch." }
+          Write-Host "Purchase orders: 0 inconsistent rows, on-order matches open PO lines."
+
+          # 3.7 kiểm kê (D054): mỗi phiếu đã ghi sổ có đúng một bút toán điều chỉnh cho mỗi dòng lệch
+          # (số lượng và lô khớp), và tổng giá trị chênh lệch của view khớp sổ cái ReferenceType = Adjustment.
+          $stocktakeMismatch = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.StocktakeLines l JOIN dbo.Stocktakes s ON s.Id = l.StocktakeId WHERE s.Status = 3 AND l.Difference <> 0 AND (SELECT COUNT(*) FROM dbo.InventoryTransactions t WHERE t.ReferenceType = 5 AND t.ReferenceId = s.Id AND t.ItemId = l.ItemId AND ISNULL(t.LotId, -1) = ISNULL(l.LotId, -1) AND t.Quantity = l.Difference) <> 1;") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          $stocktakeValueGap = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT CAST(ABS(ISNULL((SELECT SUM(NetValue) FROM dbo.vw_StocktakeSummary), 0) - ISNULL((SELECT SUM(t.Amount) FROM dbo.InventoryTransactions t JOIN dbo.Stocktakes s ON s.Id = t.ReferenceId WHERE t.ReferenceType = 5 AND s.Status = 3), 0)) AS int);") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $stocktakeMismatch -or [int]$stocktakeMismatch -ne 0) { throw "Stocktake has $stocktakeMismatch difference lines without exactly one matching adjustment." }
+          if (-not $stocktakeValueGap -or [int]$stocktakeValueGap -gt 1) { throw "Stocktake summary value differs from adjustment ledger by $stocktakeValueGap." }
+          Write-Host "Stocktakes: every posted difference line has one adjustment; summary value matches ledger."
+
+          # 4.2 HĐĐT (D056): hóa đơn đã cấp mã phải có mã CQT; điều chỉnh/thay thế chỉ trỏ tới hóa đơn đã cấp mã.
+          $einvoiceInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT (SELECT COUNT(*) FROM dbo.Invoices WHERE EInvoiceStatus = 3 AND TaxAuthorityCode IS NULL) + (SELECT COUNT(*) FROM dbo.Invoices c JOIN dbo.Invoices o ON o.Id = c.RelatedInvoiceId WHERE c.Kind IN (1, 2) AND o.EInvoiceStatus <> 3) + (SELECT COUNT(*) FROM dbo.Invoices WHERE EInvoiceStatus <> 0 AND TransactionId IS NULL);") |
+            Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
+          if (-not $einvoiceInvalid -or [int]$einvoiceInvalid -ne 0) { throw "E-invoice data has $einvoiceInvalid inconsistent rows." }
+          Write-Host "E-invoices: accepted rows have tax codes, corrections reference accepted originals."
 
           # vw_InventoryOnHand phải cảnh báo theo TỔNG tồn toàn hệ thống
           # (giống dashboard, báo cáo LowStock và job thông báo), không theo từng kho.

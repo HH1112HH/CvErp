@@ -28,6 +28,9 @@ public sealed class CvErpAppFactory : WebApplicationFactory<Program>
         // tránh thông báo xuất hiện lệch thời điểm giữa các test.
         Environment.SetEnvironmentVariable("LowStockAlerts__Enabled", "false");
 
+        // HĐĐT 4.2: test gọi EInvoiceService.DispatchDueAsync trực tiếp, không để job nền gửi chen giữa.
+        Environment.SetEnvironmentVariable("EInvoice__DispatchIntervalSeconds", "0");
+
         // Tệp đính kèm của test ghi vào thư mục tạm, không làm bẩn repo.
         Environment.SetEnvironmentVariable("Attachments__RootPath",
             Path.Combine(Path.GetTempPath(), "cverp-attachments-test"));

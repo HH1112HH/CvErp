@@ -606,6 +606,7 @@ public sealed class InventoryPolicyTests : IntegrationTestBase
     public async Task InventoryPolicyReport_RendersMatrixAndExportsCsv()
     {
         await EnsureReportingViewsAsync();
+        var (belowRop, _) = await CreateItemBelowReorderPointAsync();
         using var client = await CreateLoggedInClientAsync("manager", "Manager@123");
 
         var page = await client.GetAsync("/Reports/InventoryPolicy");
@@ -631,6 +632,8 @@ public sealed class InventoryPolicyTests : IntegrationTestBase
         Assert.Contains("ABC", content);
         Assert.Contains("EOQ", content);
         Assert.Contains("COT-VN", content);
+        Assert.Contains("Hàng đang đặt", content);
+        Assert.Contains(belowRop.Code, content);
         Assert.Contains("Cần đặt hàng", content);
     }
 

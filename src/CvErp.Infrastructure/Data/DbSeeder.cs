@@ -61,6 +61,7 @@ public partial class DbSeeder
             await SeedHistoricalBackfillAsync();
             await SeedSalesAsync();
             await SeedMachineOeeAsync();
+            await SeedPurchaseOrdersAsync();
             return;
         }
 
@@ -73,6 +74,7 @@ public partial class DbSeeder
         await PersistSequencesAsync();
         await SeedSalesAsync();
         await SeedMachineOeeAsync();
+        await SeedPurchaseOrdersAsync();
         await SeedAuditLogsAsync();
     }
 

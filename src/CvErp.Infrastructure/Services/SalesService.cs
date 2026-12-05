@@ -4,6 +4,7 @@ using CvErp.Domain.Entities;
 using CvErp.Domain.Enums;
 using CvErp.Infrastructure.Common;
 using CvErp.Infrastructure.Data;
+using CvErp.Infrastructure.EInvoice;
 using Microsoft.EntityFrameworkCore;
 
 namespace CvErp.Infrastructure.Services;
@@ -29,10 +30,12 @@ public class SalesService
     private readonly AuditService _audit;
     private readonly CompanyProfileService _company;
     private readonly DocumentTemplateService _templates;
+    private readonly EInvoiceService _einvoice;
 
     public SalesService(AppDbContext db, NumberSequenceService numbers, LotService lots,
-        AuditService audit, CompanyProfileService company, DocumentTemplateService templates)
+        AuditService audit, CompanyProfileService company, DocumentTemplateService templates, EInvoiceService einvoice)
     {
+        _einvoice = einvoice;
         _db = db;
         _numbers = numbers;
         _lots = lots;
@@ -213,7 +216,7 @@ public class SalesService
     /// (tính cả hóa đơn đã hủy vì số của chúng vẫn giữ). Chạy trong transaction
     /// Serializable của <see cref="IssueInvoiceAsync"/> nên đọc MAX ổn định.
     /// </summary>
-    private async Task EnsureInvoiceDateInSequenceAsync(string series, DateOnly invoiceDate)
+    internal async Task EnsureInvoiceDateInSequenceAsync(string series, DateOnly invoiceDate)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
         if (invoiceDate > today)
@@ -264,7 +267,7 @@ public class SalesService
             throw new BusinessRuleException("Chỉ đơn đã xác nhận mới được tạo phiếu xuất bán.");
         }
 
-        if (order.Invoices.Any(x => x.Status == InvoiceStatus.Issued))
+        if (order.Invoices.Any(x => x.Status == InvoiceStatus.Issued && x.EInvoiceStatus != EInvoiceStatus.Rejected))
         {
             throw new BusinessRuleException("Đơn đã phát hành hóa đơn, không thể tạo lại phiếu xuất.");
         }
@@ -307,7 +310,7 @@ public class SalesService
             throw new BusinessRuleException("Đơn đã phát hành hóa đơn hoặc đã hủy, không thể hủy.");
         }
 
-        if (order.Invoices.Any(x => x.Status == InvoiceStatus.Issued))
+        if (order.Invoices.Any(x => x.Status == InvoiceStatus.Issued && x.EInvoiceStatus != EInvoiceStatus.Rejected))
         {
             throw new BusinessRuleException("Đơn đã có hóa đơn hiệu lực, hãy hủy hóa đơn trước khi hủy đơn.");
         }
@@ -374,6 +377,8 @@ public class SalesService
         var content = DocumentTemplateJson.Read(template);
         var formNumber = content.Header.FormNumber
                          ?? (type == InvoiceType.Vat ? "01GTKT0/001" : "02GTTT0/001");
+        var electronic = _einvoice.IsEnabled;
+        IEInvoiceProvider? provider = electronic ? _einvoice.GetProvider() : null;
 
         var invoiceDate = input.InvoiceDate == default ? DateOnly.FromDateTime(DateTime.Today) : input.InvoiceDate;
         if (invoiceDate < order.OrderDate)
@@ -381,11 +386,24 @@ public class SalesService
             throw new BusinessRuleException("Ngày hóa đơn không được trước ngày đơn bán.");
         }
 
+        if (electronic && DateOnly.FromDateTime(DateTime.Today) > EInvoiceService.SigningDeadline(invoiceDate))
+        {
+            throw new BusinessRuleException(
+                $"Hóa đơn điện tử ngày {invoiceDate:dd/MM/yyyy} đã quá hạn ký số (chậm nhất {EInvoiceService.SigningDeadline(invoiceDate):dd/MM/yyyy}, " +
+                "01 ngày làm việc — NĐ 70/2025). Chọn ngày hóa đơn hợp lệ.");
+        }
+
         // Ký hiệu mang năm của ngày hóa đơn (AA/26E → AA/27E): bộ đếm số bắt đầu lại mỗi năm,
         // còn unique index là (Series, InvoiceNumber) — D046.
         var symbol = string.IsNullOrWhiteSpace(content.Header.Symbol)
             ? (type == InvoiceType.Vat ? "AA/26E" : "BA/26E")
             : content.Header.Symbol!;
+        if (electronic)
+        {
+            // HĐĐT (4.2): mẫu số 1 ký tự + ký hiệu 6 ký tự TT 78, không dùng mẫu in giấy mô phỏng TT 39.
+            (formNumber, symbol) = _einvoice.SymbolFor(type);
+        }
+
         var series = InvoiceSeries.ForDate(symbol, invoiceDate);
 
         // Cấp số TRƯỚC mọi lần đọc bảng Invoices: khóa dòng NumberSequences tuần tự hóa các phiên
@@ -394,7 +412,8 @@ public class SalesService
         // rollback nên số vừa cấp không bị mất.
         var number = await _numbers.NextNumberAsync($"INV-{series}", invoiceDate);
 
-        if (await _db.Invoices.AnyAsync(x => x.SalesOrderId == salesOrderId && x.Status == InvoiceStatus.Issued))
+        if (await _db.Invoices.AnyAsync(x => x.SalesOrderId == salesOrderId && x.Status == InvoiceStatus.Issued
+                                             && x.Kind == InvoiceKind.Original && x.EInvoiceStatus != EInvoiceStatus.Rejected))
         {
             throw new BusinessRuleException("Đơn bán đã được phát hành hóa đơn hiệu lực.");
         }
@@ -405,7 +424,8 @@ public class SalesService
                       ?? await _company.GetCurrentAsync()
                       ?? throw new BusinessRuleException(
                           "Chưa cấu hình hồ sơ công ty. Vào Hệ thống → Hồ sơ công ty trước khi phát hành hóa đơn.");
-        var invoiceNo = $"{series}-{number:D7}";
+        // TT 78: số hóa đơn tối đa 8 chữ số; in giấy mô phỏng giữ 7 chữ số như dữ liệu lịch sử.
+        var invoiceNo = electronic ? $"{series}-{number:D8}" : $"{series}-{number:D7}";
         var subtotal = order.Lines.Sum(x => x.Amount);
         var taxRate = type == InvoiceType.Vat ? order.TaxRate : 0m;
         var taxAmount = decimal.Round(subtotal * taxRate / 100m, 0, MidpointRounding.AwayFromZero);
@@ -426,7 +446,14 @@ public class SalesService
             Status = InvoiceStatus.Issued,
             InvoiceDate = invoiceDate,
             SalesOrderId = order.Id,
-            ReplacesInvoiceId = previous?.Status == InvoiceStatus.Cancelled ? previous.Id : null,
+            ReplacesInvoiceId = previous is not null
+                                && (previous.Status == InvoiceStatus.Cancelled || previous.EInvoiceStatus == EInvoiceStatus.Rejected)
+                ? previous.Id
+                : null,
+            Kind = InvoiceKind.Original,
+            EInvoiceStatus = electronic ? EInvoiceStatus.Queued : EInvoiceStatus.NotApplicable,
+            TransactionId = electronic ? Guid.NewGuid() : null,
+            ProviderName = provider?.Name,
             CustomerId = order.CustomerId,
             SellerName = profile.Name,
             SellerTaxCode = profile.TaxCode,
@@ -477,7 +504,8 @@ public class SalesService
         {
             await _db.SaveChangesAsync();
             await _audit.LogAsync(user, "ISSUE", nameof(Invoice), invoice.Id.ToString(),
-                $"Phát hành hóa đơn {invoice.InvoiceNo} cho đơn {order.OrderNo} · {invoice.TotalAmount:N0} đ");
+                $"Phát hành hóa đơn {invoice.InvoiceNo} cho đơn {order.OrderNo} · {invoice.TotalAmount:N0} đ" +
+                (electronic ? $" · xếp hàng gửi HĐĐT ({provider!.Name})" : string.Empty));
             await transaction.CommitAsync();
         }
         catch (DbUpdateConcurrencyException)
@@ -507,6 +535,14 @@ public class SalesService
         if (invoice.Status == InvoiceStatus.Cancelled)
         {
             throw new BusinessRuleException("Hóa đơn đã được hủy trước đó.");
+        }
+
+        if (invoice.EInvoiceStatus != EInvoiceStatus.NotApplicable)
+        {
+            // NĐ 70/2025 bỏ hủy hóa đơn điện tử có sai sót: chỉ còn điều chỉnh hoặc thay thế.
+            throw new BusinessRuleException(
+                $"Hóa đơn điện tử {invoice.InvoiceNo} không được hủy (NĐ 70/2025). Dùng hóa đơn điều chỉnh hoặc thay thế; " +
+                "hóa đơn bị cơ quan thuế từ chối thì lập hóa đơn mới cho đơn bán.");
         }
 
         invoice.Status = InvoiceStatus.Cancelled;
