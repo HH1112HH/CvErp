@@ -355,9 +355,7 @@ public abstract class IntegrationTestBase
 
             var scriptPath = FindRepositoryFile(Path.Combine("database", "views", "00_create_views.sql"));
             var sql = await File.ReadAllTextAsync(scriptPath);
-            var batches = Regex.Split(sql, @"(?im)^\s*GO\s*$")
-                .Select(batch => Regex.Replace(batch, @"(?im)^\s*USE\s+[\[\]\w]+\s*;?\s*$", string.Empty))
-                .Where(batch => !string.IsNullOrWhiteSpace(batch));
+            var batches = ReportingViewsInstaller.SplitBatches(sql);
 
             await using var connection = new SqlConnection(CvErpAppFactory.ConnectionString);
             await connection.OpenAsync();

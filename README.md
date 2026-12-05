@@ -850,6 +850,22 @@ dotnet ef database update --project src/CvErp.Infrastructure --startup-project s
 powershell -ExecutionPolicy Bypass -File tools/Generate-PwaIcons.ps1
 ```
 
+### Chạy bằng Docker Compose (4.3, tùy chọn)
+
+Không cần cài .NET SDK, SQL Server hay sqlcmd trên máy — chỉ cần Docker (Linux container). Gồm 2 container: `db` (SQL Server 2022 **Express**, miễn phí) và `web` (ảnh build từ `Dockerfile`, chạy user không phải root). Container SQL cần khoảng **2 GB RAM**.
+
+```powershell
+Copy-Item .env.example .env      # rồi đặt MSSQL_SA_PASSWORD mạnh trong .env (file đã gitignore)
+docker compose up --build -d
+# Web: http://localhost:5090 · Swagger: http://localhost:5090/swagger · đăng nhập bằng tài khoản demo bên dưới
+docker compose down               # dừng; thêm -v để xóa cả dữ liệu
+```
+
+- Khi khởi động, `web` tự chạy migration + seed (`Database__MigrateOnStartup`) và tự áp script 17 view báo cáo (`Database__ReportingViewsScript`, không cần sqlcmd).
+- Dữ liệu SQL, khóa Data Protection (cookie/token API không mất khi khởi động lại) và tệp đính kèm nằm trên 3 volume `cverp-sql`, `cverp-keys`, `cverp-attachments`.
+- `EINVOICE_PROVIDER=Mock` trong `.env` để bật hóa đơn điện tử giả lập. Mô hình dự báo Python (`analytics/forecast.py`) không đóng gói trong ảnh — chạy từ máy host trỏ vào SQL của container nếu cần.
+- Chạy local như cũ (`toolsun-demo.ps1`, SQL Server Express Windows) không thay đổi.
+
 ## Tài khoản demo
 
 | Vai trò | Tên đăng nhập | Mật khẩu | Phạm vi chính |
@@ -884,7 +900,7 @@ Seeder tạo dữ liệu tương đối so với ngày chạy, theo kịch bản
 
 ## API nội bộ phục vụ giao diện
 
-Các endpoint JSON yêu cầu phiên đăng nhập:
+Các endpoint JSON dưới đây phục vụ JavaScript của trang web và yêu cầu phiên đăng nhập (cookie). API cho tích hợp/di động là **REST API v1** (`/api/v1`, bearer token, Swagger) — xem mục 4.1 ở phần tính năng:
 
 | Endpoint | Mục đích |
 |---|---|
@@ -897,7 +913,7 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-269 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+272 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
@@ -1025,7 +1041,7 @@ src/CvErp.Web/
 - **Kỳ ghi sổ:** chỉ trình duyệt/ghi sổ chứng từ kho và cấp phát có ngày trong tháng hiện tại hoặc tháng trước, không ở tương lai (`PostingPeriodPolicy`). Chứng từ xuất lùi ngày phải đủ tồn tại mọi ngày từ ngày chứng từ đến nay (cả theo lô), nên tồn lịch sử không âm. Đây là khóa sổ theo lịch: chưa có màn hình để kế toán chủ động khóa/mở kỳ, và giá vốn của chứng từ lùi ngày vẫn lấy bình quân tại lúc ghi sổ. Đơn bán có ngày ngoài kỳ mở bị chặn ngay khi xác nhận. Database demo để quá 1–2 tháng thì các chứng từ mẫu đang chờ ghi sổ sẽ rơi vào kỳ đã khóa — chạy `tools\reset-db.ps1` trước khi demo. "Hôm nay" lấy theo giờ máy chủ (`DateTime.Today`); triển khai trên máy chủ UTC cần đổi sang múi giờ Việt Nam.
 - **Trợ lý hỏi dữ liệu:** mới là khung. Chế độ offline chỉ trả lời 10 câu mẫu theo từ khóa; chưa có provider LLM (chưa có API key), chưa có RAG trên tài liệu và hội thoại nhiều lượt. Quyền xem chia theo view, chưa lọc theo dòng (kho/chi nhánh). Truy vấn nặng chỉ bị giới hạn bằng timeout, giới hạn đồng thời và rate limit, chưa ước lượng chi phí trước khi chạy. Khi chưa cấu hình login chỉ đọc, câu hỏi mẫu chạy bằng kết nối chính, nhưng vẫn qua cổng kiểm tra và rollback.
 - **Mua hàng & kiểm kê:** chưa có thanh toán/công nợ nhà cung cấp, hóa đơn mua vào, MOQ/đơn vị đóng gói hay nhiều đơn vị tính; một đơn mua giao về một kho. Kiểm kê chưa quản lý serial, chưa chia khu vực/người đếm và chưa có đếm mù (người đếm vẫn thấy tồn sổ); view 16–17 chưa đưa vào mô hình PBIP.
-- Kiểm thử tự động phủ 269 kịch bản C# + 10 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
+- Kiểm thử tự động phủ 272 kịch bản C# + 10 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

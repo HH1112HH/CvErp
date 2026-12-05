@@ -9,6 +9,7 @@ using CvErp.Web.Api;
 using CvErp.Web.Filters;
 using CvErp.Web.Hosting;
 using CvErp.Web.Identity;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.RateLimiting;
@@ -61,6 +62,16 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     .AddClaimsPrincipalFactory<AppUserClaimsPrincipalFactory>()
     .AddDefaultTokenProviders();
 
+// 4.3: khóa Data Protection (cookie đăng nhập, token API) để trên volume khi chạy container,
+// không mất phiên mỗi lần khởi động lại. Chạy local trên Windows vẫn dùng thư mục mặc định của hồ sơ người dùng.
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(keysPath))
+{
+    builder.Services.AddDataProtection()
+        .SetApplicationName("CvErp")
+        .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+}
+
 // 4.1: REST API v1 — bearer token Identity (song song cookie của web), OpenAPI, rate limit lấy token.
 builder.Services.AddCvErpApi(builder.Configuration);
 
@@ -88,12 +99,22 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+// Development luôn migrate + seed; môi trường khác (Docker Compose 4.3) bật bằng Database:MigrateOnStartup.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync();
+
+    // 4.3: container không có sqlcmd → ứng dụng tự áp script 17 view báo cáo (CREATE OR ALTER, chạy lại an toàn).
+    var viewsScript = app.Configuration["Database:ReportingViewsScript"];
+    if (!string.IsNullOrWhiteSpace(viewsScript))
+    {
+        var batches = await scope.ServiceProvider.GetRequiredService<ReportingViewsInstaller>()
+            .ApplyAsync(Path.GetFullPath(viewsScript, app.Environment.ContentRootPath));
+        app.Logger.LogInformation("Đã áp {Batches} batch script view báo cáo.", batches);
+    }
 }
 
 if (!app.Environment.IsDevelopment())

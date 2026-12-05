@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/node_modules/
+.git/
+.github/
+artifacts/
+analytics/.venv/
+CV_ERP_VAULT/
+docs/
+tests/
+**/App_Data/
+**/*.user
+.env
+.env.*

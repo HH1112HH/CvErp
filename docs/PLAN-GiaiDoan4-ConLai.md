@@ -1,6 +1,6 @@
 # Kế hoạch các hạng mục còn lại của Giai đoạn 4 (4.1, 4.3, 4.4, 4.5)
 
-> **Trạng thái:** rà soát 06/12/2026 (D057). 4.1 xong; 4.5 cắt; tiếp theo 4.3 → 4.4.
+> **Trạng thái:** rà soát 06/12/2026 (D057). 4.1 xong; 4.3 xong (D058); 4.5 cắt; còn 4.4.
 > Phạm vi giữ theo D051: chạy local, một chi nhánh, không song ngữ, không dùng dịch vụ trả phí.
 
 ## 1. Kết quả rà soát nhanh

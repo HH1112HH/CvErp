@@ -38,3 +38,7 @@ CV_ERP_VAULT/
 ## Power BI local cache & diagnostics
 .pbi/
 database/powerbi/CvErp_Dashboard/tests/
+
+# 4.3 Docker Compose: mật khẩu SQL cục bộ
+.env
+!.env.example

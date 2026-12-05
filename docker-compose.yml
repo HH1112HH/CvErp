@@ -1,0 +1,50 @@
+# CV ERP chạy bằng Docker Compose (4.3) — tùy chọn, không thay thế cách chạy local (tools/run-demo.ps1).
+# 1. Sao chép .env.example thành .env và đặt MSSQL_SA_PASSWORD (không commit .env).
+# 2. docker compose up --build      → http://localhost:5090 (Swagger: /swagger)
+# SQL Server Express miễn phí; container SQL cần khoảng 2 GB RAM.
+
+name: cverp
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Dat MSSQL_SA_PASSWORD trong file .env (xem .env.example)}
+    volumes:
+      - cverp-sql:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    mem_limit: 2g
+    restart: unless-stopped
+
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${CVERP_PORT:-5090}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: "Server=db;Database=CvErp;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=true"
+      Database__MigrateOnStartup: "true"
+      Database__ReportingViewsScript: /app/database/00_create_views.sql
+      DataProtection__KeysPath: /app/keys
+      Attachments__RootPath: /app/App_Data/attachments
+      Api__EnableSwagger: "true"
+      EInvoice__Provider: ${EINVOICE_PROVIDER:-None}
+    volumes:
+      - cverp-keys:/app/keys
+      - cverp-attachments:/app/App_Data/attachments
+    restart: unless-stopped
+
+volumes:
+  cverp-sql:
+  cverp-keys:
+  cverp-attachments:

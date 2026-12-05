@@ -37,6 +37,14 @@ jobs:
       - name: Restore
         run: dotnet restore CV_ERP.slnx
 
+      - name: Check vulnerable NuGet packages
+        shell: powershell
+        run: |
+          # Chặn gói có lỗ hổng đã công bố (kể cả gói kéo theo), như Microsoft.OpenApi 2.0.0 (GHSA-v5pm-xwqc-g5wc).
+          $report = dotnet list CV_ERP.slnx package --vulnerable --include-transitive 2>&1 | Out-String
+          Write-Host $report
+          if ($report -match '(?m)^\s+>\s') { throw 'Vulnerable NuGet packages found; upgrade them before merging.' }
+
       - name: Build
         run: dotnet build CV_ERP.slnx --no-restore --configuration Release
 

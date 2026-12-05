@@ -21,6 +21,7 @@ public static class DependencyInjection
                 sql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName)));
 
         services.AddScoped<DbSeeder>();
+        services.AddScoped<ReportingViewsInstaller>();
         services.AddScoped<NumberSequenceService>();
         services.AddScoped<AuditService>();
         services.AddScoped<InventoryService>();
