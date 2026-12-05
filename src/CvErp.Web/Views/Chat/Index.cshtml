@@ -1,0 +1,155 @@
+@model ChatViewModel
+@using CvErp.Infrastructure.Chat
+@{
+    ViewData["Title"] = "Hỏi dữ liệu";
+    ViewData["Subtitle"] = "Trợ lý hỏi dữ liệu nội bộ: câu hỏi → SQL chỉ đọc trên view báo cáo theo quyền của bạn.";
+    var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+    var answer = Model.Answer;
+    string Cell(object? value) => value switch
+    {
+        null => "—",
+        DateTime dt => dt.TimeOfDay == TimeSpan.Zero ? dt.ToString("dd/MM/yyyy") : dt.ToString("dd/MM/yyyy HH:mm"),
+        DateOnly d => d.ToString("dd/MM/yyyy"),
+        bool b => b ? "Có" : "Không",
+        decimal m => m.ToString("#,##0.##", vi),
+        double f => f.ToString("#,##0.##", vi),
+        float f => f.ToString("#,##0.##", vi),
+        int or long or short => Convert.ToInt64(value).ToString("#,##0", vi),
+        _ => value.ToString() ?? string.Empty
+    };
+    bool IsNumber(object? value) => value is decimal or double or float or int or long or short;
+    var (alertCss, icon) = answer?.Status switch
+    {
+        ChatAnswerStatus.Answered => ("alert-success", "bi-check-circle"),
+        ChatAnswerStatus.Rejected => ("alert-danger", "bi-shield-exclamation"),
+        ChatAnswerStatus.Failed => ("alert-danger", "bi-x-octagon"),
+        ChatAnswerStatus.NotConfigured => ("alert-warning", "bi-plug"),
+        _ => ("alert-info", "bi-info-circle")
+    };
+}
+<div class="page-header">
+    <div>
+        <h2 class="page-title">Hỏi dữ liệu</h2>
+        <p class="page-subtitle">
+            Chế độ:
+            @if (Model.IsLlmProvider)
+            {
+                <span class="badge text-bg-success">LLM · @Model.ProviderName</span>
+            }
+            else if (Model.ProviderName == ChatOptions.TemplateProvider)
+            {
+                <span class="badge text-bg-secondary">Offline · câu hỏi mẫu</span>
+                <span>chưa nạp API LLM — chỉ trả lời các câu hỏi mẫu bên dưới</span>
+            }
+            else
+            {
+                <span class="badge text-bg-warning">Đang tắt</span>
+            }
+            · @Model.AllowedViews.Count nguồn dữ liệu theo vai trò của bạn
+        </p>
+    </div>
+    <div class="toolbar">
+        <a class="btn btn-light" asp-controller="Reports" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Báo cáo</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <form method="post" asp-action="Ask" class="card mb-3" autocomplete="off">
+            <div class="card-body">
+                <label for="question" class="form-label fw-semibold">Câu hỏi</label>
+                <div class="d-flex gap-2">
+                    <input id="question" name="question" class="form-control" maxlength="500" value="@Model.Question"
+                           placeholder="VD: Vật tư nào cần đặt hàng vì dưới điểm đặt hàng?" required />
+                    <button class="btn btn-primary nowrap" type="submit"><i class="bi bi-send me-1"></i>Hỏi</button>
+                </div>
+                <div class="form-text">Trợ lý chỉ đọc dữ liệu (SELECT trên view báo cáo), tối đa 200 dòng; mọi câu hỏi được ghi nhật ký thao tác.</div>
+            </div>
+        </form>
+
+        @if (answer is not null)
+        {
+            <div class="alert @alertCss d-flex gap-2 align-items-start" role="status">
+                <i class="bi @icon"></i>
+                <div>
+                    <div class="fw-semibold">@answer.Message</div>
+                    @if (!string.IsNullOrWhiteSpace(answer.Explanation) && answer.Status != ChatAnswerStatus.NotConfigured && answer.Status != ChatAnswerStatus.NoMatch)
+                    {
+                        <div class="small">@answer.Explanation</div>
+                    }
+                    @if (answer.Status == ChatAnswerStatus.Answered)
+                    {
+                        <div class="small text-muted">Nguồn: @string.Join(", ", answer.Views ?? Array.Empty<string>()) · @answer.ElapsedMilliseconds ms@(answer.Result?.Truncated == true ? " · đã cắt ở 200 dòng" : "")</div>
+                    }
+                </div>
+            </div>
+
+            @if (answer.Result is { Rows.Count: > 0 } result)
+            {
+                <div class="table-wrap mb-3">
+                    <div class="table-responsive">
+                        <table class="table-erp">
+                            <thead>
+                                <tr>
+                                    @foreach (var column in result.Columns)
+                                    {
+                                        <th>@column</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in result.Rows)
+                                {
+                                    <tr>
+                                        @foreach (var value in row)
+                                        {
+                                            <td class="@(IsNumber(value) ? "num" : "")">@Cell(value)</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(answer.Sql))
+            {
+                <details class="card mb-3" open="@(answer.Status == ChatAnswerStatus.Rejected)">
+                    <summary class="card-header">SQL đã sinh@(answer.Status == ChatAnswerStatus.Rejected ? " (bị chặn, không chạy)" : "")</summary>
+                    <pre class="card-body mb-0 small"><code>@answer.Sql</code></pre>
+                </details>
+            }
+        }
+    </div>
+
+    <div class="col-xl-4">
+        <div class="card mb-3">
+            <div class="card-header">Câu hỏi mẫu</div>
+            <div class="list-group list-group-flush">
+                @foreach (var sample in Model.SampleQuestions)
+                {
+                    <form method="post" asp-action="Ask" class="list-group-item p-0">
+                        <input type="hidden" name="question" value="@sample.SampleQuestion" />
+                        <button type="submit" class="btn btn-link text-start w-100 px-3 py-2 text-decoration-none">
+                            <i class="bi bi-chat-left-text me-1"></i>@sample.SampleQuestion
+                        </button>
+                    </form>
+                }
+                @if (Model.SampleQuestions.Count == 0)
+                {
+                    <div class="list-group-item text-muted-sm">Vai trò của bạn chưa có câu hỏi mẫu.</div>
+                }
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">Dữ liệu bạn được hỏi</div>
+            <ul class="list-group list-group-flush small">
+                @foreach (var view in Model.AllowedViews)
+                {
+                    <li class="list-group-item"><code>@view.Name</code><div class="text-muted-sm">@view.Description</div></li>
+                }
+            </ul>
+        </div>
+    </div>
+</div>

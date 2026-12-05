@@ -1,12 +1,15 @@
 using System.Globalization;
+using System.Threading.RateLimiting;
 using CvErp.Domain.Entities;
 using CvErp.Infrastructure;
+using CvErp.Infrastructure.Chat;
 using CvErp.Infrastructure.Data;
 using CvErp.Web.Filters;
 using CvErp.Web.Hosting;
 using CvErp.Web.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 // Toàn bộ input số/ngày dùng định dạng bất biến (dấu chấm thập phân),
@@ -28,6 +31,21 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.Configure<LowStockAlertOptions>(
     builder.Configuration.GetSection(LowStockAlertOptions.SectionName));
 builder.Services.AddHostedService<LowStockAlertHostedService>();
+builder.Services.Configure<ChatOptions>(builder.Configuration.GetSection(ChatOptions.SectionName));
+
+// 3.5: giới hạn số câu hỏi trợ lý dữ liệu theo người dùng (chống lạm dụng truy vấn nặng).
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(ChatRateLimit.PolicyName, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.Identity?.Name ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = ChatRateLimit.PermitsPerMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+});
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     {
@@ -105,6 +123,7 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapStaticAssets();
 

@@ -99,3 +99,4 @@ Double-click `database/CvErp.pbids` để Power BI Desktop mở sẵn kết nố
 - Nếu database bị tạo lại hoặc seed lại từ đầu, **phải chạy lại script view** (view không được EF migration quản lý nên sẽ mất theo database cũ).
 - View không phụ thuộc dữ liệu cụ thể, nên dùng được cho cả dữ liệu mô phỏng hiện tại và dữ liệu ngành sợi sau khi chuyển seed.
 - Khi đổi schema (thêm/xóa cột), phải chạy lại script view.
+- **Trợ lý hỏi dữ liệu (3.5):** `chat/01_readonly_login.sql` tạo login `cverp_chat_reader` chỉ có `SELECT` trên 15 view (DENY ghi/EXEC/ALTER). Không chạy tự động. Chạy tay khi triển khai, mật khẩu truyền qua biến sqlcmd `ChatReaderPassword`, rồi đặt `Chatbot__ReadOnlyConnectionString` bằng biến môi trường. Khi thêm view mới vào `ChatCatalog`, nhớ `GRANT SELECT` tương ứng.

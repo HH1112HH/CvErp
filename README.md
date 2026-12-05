@@ -36,6 +36,7 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 
 - **Kho vận:** danh mục vật tư, kho, nhà cung cấp; phiếu nhập – xuất – điều chuyển; sổ cái kho; thẻ kho; cảnh báo tồn thấp.
 - **Sản xuất:** định mức BOM có phiên bản; lệnh sản xuất; nhu cầu vật tư được chốt theo BOM tại thời điểm tạo lệnh; cấp phát vật tư; ghi nhận thành phẩm; phân tích chênh lệch chi phí; nhật ký ca máy và OEE thiết bị (A × P × Q, Pareto dừng máy).
+- **Trợ lý hỏi dữ liệu (khung):** hỏi bằng tiếng Việt, hệ thống sinh SQL chỉ đọc trên view báo cáo theo quyền của vai trò; chạy offline bằng bộ câu hỏi mẫu, chưa nạp API LLM.
 - **Cảnh báo vận hành:** job nền quét tồn kho định kỳ (dưới định mức, dưới reorder point) và lô sản xuất vượt giới hạn kiểm soát SPC, lưu thông báo in-app; chuông ở góc phải giúp đọc lại cảnh báo đã lỡ tắt.
 
 Điểm cốt lõi của dự án là **tính đúng đắn của luồng chứng từ**: trạng thái rõ ràng, phân quyền theo vai trò, ghi sổ một lần, chống ghi trùng, chặn xuất vượt tồn và lưu vết kiểm toán.
@@ -360,6 +361,16 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
       <br /><sub>Ghi nhật ký ca: sản lượng, phế phẩm, các lần dừng máy theo nguyên nhân và tính thử A/P/Q/OEE ngay trên form; server chặn số liệu vô lý</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/65-chat-answer.png" alt="Trợ lý hỏi dữ liệu trả lời câu hỏi mẫu" />
+      <br /><sub>Trợ lý hỏi dữ liệu (khung 3.5, offline, chưa nạp API LLM): câu hỏi → SQL chỉ đọc trên view ABC-XYZ → 2 vật tư dưới ROP; hiển thị nguồn view, thời gian chạy và SQL đã sinh</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/66-chat-role-denied.png" alt="Câu hỏi ngoài quyền vai trò bị chặn" />
+      <br /><sub>Vai trò Sản xuất hỏi về chênh lệch chi phí: cổng an toàn chặn view ngoài quyền, SQL "bị chặn, không chạy"; danh sách bên phải chỉ có 9 view mà vai trò được hỏi</sub>
+    </td>
+  </tr>
 </table>
 
 ## Tính năng chính
@@ -512,7 +523,32 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Nhập liệu:** `/MachineLogs` (Sản xuất, Quản lý, Admin) ghi một ca với tối đa 5 dòng dừng máy và tính thử A/P/Q/OEE ngay trên form; server chặn trùng máy/ngày/ca, ngày ngoài kỳ ghi sổ đang mở, tổng phút dừng vượt kế hoạch, phế phẩm > sản lượng, máy dừng cả ca mà vẫn có sản lượng và **performance > 110%** (thường do nhập sai sản lượng/định mức); Quản lý/Admin xóa được nhật ký trong kỳ mở; có audit log. `/Machines` quản lý danh mục máy và OEE 30 ngày.
 - **Báo cáo:** view thứ 15 `vw_MachineOeeMonthly` (máy × tháng × ca, cột tổng + phút dừng theo nguyên nhân + %) cấp dữ liệu cho `/Reports/Oee`: KPI OEE/A/P/Q kèm 3 nhóm tổn thất (giờ dừng, kg mất do chạy chậm, kg phế phẩm), xu hướng theo tháng với mốc 85%, bảng theo máy (tháng gần nhất, nguyên nhân dừng nhiều nhất), Pareto giờ dừng máy, so sánh ca; lọc 3/6/12/24 tháng và theo máy; xuất CSV.
 - **Dữ liệu demo:** 3 tổ máy sợi con (SC-01 dòng CVC, SC-02 dòng TC, SC-03 sợi tái chế); nhật ký ~4.150 ca **suy ra từ sản lượng thật của lệnh sản xuất** (tổng sản lượng từng tháng khớp đúng báo cáo sản xuất; phế phẩm theo tỷ lệ lỗi của tháng nên xấp xỉ SPC, lệch khoảng ±1% do nhiễu từng ca), ngày làm việc thứ 2–6 trừ nghỉ Tết, tháng thấp điểm bớt ca đêm; định mức tính để tháng cao điểm vẫn đủ ca. Seed dùng bộ sinh ngẫu nhiên riêng nên không đổi dữ liệu khác; DB demo cũ được bổ sung khi chưa có nhật ký. Kết quả 12 tháng: **OEE ~81%** (A ~92%, P ~91%, Q ~97,5%); SC-03 thấp nhất do hỏng máy nhiều hơn, ca 3 performance thấp nhất, mất điện tăng vào tháng 5–7.
-- **Kiểm thử:** 7 test C# (gộp theo tổng khác trung bình tỷ lệ; view khớp tính tham chiếu theo máy/tháng/ca; service gộp tháng/máy/ca và Pareto; service chặn 8 trường hợp nhập sai và giữ bản chụp định mức; seed khớp sản lượng lệnh sản xuất với OEE hợp lý; trang + CSV; form HTTP tạo máy/nhật ký, trùng mã và phân quyền); CI kiểm tra 3 máy seed, 0 dòng view mâu thuẫn và OEE tổng trong 60–95%. Tổng bộ test C#: **176**.
+- **Kiểm thử:** 7 test C# (gộp theo tổng khác trung bình tỷ lệ; view khớp tính tham chiếu theo máy/tháng/ca; service gộp tháng/máy/ca và Pareto; service chặn 8 trường hợp nhập sai và giữ bản chụp định mức; seed khớp sản lượng lệnh sản xuất với OEE hợp lý; trang + CSV; form HTTP tạo máy/nhật ký, trùng mã và phân quyền); CI kiểm tra 3 máy seed, 0 dòng view mâu thuẫn và OEE tổng trong 60–95%.
+
+### Trợ lý hỏi dữ liệu (3.5 — khung, chưa nạp API LLM)
+
+- **Mục tiêu (D050):** người dùng hỏi bằng tiếng Việt, ví dụ "vật tư nào cần đặt hàng?". Hệ thống sinh **một câu SELECT** trên 15 view báo cáo, chạy ở chế độ chỉ đọc rồi trả bảng kết quả kèm SQL đã dùng. DoD, kiến trúc và cách đánh giá nằm trong [`docs/PLAN-3.5-TroLyHoiDuLieu.md`](docs/PLAN-3.5-TroLyHoiDuLieu.md).
+- **Chưa có API LLM:**
+  - Chế độ mặc định `Chatbot:Provider = Template` khớp câu hỏi (đã bỏ dấu) với **10 câu hỏi mẫu** có SQL viết sẵn: tồn dưới định mức, cần đặt hàng theo ROP, lô sắp hết hạn, sản lượng tháng trước, dự báo, lô vượt UCL, OEE theo máy, lệnh chưa hoàn thành, doanh thu, chênh lệch chi phí vật tư.
+  - Provider LLM chỉ là điểm cắm `IChatSqlGenerator`, chưa cài đặt. API key sẽ lấy từ biến môi trường, không bao giờ nằm trong `appsettings.json`.
+- **An toàn không phụ thuộc LLM.** Mọi SQL, kể cả SQL mẫu, đều qua `SqlSafetyValidator`:
+  - Phân tích bằng **parser T-SQL chính thức ScriptDom**, không dùng regex.
+  - Chỉ chấp nhận đúng 1 câu SELECT, chỉ đọc view `dbo` trong danh sách trắng và chỉ gọi hàm trong danh sách trắng.
+  - Phạm vi CTE xét theo thứ tự như T-SQL.
+  - Chặn: INTO, EXEC, OPENROWSET, hàm bảng, `sys`, tên 3–4 phần, biến, hint, `FOR XML`, hàm metadata (`OBJECT_DEFINITION`, `SUSER_SNAME`…).
+- **Phân quyền theo vai trò:** view giá thành, chênh lệch chi phí và lưu trữ chứng từ chỉ dành cho Quản lý/Admin; doanh thu dành cho Bán hàng. Câu hỏi ngoài quyền bị chặn và hiển thị SQL "bị chặn, không chạy".
+- **Thực thi:**
+  - Transaction luôn rollback; timeout 10 giây.
+  - Tối đa 200 dòng; ô dài quá 1.000 ký tự bị cắt.
+  - Tối đa 4 truy vấn đồng thời, 2 truy vấn mỗi người; 20 câu/phút/người.
+  - Script tùy chọn `database/chat/01_readonly_login.sql` tạo login chỉ có `SELECT` trên 15 view; **provider LLM bắt buộc dùng login này**.
+  - Mọi lượt hỏi ghi audit `CHAT_*` (câu hỏi, view, số dòng); không ghi dữ liệu kết quả.
+- **Kiểm thử:** 42 test C#.
+  - 30 ca tấn công validator, trong đó có các ca bypass CTE do security review tìm ra.
+  - Phân quyền catalog; khớp câu mẫu không dấu.
+  - Bộ đánh giá: 10 câu mẫu chạy được và có audit.
+  - Service: chặn theo vai trò, giới hạn dòng/ô, SQL "LLM giả" đọc bảng gốc bị chặn, LLM thiếu login chỉ đọc bị từ chối.
+  - Cổng đồng thời theo người; prompt chỉ mô tả view được phép; trang `/Chat` qua HTTP. Tổng bộ test C#: **218**.
 
 ### Phi chức năng
 
@@ -770,12 +806,12 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-176 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+218 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
 
-Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ (kể cả nhiều phiên cùng cấp số đầu tiên của năm), **kỳ ghi sổ: chặn ngày tương lai và kỳ đã khóa khi trình/ghi sổ, xuất lùi ngày không làm âm tồn quá khứ theo vật tư và theo lô**, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker so cả người trình và người tạo (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, **hạn mức tính trên giá trị server định giá theo bình quân (đơn giá người lập nhập không lách được), ghi sổ chặn khi giá trị định giá lại vượt hạn mức người đã duyệt**, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ hoặc số lượng đã xuất lệch đơn bán, phiếu xuất bán chỉ được đổi lô/tách dòng (giữ kho và tổng số lượng), cấp số 7 chữ số liên tục theo series, ngày hóa đơn không ở tương lai và không lùi trước hóa đơn mới nhất cùng series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**; **dự báo SARIMA: đọc lần chạy mới nhất, render trang + CSV, tổng hợp khoảng tin cậy theo tháng**; **ABC-XYZ: ROP/EOQ trên dữ liệu xác định, phân lớp X/Y/Z theo CV, biên CV, safety stock σ>0, loại điều chuyển, edge case, view thiếu, coverage, ROP alert, parity bảng Tết, trang + CSV**; **SPC theo lô: giới hạn Laney p′ khớp tính tham chiếu, chưa đủ lô/lô rỗng/lô ngoài cửa sổ, sản phẩm không lỗi, seed chỉ báo 2 lô bất thường, cảnh báo lô mới vượt UCL đúng một lần, trang + CSV**.
+Phạm vi: ghi sổ phiếu nhập/xuất/điều chuyển, chặn xuất vượt tồn, ghi sổ lần hai, workflow trình duyệt → phê duyệt → ghi sổ, hủy chứng từ + audit log, cấp phát vật tư → hoàn thành lệnh, chặn hoàn thành lần hai, BOM snapshot, sinh số chứng từ (kể cả nhiều phiên cùng cấp số đầu tiên của năm), **kỳ ghi sổ: chặn ngày tương lai và kỳ đã khóa khi trình/ghi sổ, xuất lùi ngày không làm âm tồn quá khứ theo vật tư và theo lô**, đăng nhập/phân quyền, định dạng CSV; cảnh báo tồn kho, trạng thái đọc theo người dùng, chuông/trang thông báo; QR payload, tra mã, in nhãn, ô quét trong form; nhập Excel danh mục, cập nhật mã đã có, chặn lỗi dòng và tạo phiếu nhập Nháp; giá vốn bình quân di động khi xuất kho/điều chuyển/cấp phát và endpoint giá vốn cho UI; maker ≠ checker so cả người trình và người tạo (phiếu kho, cấp phát, lệnh SX), hạn mức duyệt theo vai trò, **hạn mức tính trên giá trị server định giá theo bình quân (đơn giá người lập nhập không lách được), ghi sổ chặn khi giá trị định giá lại vượt hạn mức người đã duyệt**, duyệt trùng, duyệt chứng từ đã hủy; **quản lý lô: nhập lô, FEFO, chặn vượt tồn lô, lô quá hạn vẫn cho xuất + cảnh báo audit, điều chuyển giữ lô, cấp phát theo lô, nhập Excel cột lô/hạn dùng, thành phẩm quản lý lô — mỗi lệnh hoàn thành sinh một lô mang số lệnh**; **giá thành đầy đủ: cộng nhân công + khấu hao + chi phí chung khi hoàn thành, khóa chi phí sau hoàn thành, định mức chi phí, audit COST/COST_DELETE**; **chứng từ in ký: hồ sơ công ty theo phiên bản, chức danh theo ngày, mẫu in 7 section + clone, in A4 5 chữ ký, upload scan ≤ 10 MB và cảnh báo thiếu scan, lưu trữ lọc theo năm/trạng thái/scan + CSV**; **bán hàng & hóa đơn: đơn bán sinh phiếu xuất Nháp phân bổ FEFO, chặn xuất hóa đơn khi phiếu chưa ghi sổ hoặc số lượng đã xuất lệch đơn bán, phiếu xuất bán chỉ được đổi lô/tách dòng (giữ kho và tổng số lượng), cấp số 7 chữ số liên tục theo series, ngày hóa đơn không ở tương lai và không lùi trước hóa đơn mới nhất cùng series, hủy giữ số + hóa đơn thay thế, snapshot bên mua/bên bán, in A4 đúng mẫu, archive và view doanh thu**; **dữ liệu lịch sử 24 tháng: phủ đủ tháng, mùa vụ biên độ ≥ 25%, tồn không âm, hóa đơn liên tục theo series, backfill idempotent, báo cáo + CSV, backfill bổ sung bán hàng cho database thiếu doanh số**; **dự báo SARIMA: đọc lần chạy mới nhất, render trang + CSV, tổng hợp khoảng tin cậy theo tháng**; **ABC-XYZ: ROP/EOQ trên dữ liệu xác định, phân lớp X/Y/Z theo CV, biên CV, safety stock σ>0, loại điều chuyển, edge case, view thiếu, coverage, ROP alert, parity bảng Tết, trang + CSV**; **SPC theo lô: giới hạn Laney p′ khớp tính tham chiếu, chưa đủ lô/lô rỗng/lô ngoài cửa sổ, sản phẩm không lỗi, seed chỉ báo 2 lô bất thường, cảnh báo lô mới vượt UCL đúng một lần, trang + CSV**; **OEE: gộp theo tổng, view khớp tham chiếu, Pareto, validate nhật ký ca, form + phân quyền**; **trợ lý hỏi dữ liệu: 30 ca SQL injection/bypass, phân quyền view theo vai trò, bộ câu mẫu, giới hạn dòng/ô/đồng thời, trang /Chat**.
 
 Ngoài bộ test C#, pipeline Python có 10 test độc lập (`python analytics/test_forecast.py`) chạy trên dữ liệu tổng hợp: WAPE/MASE/độ phủ khoảng tin cậy trên số liệu biết trước, cửa sổ rolling-origin, SARIMA thắng baseline seasonal-naive, kiểm tra 30 dòng dự báo, thứ tự tháng, cận tin cậy, tháng thiếu ở giữa được điền, thiếu tháng cuối thì bỏ qua sản phẩm (tránh lệch nhãn tháng), hệ số Tết theo ngày thực tế và dự báo tháng Tết thấp hơn tháng kế tiếp.
 
@@ -796,6 +832,7 @@ Mặc định test dùng `.\SQLEXPRESS`; đổi server bằng biến môi trư�
 - Kiểm tra ABC-XYZ: 20 mã đủ 3 nhóm A/B/C, Pareto riêng NVL/thành phẩm (lũy kế đạt 100% trong từng loại), ma trận 3×3, 2 mã dưới ROP (COT-BR, OIL-SP), ROP/EOQ khớp công thức và xuất CSV.
 - Kiểm tra audit log: lọc theo hành động/đối tượng/người dùng/ngày, xuất CSV.
 - Kiểm tra OEE (sau `reset-db`): `/Reports/Oee` 12 tháng OEE 81,1% (A 91,7%, P 90,9%, Q 97,3%), SC-03 thấp nhất 80,5%, ca 3 thấp nhất 79,4%, Pareto dừng máy vệ sinh 40% → đổi mặt hàng 23% → hỏng máy 17%; form `/MachineLogs/Create` tính thử khớp công thức (375 phút chạy, OEE 76,6%); không lỗi console.
+- Kiểm tra trợ lý hỏi dữ liệu: Quản lý hỏi "Vật tư nào cần đặt hàng vì dưới điểm đặt hàng (ROP)?" → 2 dòng (COT-BR, OIL-SP) từ `vw_InventoryAbcXyz`, đủ 10 câu mẫu và 15 nguồn; Sản xuất thấy 7 câu mẫu và 9 nguồn, hỏi chênh lệch chi phí bị chặn "Vai trò của bạn không được xem dữ liệu vw_MaterialCostVariance"; login chỉ đọc `cverp_chat_reader` thử trên SQL Express: đọc view được, đọc `AspNetUsers` và `DELETE Items` bị từ chối (Msg 229).
 - Kiểm tra SPC chất lượng: p-chart 5 sản phẩm, σz 16,6–27,3, RECY-30 (9 tháng trước) và CVCM-30 (tháng hiện tại) là 2 điểm đỏ vượt UCL, bảng lô ngoài giới hạn và CSV khớp view `vw_QualityLotSpc`; chuông có cảnh báo lô CVCM-30.
 - Cảnh báo tồn kho: chờ job nền tạo thông báo OIL-SP, chuông hiển thị badge 1; mở thông báo chuyển tới danh sách tồn thấp; trạng thái đọc lưu theo tài khoản.
 - Quét lại thủ công trên trang Thông báo; đánh dấu tất cả đã đọc và kiểm tra badge biến mất.
@@ -850,6 +887,8 @@ src/CvErp.Infrastructure/
                        # CompanyProfileService, DepartmentService, DocumentTemplateService,
                        # DocumentPrintService, AttachmentService, ArchiveService
   Reporting/           # Report models
+  Chat/                # Trợ lý hỏi dữ liệu 3.5: ChatCatalog, SqlSafetyValidator (ScriptDom),
+                       # ChatQueryExecutor, IChatSqlGenerator + câu hỏi mẫu, ChatService
   Common/              # BusinessRuleException, UserContext
 
 src/CvErp.Web/
@@ -892,10 +931,15 @@ src/CvErp.Web/
 - **Giá thành và giá vốn:** nhân công, khấu hao, chi phí chung nhập tay theo từng lệnh (giá thành định mức theo lệnh), chưa phân bổ cuối kỳ và chưa tính chênh lệch. Seeder lịch sử tính giá vốn xuất bán theo giá thành lô (D038), còn app dùng bình quân theo kho (D028), nên giá vốn lịch sử không tái lập đúng được bằng quy tắc của app.
 - **Dữ liệu demo:** sản lượng tốt năm 2025 là 6.211 tấn (~518 tấn/tháng, ~51% công suất thiết kế 1.007 tấn/tháng); 12 tháng gần nhất 6.590 tấn (~55%), do seed có xu hướng tăng nhẹ.
 - **Kỳ ghi sổ:** chỉ trình duyệt/ghi sổ chứng từ kho và cấp phát có ngày trong tháng hiện tại hoặc tháng trước, không ở tương lai (`PostingPeriodPolicy`). Chứng từ xuất lùi ngày phải đủ tồn tại mọi ngày từ ngày chứng từ đến nay (cả theo lô), nên tồn lịch sử không âm. Đây là khóa sổ theo lịch: chưa có màn hình để kế toán chủ động khóa/mở kỳ, và giá vốn của chứng từ lùi ngày vẫn lấy bình quân tại lúc ghi sổ. Đơn bán có ngày ngoài kỳ mở bị chặn ngay khi xác nhận. Database demo để quá 1–2 tháng thì các chứng từ mẫu đang chờ ghi sổ sẽ rơi vào kỳ đã khóa — chạy `tools\reset-db.ps1` trước khi demo. "Hôm nay" lấy theo giờ máy chủ (`DateTime.Today`); triển khai trên máy chủ UTC cần đổi sang múi giờ Việt Nam.
-- Kiểm thử tự động phủ 176 kịch bản C# + 10 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
+- **Trợ lý hỏi dữ liệu:** mới là khung. Chế độ offline chỉ trả lời 10 câu mẫu theo từ khóa; chưa có provider LLM (chưa có API key), chưa có RAG trên tài liệu và hội thoại nhiều lượt. Quyền xem chia theo view, chưa lọc theo dòng (kho/chi nhánh). Truy vấn nặng chỉ bị giới hạn bằng timeout, giới hạn đồng thời và rate limit, chưa ước lượng chi phí trước khi chạy. Khi chưa cấu hình login chỉ đọc, câu hỏi mẫu chạy bằng kết nối chính, nhưng vẫn qua cổng kiểm tra và rollback.
+- Kiểm thử tự động phủ 218 kịch bản C# + 10 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+Kế hoạch đợt bổ sung trước thử nghiệm — đơn mua hàng (3.6) + kiểm kê theo lô (3.7): [`docs/PLAN-MuaHang-KiemKe.md`](docs/PLAN-MuaHang-KiemKe.md).
+
+Khung trợ lý hỏi dữ liệu (3.5) — DoD, luật an toàn SQL và cách cắm LLM: [`docs/PLAN-3.5-TroLyHoiDuLieu.md`](docs/PLAN-3.5-TroLyHoiDuLieu.md).
 
 Kế hoạch chi tiết khung chứng từ in ký & hóa đơn (2.8/2.9): [`docs/PLAN-2.8-ChungTuInKy.md`](docs/PLAN-2.8-ChungTuInKy.md) — mẫu chứng từ tham chiếu [`docs/references/hoadonmau.png`](docs/references/hoadonmau.png).
 

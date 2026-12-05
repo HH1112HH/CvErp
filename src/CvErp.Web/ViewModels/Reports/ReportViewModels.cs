@@ -95,3 +95,15 @@ public class OeeReportViewModel
 {
     public OeeOverview Data { get; set; } = new();
 }
+
+public class ChatViewModel
+{
+    public string? Question { get; set; }
+    public CvErp.Infrastructure.Chat.ChatAnswer? Answer { get; set; }
+    public string ProviderName { get; set; } = string.Empty;
+    public bool IsLlmProvider { get; set; }
+    public IReadOnlyList<CvErp.Infrastructure.Chat.ChatTemplate> SampleQuestions { get; set; } =
+        Array.Empty<CvErp.Infrastructure.Chat.ChatTemplate>();
+    public IReadOnlyList<CvErp.Infrastructure.Chat.ChatViewInfo> AllowedViews { get; set; } =
+        Array.Empty<CvErp.Infrastructure.Chat.ChatViewInfo>();
+}

@@ -20,7 +20,7 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 
 ## Giai đoạn 2 — Nghiệp vụ sâu (1–2 tháng)
 
-> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** Toàn bộ Giai đoạn 2, **3.0 — dữ liệu lịch sử 24 tháng**, **3.1 — dự báo SARIMA**, **3.2 — ABC-XYZ & reorder point/EOQ**, **3.3 — SPC chất lượng theo lô** và **3.4 — OEE thiết bị** đã hoàn thành; 3.5 (chatbot) cần DoD riêng trước khi làm.
+> **Thứ tự thực hiện (chốt 02/12): 2.7 → 2.5 → 2.6 → 2.8 → 2.9.** Toàn bộ Giai đoạn 2, **3.0 — dữ liệu lịch sử 24 tháng**, **3.1 — dự báo SARIMA**, **3.2 — ABC-XYZ & reorder point/EOQ**, **3.3 — SPC chất lượng theo lô**, **3.4 — OEE thiết bị** và **khung 3.5 — trợ lý hỏi dữ liệu** (chưa nạp API LLM) đã hoàn thành. Đợt bổ sung trước thử nghiệm: **3.6 — đơn mua hàng** và **3.7 — kiểm kê theo lô** (kế hoạch tại [`PLAN-MuaHang-KiemKe.md`](PLAN-MuaHang-KiemKe.md), chưa triển khai).
 
 - [x] 2.1 Cảnh báo tồn kho tự động: `IHostedService` quét định kỳ, cảnh báo theo tổng tồn toàn hệ thống, lưu thông báo in-app + chuông đọc lại; đồng bộ quy tắc với `vw_InventoryOnHand`.
 - [x] 2.2 Barcode/QR vật tư: dùng `Item.Code` làm payload `CVERP:ITEM:<Code>`, in nhãn QR A4, quét bằng súng USB hoặc camera để thêm dòng trong phiếu nhập/xuất/điều chuyển và cấp phát.
@@ -39,20 +39,38 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 - [x] 3.2 Phân tích ABC-XYZ tồn kho, đề xuất reorder point/EOQ — dùng sổ cái và lịch sử 24 tháng: thêm **LeadTimeDays/OrderingCost/HoldingCostRatePct** trên vật tư; ABC theo giá trị sử dụng bình quân năm trên 24 tháng (A ≤ 80%, B ≤ 95%, C còn lại), XYZ theo CV nhu cầu 24 tháng (X ≤ 25%, Y ≤ 50%, Z > 50%); nhu cầu chỉ lấy xuất bán + cấp phát sản xuất, loại điều chuyển/điều chỉnh; **ROP** = nhu cầu/ngày × lead time + safety stock (z theo ABC, không thấp hơn `MinStock`), **EOQ** = √(2DS/H); view thứ 13 `vw_InventoryAbcXyz`; trang `/Reports/InventoryPolicy` + CSV (Pareto, ma trận 3×3, bảng đề xuất, coverage 24 tháng thật); cảnh báo `ReorderPoint`; demo 20 mã = 6 A / 3 B / 11 C, 2 mã cần đặt (COT-BR, OIL-SP), giá trị đề xuất ~1,24 tỷ đ; **161 test C#** sau D044-D046 (gồm 8 test hardening D042: transfer, view thiếu, CV biên, edge case, safety stock σ>0, forecast rỗng, ROP alert, parity Tết); CI kiểm tra ROP ≥ safety stock và phân lớp hợp lệ; ảnh 59–60; D041, D042. **Hardening D045 (#10):** Pareto ABC xếp **riêng NVL và thành phẩm** (giá trị xuất bán thành phẩm đã chứa NVL, gộp chung là đếm hai lần và đẩy NVL xuống nhóm thấp); EOQ của thành phẩm hiển thị là **cỡ lô sản xuất**, thành phẩm dưới ROP báo «Cần sản xuất». Demo vẫn 6 A / 3 B / 11 C và 2 mã cần bổ sung, nhưng COT-BR lên AX, RECY-F lên BX, TCCD-30 xuống BX, RECY-30 xuống CX; giá trị đề xuất ~1,24 tỷ đ.
 - [x] 3.3 SPC chất lượng: **p-chart theo lô** với `DefectQuantity` hiện có (mỗi lệnh hoàn thành = 1 lô, n = tốt + lỗi tính bằng kg); chưa làm ca/máy vì schema chưa có bảng máy, ca, lý do lỗi hay kiểm tra QC — nếu mở rộng ca/máy phải tách hạng mục schema + seeder riêng. **Giới hạn Laney p′** (D047) thay cho p-chart nhị thức: cỡ lô hàng chục nghìn kg làm σ_p chỉ ~0,05% và p-chart cổ điển báo 21–23/24 lô ngoài kiểm soát (σz demo 16,6–27,3); UCL/LCL = p̄ ± 3·σ_p·σ_z riêng từng sản phẩm, cần ≥ 20 lô trong 24 tháng + tháng hiện tại; view thứ 14 `vw_QualityLotSpc`; trang `/Reports/Quality` + CSV; cảnh báo `Quality` cho lô 30 ngày gần nhất vượt UCL; seeder thêm 2 lô bất thường (RECY-30 9 tháng trước, CVCM-30 tháng hiện tại) không làm đổi dữ liệu seed khác; 7 test C# (tổng 168); CI kiểm tra giới hạn hợp lệ và có tín hiệu.
 - [x] 3.4 OEE thiết bị (D049, đã cam kết schema + seeder thay vì cắt): bảng `Machines` (công suất định mức kg/giờ), `MachineShiftLogs` (máy × ngày × ca, kế hoạch 450 phút, sản lượng, phế phẩm, bản chụp định mức) và `MachineStops` (6 nguyên nhân dừng); OEE = A × P × Q gộp theo tổng; form nhập nhật ký ca có kiểm tra (trùng ca, kỳ ghi sổ, dừng > kế hoạch, phế phẩm > sản lượng, performance > 110%) và danh mục máy; view thứ 15 `vw_MachineOeeMonthly`; trang `/Reports/Oee` (KPI + 3 nhóm tổn thất, xu hướng, theo máy, Pareto dừng máy, theo ca) + CSV; seed 3 tổ máy sợi con ~4.150 ca suy ra từ sản lượng lệnh sản xuất (khớp tổng sản lượng; phế phẩm xấp xỉ tỷ lệ lỗi tháng), RNG riêng; OEE demo ~81%; 7 test C# (tổng 176); CI kiểm tra 3 máy, view nhất quán, OEE 60–95%.
-- [ ] 3.5 Chatbot hỏi dữ liệu nội bộ (RAG/text-to-SQL): cần DoD riêng trước khi làm — read-only, phân quyền theo vai trò, chống SQL injection, cách đánh giá độ chính xác; ước lượng 5–7 ngày hiện chưa có cơ sở.
+- [x] 3.5 Trợ lý hỏi dữ liệu nội bộ — **khung text-to-SQL** (D050, DoD tại [`PLAN-3.5-TroLyHoiDuLieu.md`](PLAN-3.5-TroLyHoiDuLieu.md)). Đã có: cổng an toàn SQL bằng parser T-SQL ScriptDom (một SELECT; danh sách trắng view, hàm và schema `dbo`; phạm vi CTE theo thứ tự); phân quyền view theo vai trò; thực thi chỉ đọc (transaction rollback, timeout, 200 dòng, cắt ô, giới hạn đồng thời, 20 câu/phút); login SQL chỉ đọc tùy chọn; audit; bộ 10 câu hỏi mẫu offline (cũng là bộ đánh giá) và trang `/Chat`; 42 test C#.
+  - [ ] Cắm provider LLM khi có API key: cài `IChatSqlGenerator`, key lấy từ biến môi trường, bắt buộc login chỉ đọc, đánh giá theo mục 6 của PLAN. RAG trên tài liệu để sau.
+- [ ] **3.6 Đơn mua hàng (PO)** — kế hoạch tại [`PLAN-MuaHang-KiemKe.md`](PLAN-MuaHang-KiemKe.md). Bảng `PurchaseOrders`/`PurchaseOrderLines`, số `PO-{năm}` qua `NumberSequenceService`; luồng **Nháp → Trình → Duyệt** (maker ≠ checker ≠ creator, hạn mức theo tổng giá mua trên đơn) → **Nhận một phần nhiều lần** (mỗi lần tạo phiếu nhập prefill, cộng dồn `ReceivedQuantity` khi ghi sổ, chặn nhận vượt) → Đóng/Hủy; nút **"Tạo đơn mua"** từ đề xuất ROP/EOQ của 3.2; `Item.DefaultSupplierId`; view 16 `vw_PurchaseOrderStatus`; ~12–14 test; ảnh 67–68.
+- [ ] **3.7 Kiểm kê kho theo lô** — kế hoạch cùng file. Bảng `Stocktakes`/`StocktakeLines`, số `KK-{năm}`; chọn kho tự nạp tồn sổ **theo lô** (suy từ `InventoryTransactions`, vì `ItemLots` không lưu tồn); đếm thực tế từng lô (hỗ trợ quét QR vật tư), duyệt (maker-checker, hạn mức theo `Σ |chênh lệch| × giá vốn BQ`), **ghi sổ tự tạo `AdjustmentIn/Out`** kèm lô, chặn tồn âm và áp kỳ ghi sổ; view 17 `vw_StocktakeSummary`; ~10–12 test; ảnh 69–70.
+
+> **Definition of Done 3.6–3.7:** luồng end-to-end trên UI (tạo → duyệt → nhận/ghi sổ), test C# xanh, CI smoke kiểm view 16–17, ảnh demo, README/ROADMAP/vault đồng bộ; **không seed PO/kiểm kê vào lịch sử** để giữ nguyên số liệu ABC-XYZ/dự báo.
 
 > **Definition of Done Giai đoạn 3:** pipeline dữ liệu thật (không notebook rời), kết quả hiển thị trên **web report** (`/Reports/History`, `/Reports/Forecast`, `/Reports/InventoryPolicy`) và có test/CI; PBIP mở rộng view 11–13 là hạng mục riêng, chưa tính vào DoD này.
 
 > Không dùng built-in Forecast của Power BI: PBIR không serialize được cấu hình forecast. Mô hình dự báo riêng chạy ngoài và ghi kết quả vào database là hướng thay thế.
 
-## Giai đoạn 4 — Sản phẩm hóa (3–6 tháng)
+## Giai đoạn 4 — Sản phẩm hóa
 
-- [ ] REST API + Swagger/OpenAPI cho tích hợp hệ thống ngoài.
-- [ ] Tích hợp hóa đơn điện tử (NĐ 123/2020, TT 78/2021) qua nhà cung cấp HĐĐT (Misa/Viettel/VNPT) cho mô-đun bán hàng 2.9.
-- [ ] Đa ngôn ngữ (vi/en) và đa tiền tệ.
-- [ ] Multi-tenant / nhiều chi nhánh.
-- [ ] Triển khai cloud (Azure App Service + SQL, hoặc Docker trên VPS).
-- [ ] Ứng dụng mobile (MAUI) xem dashboard và duyệt chứng từ.
+> **Phạm vi chốt 05/12 (D051):**
+> - Chạy **local**. Chỉ đưa lên cloud khi có phương án **miễn phí hoàn toàn**; nếu tốn phí thì giữ local.
+> - **Một chi nhánh.**
+> - **Không làm song ngữ.**
+>
+> Thứ tự đề xuất: 4.1 → 4.2 → 4.3 → 4.4 → 4.5.
+
+- [ ] 4.1 REST API + Swagger/OpenAPI, chạy local: dùng lại các service hiện có, xác thực token, cùng phân quyền vai trò, maker ≠ checker và kỳ ghi sổ như giao diện web. Đây là nền cho tích hợp và mobile.
+- [ ] 4.2 Hóa đơn điện tử (NĐ 123/2020 sửa đổi bởi NĐ 70/2025, TT 78/2021) cho mô-đun bán hàng 2.9 — kế hoạch tại [`PLAN-4.2-HoaDonDienTu.md`](PLAN-4.2-HoaDonDienTu.md) (đã rà soát logic D055: bỏ hủy, dùng điều chỉnh/thay thế; gửi idempotent qua outbox):
+  - Làm **khung adapter + nhà cung cấp giả lập** (giống cách làm khung 3.5), vì chưa có tài khoản sandbox Misa/Viettel/VNPT.
+  - Không gọi dịch vụ trả phí.
+- [ ] 4.3 Đóng gói chạy local bằng Docker Compose (app + SQL Server bản miễn phí), không bắt buộc. Một lệnh là dựng được môi trường, và sẵn sàng nếu sau này có nơi host miễn phí.
+- [ ] 4.4 Triển khai cloud: **chỉ khi miễn phí hoàn toàn** (kiểm tra lại điều khoản gói miễn phí tại thời điểm làm); nếu không thì bỏ qua.
+- [ ] 4.5 Ứng dụng mobile (MAUI) xem dashboard và duyệt chứng từ. Cân nhắc cắt vì web đã cài được dạng PWA.
+
+Không làm hoặc hoãn ở Giai đoạn 4 (D051):
+- Song ngữ vi/en.
+- Đa tiền tệ (đụng giá vốn/giá thành).
+- Multi-tenant / nhiều chi nhánh (giữ một chi nhánh).
 
 ## Đã cân nhắc và không làm
 
