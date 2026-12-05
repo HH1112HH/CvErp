@@ -1,6 +1,6 @@
 # Kế hoạch các hạng mục còn lại của Giai đoạn 4 (4.1, 4.3, 4.4, 4.5)
 
-> **Trạng thái:** rà soát 06/12/2026 (D057). 4.1 xong; 4.3 xong (D058); 4.5 cắt; còn 4.4.
+> **Trạng thái:** rà soát 06/12/2026 (D057). 4.1 xong; 4.3 xong (D058); 4.4 đã khảo sát, giữ local (D059); 4.5 cắt.
 > Phạm vi giữ theo D051: chạy local, một chi nhánh, không song ngữ, không dùng dịch vụ trả phí.
 
 ## 1. Kết quả rà soát nhanh
@@ -52,8 +52,18 @@
 - Data Protection keys để trên volume (token API và cookie không mất khi container khởi động lại).
 - Không thay thế cách chạy local hiện tại (`tools/run-demo.ps1`).
 
-## 4. 4.4 Cloud
-- Chỉ ghi kết quả khảo sát (gói miễn phí nào, điều kiện, giới hạn) vào ROADMAP; triển khai thật chỉ khi không cần trả phí và không hết hạn.
+## 4. 4.4 Cloud — kết quả khảo sát (06/12/2026, D059)
+
+Tiêu chí (D051): **miễn phí hoàn toàn**, không cần thẻ thanh toán, không có cách vô tình phát sinh phí, chạy được .NET 10 + SQL Server. Dữ liệu demo nhỏ (~10 MB dữ liệu, file 72 MB).
+
+| Phương án | Miễn phí gì | Vướng | Kết luận |
+|---|---|---|---|
+| Azure App Service **F1** + Azure SQL Database **free offer** | F1: $0, 60 phút CPU/ngày, 1 GB RAM, ngủ khi rảnh, dừng khi hết quota. SQL: 100.000 vCore-giây + 32 GB/tháng/DB, trọn đời subscription, tự tạm dừng khi hết hạn mức | **Bắt buộc thẻ tín dụng/ghi nợ** khi đăng ký; nếu chọn "tiếp tục dùng" khi hết hạn mức thì tính phí; job nền (cảnh báo tồn, gửi HĐĐT) giữ kết nối nên DB khó tự dừng → hết 100.000 vCore-giây (~28 giờ/tháng) sớm | **Không dùng** (cần thẻ, có rủi ro phí) |
+| Oracle Cloud Always Free | 2 VM AMD 1 GB RAM; Ampere A1 Arm (hạn mức đã bị giảm năm 2026) | Cần thẻ khi đăng ký; SQL Server for Linux cần ≥ 2 GB RAM và chỉ có bản x64 (VM AMD quá nhỏ, Arm không chạy được) | **Không dùng** |
+| **MonsterASP.NET Free** | 1 website (.NET 10 hỗ trợ), 256 MB RAM, 5 GB đĩa, 1 DB SQL Server 1 GB, **không cần thẻ** | Subdomain `*.runasp.net`, HTTPS phải xin qua ticket, giới hạn lưu lượng, "không bảo đảm", trung tâm dữ liệu EU, lưu trữ dịch vụ nếu 6 tháng không dùng; 256 MB RAM sát với ứng dụng (seed lịch sử 24 tháng lúc khởi động) | **Ứng viên duy nhất** cho bản demo công khai — cần chủ dự án tự tạo tài khoản; chưa triển khai |
+| MyASP.NET / SharkASP.NET | Dùng thử 60 ngày | Hết hạn → không phải miễn phí lâu dài | Không dùng |
+
+**Quyết định:** giữ local (D051). Nếu muốn demo công khai: MonsterASP.NET Free với chế độ None hoặc Mock, tắt job nền không cần thiết, seed một lần rồi tắt `Database:MigrateOnStartup`, đổi mật khẩu tài khoản demo trước khi công khai. Nguồn khảo sát ghi trong vault D059.
 
 ## 5. 4.5 Mobile
 - **Đã chốt (06/12): không làm MAUI.** PWA hiện có + API 4.1 đủ cho xem dashboard và duyệt chứng từ.
