@@ -81,7 +81,7 @@ jobs:
           $products = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(DISTINCT ItemId) FROM dbo.ForecastResults WHERE ForecastRunId = (SELECT MAX(Id) FROM dbo.ForecastRuns);") |
             Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
           $mape = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT CAST(Mape AS decimal(9,4)) FROM dbo.ForecastRuns WHERE Id = (SELECT MAX(Id) FROM dbo.ForecastRuns);") |
-            Where-Object { $_ -match '^\s*\d+(\.\d+)?\s*$' } | Select-Object -Last 1
+            Where-Object { $_ -match '^\s*(\d+(\.\d+)?|\.\d+)\s*$' } | Select-Object -Last 1
           if (-not $runRows -or [int]$runRows -ne 30) { throw "Forecast run has $runRows rows; expected 30." }
           if (-not $months -or [int]$months -ne 6) { throw "Forecast covers $months months; expected 6." }
           if (-not $products -or [int]$products -ne 5) { throw "Forecast covers $products products; expected 5." }
@@ -196,7 +196,7 @@ jobs:
           $poInvalid = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.vw_PurchaseOrderStatus WHERE ReceivedQuantity > OrderedQuantity OR ReceivedPct NOT BETWEEN 0 AND 100 OR OpenQuantity < 0;") |
             Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1
           $onOrderMismatch = @(sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -b -d CvErp_Test -h -1 -W -Q "SET NOCOUNT ON; SELECT ABS(ISNULL((SELECT SUM(OnOrderQuantity) FROM dbo.vw_InventoryAbcXyz), 0) - ISNULL((SELECT SUM(l.Quantity - l.ReceivedQuantity) FROM dbo.PurchaseOrderLines l JOIN dbo.PurchaseOrders po ON po.Id = l.PurchaseOrderId JOIN dbo.Items i ON i.Id = l.ItemId WHERE po.Status IN (2, 3) AND i.IsActive = 1), 0));") |
-            Where-Object { $_ -match '^\s*\d+(\.\d+)?\s*$' } | Select-Object -Last 1
+            Where-Object { $_ -match '^\s*(\d+(\.\d+)?|\.\d+)\s*$' } | Select-Object -Last 1
           if (-not $poInvalid -or [int]$poInvalid -ne 0) { throw "Purchase order view has $poInvalid inconsistent rows." }
           if ($null -eq $onOrderMismatch -or [decimal]$onOrderMismatch -ne 0) { throw "ABC-XYZ on-order quantity differs from open purchase order lines by $onOrderMismatch." }
           Write-Host "Purchase orders: 0 inconsistent rows, on-order matches open PO lines."
