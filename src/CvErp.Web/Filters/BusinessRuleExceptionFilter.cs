@@ -10,7 +10,10 @@ public class BusinessRuleExceptionFilter : IExceptionFilter
 {
     public void OnException(ExceptionContext context)
     {
-        if (context.Exception is not BusinessRuleException businessException)
+        // Controller API (4.1) có ApiExceptionFilter trả ProblemDetails; không redirect như trang web.
+        if (context.ExceptionHandled
+            || context.ActionDescriptor.EndpointMetadata.OfType<ApiControllerAttribute>().Any()
+            || context.Exception is not BusinessRuleException businessException)
         {
             return;
         }

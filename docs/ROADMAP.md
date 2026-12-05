@@ -59,14 +59,14 @@ Tài liệu này liệt kê các hạng mục phát triển tiếp theo của Cv
 >
 > Thứ tự đề xuất: 4.1 → 4.2 → 4.3 → 4.4 → 4.5.
 
-- [ ] 4.1 REST API + Swagger/OpenAPI, chạy local: dùng lại các service hiện có, xác thực token, cùng phân quyền vai trò, maker ≠ checker và kỳ ghi sổ như giao diện web. Đây là nền cho tích hợp và mobile.
+- [x] 4.1 REST API v1 + Swagger/OpenAPI, chạy local (D057, 06/12) — kế hoạch và rà soát 4.1/4.3/4.4/4.5 tại [`PLAN-GiaiDoan4-ConLai.md`](PLAN-GiaiDoan4-ConLai.md). Bearer token Identity (60 phút + refresh 7 ngày, không nhận cookie web, thu hồi ngay khi tắt tài khoản/đổi security stamp, rate limit lấy token); endpoint đọc danh mục/tồn/chứng từ/đơn mua, hộp duyệt 5 loại chứng từ, trình/duyệt/ghi sổ/hủy gọi đúng service của web (maker ≠ checker, hạn mức, kỳ ghi sổ); ProblemDetails (422 lỗi nghiệp vụ, 500 không lộ stack trace); đổi vai trò/khóa tài khoản đổi security stamp; `/openapi/v1.json` + `/swagger`; 13 test. Chưa có tạo/sửa chứng từ qua API.
 - [x] 4.2 Hóa đơn điện tử (NĐ 123/2020 sửa đổi bởi NĐ 70/2025, TT 78/2021) cho mô-đun bán hàng 2.9 — **khung adapter + nhà cung cấp giả lập** (D056, 05/12), kế hoạch tại [`PLAN-4.2-HoaDonDienTu.md`](PLAN-4.2-HoaDonDienTu.md), rà soát D055:
   - `EInvoice:Provider` = `None` (mặc định, giữ nguyên in giấy mô phỏng 2.9) hoặc `Mock`; tên khác báo "chưa được cài đặt". Chưa có tài khoản sandbox Misa/Viettel/VNPT, không gọi dịch vụ trả phí.
   - Phát hành chỉ xếp hàng (`TransactionId` idempotency, ký hiệu TT 78 `C26TAA`, số 8 chữ số); job nền + nút "Gửi ngay" gửi ngoài transaction, **tra trạng thái trước khi gửi lại**, backoff 1 → 5 → 15 phút, quá `MaxAttempts` → "Gửi lỗi" + chuông; hạn ký 01 ngày làm việc.
   - Không hủy HĐĐT: hóa đơn thay thế (mỗi gốc một lần) và điều chỉnh tăng/giảm (tổng không âm) cho hóa đơn đã cấp mã; bị từ chối → mở lại đơn bán để lập hóa đơn mới. `vw_SalesRevenue`/`vw_SalesDemandMonthly` trừ điều chỉnh giảm, bỏ hóa đơn bị từ chối/đã bị thay thế. Trang `/EInvoices`; 13 test.
 - [ ] 4.3 Đóng gói chạy local bằng Docker Compose (app + SQL Server bản miễn phí), không bắt buộc. Một lệnh là dựng được môi trường, và sẵn sàng nếu sau này có nơi host miễn phí.
 - [ ] 4.4 Triển khai cloud: **chỉ khi miễn phí hoàn toàn** (kiểm tra lại điều khoản gói miễn phí tại thời điểm làm); nếu không thì bỏ qua.
-- [ ] 4.5 Ứng dụng mobile (MAUI) xem dashboard và duyệt chứng từ. Cân nhắc cắt vì web đã cài được dạng PWA.
+- [x] ~~4.5 Ứng dụng mobile (MAUI)~~ — **cắt** (người dùng chốt 06/12, D057): web đã cài được dạng PWA, API v1 (4.1) đã có dashboard và hộp duyệt chứng từ cho client di động sau này; không cài workload MAUI/Android.
 
 Không làm hoặc hoãn ở Giai đoạn 4 (D051):
 - Song ngữ vi/en.

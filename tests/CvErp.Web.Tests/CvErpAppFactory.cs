@@ -52,7 +52,9 @@ public sealed class CvErpAppFactory : WebApplicationFactory<Program>
         {
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Default"] = ConnectionString
+                ["ConnectionStrings:Default"] = ConnectionString,
+                // 4.1: cả bộ test lấy token nhiều lần từ cùng "IP" của TestServer — nới giới hạn chống dò mật khẩu.
+                ["Api:TokenRequestsPerMinute"] = "1000"
             });
         });
     }

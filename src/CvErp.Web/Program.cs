@@ -5,6 +5,7 @@ using CvErp.Infrastructure;
 using CvErp.Infrastructure.Chat;
 using CvErp.Infrastructure.Data;
 using CvErp.Infrastructure.Services;
+using CvErp.Web.Api;
 using CvErp.Web.Filters;
 using CvErp.Web.Hosting;
 using CvErp.Web.Identity;
@@ -60,6 +61,9 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     .AddClaimsPrincipalFactory<AppUserClaimsPrincipalFactory>()
     .AddDefaultTokenProviders();
 
+// 4.1: REST API v1 — bearer token Identity (song song cookie của web), OpenAPI, rate limit lấy token.
+builder.Services.AddCvErpApi(builder.Configuration);
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -101,6 +105,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseRequestLocalization();
 app.UseRouting();
+app.UseCvErpApi();
 
 app.UseAuthentication();
 app.Use(async (context, next) =>
@@ -128,6 +133,7 @@ app.Use(async (context, next) =>
 });
 app.UseAuthorization();
 app.UseRateLimiter();
+app.MapCvErpApiDocs();
 
 app.MapStaticAssets();
 

@@ -35,6 +35,7 @@ Mở project: `database/powerbi/CvErp_Dashboard/CvErp_Dashboard.pbip` (Power BI 
 CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộng nhiều phân hệ. Giao diện demo mang tên **Vinatex Phú Hưng** để mô phỏng bối cảnh ứng tuyển; đây là sản phẩm độc lập, không phải hệ thống chính thức của công ty:
 
 - **Kho vận:** danh mục vật tư, kho, nhà cung cấp; phiếu nhập – xuất – điều chuyển; sổ cái kho; thẻ kho; cảnh báo tồn thấp.
+- **REST API v1:** bearer token, Swagger/OpenAPI, hộp duyệt chứng từ và các thao tác trình/duyệt/ghi sổ dùng chung luật với web (nền cho tích hợp và di động).
 - **Hóa đơn điện tử (khung):** gửi qua nhà cung cấp giả lập với hàng đợi, gửi lại idempotent, điều chỉnh/thay thế thay cho hủy (NĐ 70/2025); mặc định vẫn là hóa đơn in giấy mô phỏng.
 - **Kiểm kê:** phiếu kiểm kê theo lô nạp tồn sổ tại mốc ngày, đếm thực tế, duyệt chênh lệch theo hạn mức, ghi sổ điều chỉnh kèm lô; kho bị khóa ghi sổ lùi ngày trong lúc chờ duyệt.
 - **Mua hàng:** đơn mua lập từ đề xuất ROP, duyệt theo hạn mức, nhận hàng một phần nhiều lần qua phiếu nhập (không nhận vượt); hàng đang đặt được tính vào vị thế tồn để không đề xuất đặt trùng.
@@ -623,6 +624,23 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Giả lập:** `MockEInvoiceProvider` lưu trong bộ nhớ, cấp mã CQT giả 34 ký tự, từ chối MST người mua sai định dạng; test đặt kịch bản cho từng giao dịch: timeout sau khi đã nhận, lỗi mạng, trả mã chậm.
 - **Kiểm thử:** 13 test C# `EInvoiceTests` (xếp hàng không gọi nhà cung cấp, chặn phát hành quá hạn ký, cấp mã + audit, timeout không gửi trùng, trả mã chậm, từ chối → lập hóa đơn mới, backoff → gửi lỗi → gửi lại, hạn ký 1 ngày làm việc, không hủy HĐĐT nhưng None vẫn hủy, thay thế một lần (chặn khi đã có điều chỉnh), điều chỉnh không âm + view doanh thu, nhà cung cấp chưa cài đặt, trang + phân quyền).
 
+### REST API v1 + OpenAPI (4.1)
+
+- **Mục tiêu (D057):** cửa vào cho tích hợp và di động, chạy local, **không viết lại nghiệp vụ**: mọi thao tác trình/duyệt/ghi sổ/hủy gọi đúng service của web nên maker ≠ checker, hạn mức duyệt, kỳ ghi sổ, khóa kiểm kê và audit giống hệt. Mỗi endpoint mang cùng vai trò như action web tương ứng. Kế hoạch: [`docs/PLAN-GiaiDoan4-ConLai.md`](docs/PLAN-GiaiDoan4-ConLai.md).
+- **Xác thực:** bearer token của ASP.NET Core Identity (có sẵn trong framework, không tự quản khóa ký). `POST /api/v1/auth/token` → access token 60 phút + refresh token 7 ngày; `POST /api/v1/auth/refresh`; `GET /api/v1/auth/me`. Cùng luật đăng nhập web (tài khoản phải hoạt động, sai 5 lần khóa 5 phút; sai mật khẩu không tiết lộ tài khoản có tồn tại/bị khóa) + giới hạn 10 lần lấy token/phút/IP. **API không nhận cookie web** (không có CSRF); mỗi request kiểm tra lại security stamp và trạng thái tài khoản nên tắt tài khoản, đổi mật khẩu hay **đổi vai trò** (trang Người dùng đổi security stamp) là token cũ mất hiệu lực ngay; lỗi 500 trên `/api` trả ProblemDetails không lộ stack trace.
+- **Endpoint:** danh mục (`items`, `warehouses`, `customers`, `suppliers`), tồn theo vật tư × kho (`stock/balances`), chứng từ kho (xem, `submit`/`approve`/`post`/`cancel`), đơn mua (xem kèm tiến độ nhận, `submit`/`approve`/`cancel`), duyệt phiếu cấp phát, lệnh sản xuất, phiếu kiểm kê, **hộp duyệt** `GET /api/v1/approvals` (chứng từ chờ duyệt của 5 loại, đánh dấu chứng từ do chính người gọi lập/trình), `dashboard` KPI và `notifications`.
+- **Quy ước:** JSON, enum dạng chuỗi; danh sách `{ items, page, pageSize, totalCount }` (tối đa 100/trang); lỗi theo **ProblemDetails** (401/403/404, 422 vi phạm quy tắc nghiệp vụ kèm thông điệp tiếng Việt, 409 ghi đồng thời); phản hồi `Cache-Control: no-store`.
+- **Tài liệu:** OpenAPI tại `/openapi/v1.json`, Swagger UI tại `/swagger` (bật ở Development hoặc `Api:EnableSwagger = true`), có nút Authorize nhập bearer token.
+- **Ví dụ:**
+
+  ```powershell
+  $t = Invoke-RestMethod -Method Post http://localhost:5088/api/v1/auth/token -ContentType 'application/json' `
+       -Body '{"username":"manager","password":"Manager@123"}'
+  Invoke-RestMethod http://localhost:5088/api/v1/approvals -Headers @{ Authorization = "Bearer $($t.accessToken)" }
+  ```
+- **Ngoài phạm vi v1:** tạo/sửa chứng từ qua API (logic lập phiếu kho còn nằm trong controller web, cần tách service trước), bán hàng/hóa đơn, nhập Excel, in ấn.
+- **Kiểm thử:** 13 test C# `ApiTests` (token + me, sai mật khẩu/tài khoản tắt không lộ trạng thái khi sai mật khẩu, đổi vai trò trên trang Người dùng thu hồi token, cookie web bị từ chối, refresh + thu hồi khi đổi security stamp, tắt tài khoản hết hiệu lực ngay, luồng phiếu kho qua API với 403/422 maker ≠ checker và cập nhật tồn, hộp duyệt theo vai trò, đơn mua qua API, phân trang/404, OpenAPI chỉ gồm route `/api/` + bearer).
+
 ### Phi chức năng
 
 - **Workflow:** Nháp → Chờ duyệt → Đã duyệt → Ghi sổ; hủy trước khi ghi sổ; **người duyệt phải khác người trình và nằm trong hạn mức duyệt của vai trò**.
@@ -879,7 +897,7 @@ Các endpoint JSON yêu cầu phiên đăng nhập:
 
 ## Kiểm thử tự động
 
-256 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
+269 test C# chạy trên ứng dụng thật + database riêng `CvErp_Test` (không đụng dữ liệu demo `CvErp`):
 ```powershell
 dotnet test tests\CvErp.Web.Tests\CvErp.Web.Tests.csproj
 ```
@@ -993,6 +1011,7 @@ src/CvErp.Web/
 - Chưa có đa tiền tệ, đa ngôn ngữ và phân quyền theo phòng ban/chi nhánh.
 - Hạn mức duyệt hiện cấu hình **theo vai trò** (chưa theo từng người dùng, chi nhánh hoặc loại chứng từ). Quy ước `MaxAmount = 0` là **không giới hạn** (dành cho Administrator; giao diện chặn số âm), và khi bảng hạn mức chưa có dòng nào thì không chặn (seeder luôn tạo 5 dòng). Đặt nhầm 0 cho vai trò khác sẽ mở hạn mức, nên chỉ Administrator được sửa.
 - Quét camera QR phụ thuộc `BarcodeDetector` (Chrome/Edge/Android); trình duyệt khác dùng súng quét USB hoặc nhập mã tay.
+- **REST API v1 (4.1):** chỉ đọc danh mục/tồn/chứng từ và các thao tác trình/duyệt/ghi sổ/hủy; chưa tạo/sửa chứng từ, bán hàng/hóa đơn qua API; token mã hóa bằng Data Protection nên khóa nằm trong hồ sơ người dùng Windows (chạy nhiều máy/container cần thư mục khóa dùng chung); chưa có API key cho hệ thống-với-hệ thống.
 - Nhập Excel chỉ hỗ trợ `.xlsx`; chưa hỗ trợ `.xls`, CSV hoặc file nhiều sheet dữ liệu.
 - **Chứng từ in ký:** mẫu in cấu hình JSON và in A4 bằng trình duyệt; **chưa có chữ ký số/PKI**, chưa OCR bản scan và chưa đồng bộ sang kho lưu trữ pháp lý bên ngoài. Tệp đính kèm lưu trên đĩa cục bộ (`App_Data/attachments`), phù hợp demo một máy; triển khai thật nên chuyển sang object storage.
 - **Bán hàng & hóa đơn:** đã có khung dữ liệu, bản thể hiện in giấy **mô phỏng** và hủy/thay thế hóa đơn. Mẫu số/ký hiệu mặc định `01GTKT0/001`, series `AA` và số 7 chữ số theo quy cách cũ TT 39/2014; NĐ 123 + TT 78 dùng ký hiệu dạng `C26TAA` và bắt buộc hóa đơn điện tử. Chưa có luồng trả hàng bán. Ngày hóa đơn không được ở tương lai, không trước ngày đơn bán và không lùi trước hóa đơn mới nhất cùng ký hiệu (số tăng thì ngày cũng tăng); ký hiệu lấy theo năm của ngày hóa đơn (mẫu `AA/26E` → hóa đơn năm 2027 dùng `AA/27E`, D046) vì số hóa đơn bắt đầu lại mỗi năm. Database cũ được backfill lịch sử (trước 3.0) có thể có hóa đơn đánh số không theo thứ tự ngày; chạy `tools\reset-db.ps1` để có dữ liệu chuẩn. Seed mới chỉ có đơn đã xuất hóa đơn (lịch sử 24 tháng); đơn nháp/chờ hóa đơn và cặp hóa đơn hủy–thay thế được tạo theo kịch bản kiểm thử tay; từ 4.2 có **khung hóa đơn điện tử với nhà cung cấp giả lập** (`EInvoice:Provider = Mock`), **chưa kết nối nhà cung cấp thật** và chưa có chữ ký số/PKI hay XML đúng chuẩn cơ quan thuế; hạn ký 01 ngày làm việc chưa tính ngày lễ; hóa đơn điều chỉnh chỉ về giá trị, chưa gắn trả hàng/nhập lại kho. Loại hóa đơn (GTGT/bán hàng) chọn theo từng đơn thay vì theo phương pháp tính thuế doanh nghiệp đã đăng ký; hóa đơn bán hàng không tính thuế nên tổng tiền khác `GrandTotal` (đã gồm thuế) của đơn; mỗi đơn chỉ một thuế suất, chưa có KCT/KKKNT. Xác nhận đơn chưa giữ hàng: FEFO có thể phân bổ cùng một lô cho hai đơn, đến lúc ghi sổ phiếu xuất mới bị chặn thiếu tồn.
@@ -1006,7 +1025,7 @@ src/CvErp.Web/
 - **Kỳ ghi sổ:** chỉ trình duyệt/ghi sổ chứng từ kho và cấp phát có ngày trong tháng hiện tại hoặc tháng trước, không ở tương lai (`PostingPeriodPolicy`). Chứng từ xuất lùi ngày phải đủ tồn tại mọi ngày từ ngày chứng từ đến nay (cả theo lô), nên tồn lịch sử không âm. Đây là khóa sổ theo lịch: chưa có màn hình để kế toán chủ động khóa/mở kỳ, và giá vốn của chứng từ lùi ngày vẫn lấy bình quân tại lúc ghi sổ. Đơn bán có ngày ngoài kỳ mở bị chặn ngay khi xác nhận. Database demo để quá 1–2 tháng thì các chứng từ mẫu đang chờ ghi sổ sẽ rơi vào kỳ đã khóa — chạy `tools\reset-db.ps1` trước khi demo. "Hôm nay" lấy theo giờ máy chủ (`DateTime.Today`); triển khai trên máy chủ UTC cần đổi sang múi giờ Việt Nam.
 - **Trợ lý hỏi dữ liệu:** mới là khung. Chế độ offline chỉ trả lời 10 câu mẫu theo từ khóa; chưa có provider LLM (chưa có API key), chưa có RAG trên tài liệu và hội thoại nhiều lượt. Quyền xem chia theo view, chưa lọc theo dòng (kho/chi nhánh). Truy vấn nặng chỉ bị giới hạn bằng timeout, giới hạn đồng thời và rate limit, chưa ước lượng chi phí trước khi chạy. Khi chưa cấu hình login chỉ đọc, câu hỏi mẫu chạy bằng kết nối chính, nhưng vẫn qua cổng kiểm tra và rollback.
 - **Mua hàng & kiểm kê:** chưa có thanh toán/công nợ nhà cung cấp, hóa đơn mua vào, MOQ/đơn vị đóng gói hay nhiều đơn vị tính; một đơn mua giao về một kho. Kiểm kê chưa quản lý serial, chưa chia khu vực/người đếm và chưa có đếm mù (người đếm vẫn thấy tồn sổ); view 16–17 chưa đưa vào mô hình PBIP.
-- Kiểm thử tự động phủ 256 kịch bản C# + 10 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
+- Kiểm thử tự động phủ 269 kịch bản C# + 10 test Python; chưa có test tải lớn cho toàn bộ giao diện Razor.
 - Có thể bổ sung: thông báo email/push, báo cáo giá thành đầy đủ, nhập Excel cho chứng từ xuất/điều chuyển.
 
 Lộ trình chi tiết theo từng giai đoạn: [`docs/ROADMAP.md`](docs/ROADMAP.md).

@@ -202,6 +202,7 @@ public class UsersController : BaseController
 
         user.FullName = model.FullName.Trim();
         user.Email = string.IsNullOrWhiteSpace(model.Email) ? null : model.Email.Trim();
+        var deactivated = user.IsActive && !model.IsActive;
         user.IsActive = model.IsActive;
 
         var updateResult = await _userManager.UpdateAsync(user);
@@ -227,6 +228,13 @@ public class UsersController : BaseController
             }
 
             await _userManager.AddToRoleAsync(user, model.Role);
+        }
+
+        if (deactivated || !string.Equals(currentRole, model.Role, StringComparison.Ordinal))
+        {
+            // Đổi vai trò hoặc khóa tài khoản: đổi security stamp để token API cũ (vai trò cũ nằm trong claim)
+            // hết hiệu lực ngay và cookie web bị đăng xuất ở lần kiểm tra stamp kế tiếp.
+            await _userManager.UpdateSecurityStampAsync(user);
         }
 
         await _audit.LogAsync(CurrentUser, "UPDATE", nameof(ApplicationUser), user.Id,
