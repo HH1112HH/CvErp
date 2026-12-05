@@ -20,7 +20,9 @@ namespace CvErp.Web.Tests;
 /// </summary>
 public sealed class ApiTests : IntegrationTestBase
 {
-    private const string ApiPassword = "Api@12345";
+    // Sinh ngẫu nhiên lúc chạy (đủ hoa/thường/số/ký tự đặc biệt): không để chuỗi mật khẩu cố định trong mã nguồn.
+    private static readonly string ApiPassword = $"T{Guid.NewGuid():N}aA1!";
+    private static readonly string WrongPassword = $"W{Guid.NewGuid():N}";
 
     public ApiTests(CvErpAppFactory factory) : base(factory)
     {
@@ -42,7 +44,7 @@ public sealed class ApiTests : IntegrationTestBase
     {
         var user = await CreateApiUserAsync(AppRoles.Warehouse);
 
-        var wrong = await PostJsonAsync(Anonymous(), "/api/v1/auth/token", new { username = user.UserName, password = "sai-mat-khau" });
+        var wrong = await PostJsonAsync(Anonymous(), "/api/v1/auth/token", new { username = user.UserName, password = WrongPassword });
         await AssertProblemAsync(wrong, HttpStatusCode.Unauthorized, "không đúng");
 
         await SetActiveAsync(user.Id, false);
@@ -282,9 +284,9 @@ public sealed class ApiTests : IntegrationTestBase
 
         // Mật khẩu sai: cùng thông điệp với tên đăng nhập không tồn tại.
         var wrong = await AssertProblemAsync(await PostJsonAsync(Anonymous(), "/api/v1/auth/token",
-            new { username = user.UserName, password = "sai" }), HttpStatusCode.Unauthorized, null);
+            new { username = user.UserName, password = WrongPassword }), HttpStatusCode.Unauthorized, null);
         var unknown = await AssertProblemAsync(await PostJsonAsync(Anonymous(), "/api/v1/auth/token",
-            new { username = Unique("khongco"), password = "sai" }), HttpStatusCode.Unauthorized, null);
+            new { username = Unique("khongco"), password = WrongPassword }), HttpStatusCode.Unauthorized, null);
         Assert.Equal(unknown.GetProperty("detail").GetString(), wrong.GetProperty("detail").GetString());
         Assert.DoesNotContain("bị khóa", wrong.GetProperty("detail").GetString());
     }

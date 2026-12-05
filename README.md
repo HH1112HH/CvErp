@@ -634,8 +634,9 @@ CvErp tập trung vào hai nghiệp vụ được làm sâu thay vì trải rộ
 - **Ví dụ:**
 
   ```powershell
-  $t = Invoke-RestMethod -Method Post http://localhost:5088/api/v1/auth/token -ContentType 'application/json' `
-       -Body '{"username":"manager","password":"Manager@123"}'
+  # Nhập mật khẩu khi được hỏi (tài khoản demo ở mục "Tài khoản demo"); không ghi mật khẩu vào script.
+  $body = @{ username = 'manager'; password = (Read-Host 'Mat khau') } | ConvertTo-Json
+  $t = Invoke-RestMethod -Method Post http://localhost:5088/api/v1/auth/token -ContentType 'application/json' -Body $body
   Invoke-RestMethod http://localhost:5088/api/v1/approvals -Headers @{ Authorization = "Bearer $($t.accessToken)" }
   ```
 - **Ngoài phạm vi v1:** tạo/sửa chứng từ qua API (logic lập phiếu kho còn nằm trong controller web, cần tách service trước), bán hàng/hóa đơn, nhập Excel, in ấn.
